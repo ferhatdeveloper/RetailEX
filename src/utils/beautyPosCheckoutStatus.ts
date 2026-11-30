@@ -81,3 +81,48 @@ export function appointmentIdsClosedByServiceSale(
   }
   return [...hit];
 }
+
+const SKIP_STATUS_WHEN_CLOSING_VISIT = new Set([
+  'cancelled',
+  'canceled',
+  'no_show',
+  'no-show',
+  'void',
+]);
+
+/**
+ * POS tahsilatı / hizmet kapanışında aynı ziyaretin (sale_group veya sepet satırları)
+ * tüm açık randevu id'leri. Takvim kuyruk kartı yalnızca hepsi completed olunca yeşile döner.
+ */
+export function beautyVisitAppointmentIdsForStatus(input: {
+  primaryId?: string | null;
+  lineAppointmentIds?: ReadonlyArray<string | null | undefined>;
+  saleGroupId?: string | null;
+  pool?: ReadonlyArray<{
+    id?: string | null;
+    sale_group_id?: string | null;
+    status?: string | null;
+  }>;
+}): string[] {
+  const ids = new Set<string>();
+  const primary = String(input.primaryId ?? '').trim();
+  if (primary) ids.add(primary);
+  for (const raw of input.lineAppointmentIds ?? []) {
+    const id = String(raw ?? '').trim();
+    if (id) ids.add(id);
+  }
+  const groupId = String(input.saleGroupId ?? '').trim() || primary;
+  if (groupId && input.pool?.length) {
+    for (const row of input.pool) {
+      const id = String(row.id ?? '').trim();
+      if (!id) continue;
+      const rowGroup = String(row.sale_group_id ?? '').trim();
+      const inVisit = id === groupId || rowGroup === groupId || (primary && id === primary);
+      if (!inVisit) continue;
+      const status = String(row.status ?? '').trim().toLowerCase();
+      if (SKIP_STATUS_WHEN_CLOSING_VISIT.has(status)) continue;
+      ids.add(id);
+    }
+  }
+  return [...ids];
+}

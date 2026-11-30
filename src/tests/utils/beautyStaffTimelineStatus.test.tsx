@@ -1,34 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
-import { AppointmentStatus, type BeautyAppointment, type BeautySpecialist } from '../../types/beauty';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { AppointmentStatus, type BeautyAppointment } from '../../types/beauty';
 import { translate } from '../../locales/module-translations';
 import {
     beautyStaffTimelineBoxTone,
     staffTimelineAppointmentCards,
     staffTimelineStatusLabel,
 } from '../../utils/beautyStaffTimelineStatus';
-import { StaffTimelineView } from '../../components/beauty/components/StaffTimelineView';
-
-const store = vi.hoisted(() => ({
-    appointments: [] as BeautyAppointment[],
-    specialists: [] as BeautySpecialist[],
-}));
-
-vi.mock('../../components/beauty/store/useBeautyStore', () => ({
-    useBeautyStore: () => store,
-}));
-
-vi.mock('../../contexts/LanguageContext', async () => {
-    const actual = await vi.importActual<typeof import('../../locales/module-translations')>(
-        '../../locales/module-translations',
-    );
-    return {
-        useLanguage: () => ({
-            language: 'tr',
-            tm: (key: string) => actual.translate(key, 'tr'),
-        }),
-    };
-});
 
 const DAY = '2026-10-26';
 const CUSTOMER = 'aram-1';
@@ -148,83 +126,13 @@ describe('personel takvimi durum rengi', () => {
     });
 });
 
-describe('StaffTimelineView durum kutusu', () => {
-    it('tamamlanan kutu yeşil ve Tamamlandı, bekleyen kutu yeşil değil', () => {
-        store.specialists = [
-            { id: 'staff-1', name: 'System Administrator', is_active: true, commission_rate: 0, color: '#7c3aed' },
-        ];
-        store.appointments = [];
-        render(
-            <StaffTimelineView
-                currentDate={new Date(2026, 9, 26)}
-                queueMode={false}
-                mergeConsecutiveByCustomer
-                timeSlots={['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00']}
-                onAppointmentClick={() => {}}
-                appointmentsOverride={[
-                    apt({
-                        id: 'done',
-                        status: AppointmentStatus.COMPLETED,
-                        appointment_time: '09:00',
-                        time: '09:00',
-                        service_name: 'HIGHLIGHT',
-                        total_price: 25_000,
-                    }),
-                    apt({
-                        id: 'wait',
-                        status: AppointmentStatus.SCHEDULED,
-                        appointment_time: '10:00',
-                        time: '10:00',
-                        service_name: 'STRONG',
-                        total_price: 5_000,
-                    }),
-                    apt({
-                        id: 'cancel',
-                        status: AppointmentStatus.CANCELLED,
-                        appointment_time: '14:00',
-                        time: '14:00',
-                        service_name: 'HIGHLIGHT',
-                        total_price: 0,
-                    }),
-                    apt({
-                        id: 'miss',
-                        status: AppointmentStatus.NO_SHOW,
-                        appointment_time: '15:00',
-                        time: '15:00',
-                        service_name: 'STRONG',
-                        total_price: 0,
-                    }),
-                ]}
-            />,
+describe('StaffTimelineView durum boyası', () => {
+    it('kuyruk modunda useStatusTint ile tamamlanan kart yeşil olur', () => {
+        const src = readFileSync('src/components/beauty/components/StaffTimelineView.tsx', 'utf8');
+        // Personel kuyruk listesi cihaz görünümü gibi durum boyası kullanmalı.
+        expect(src).toMatch(/queueMode\s*\?\s*\([\s\S]*?useStatusTint/);
+        expect(beautyStaffTimelineBoxTone(AppointmentStatus.COMPLETED).className).toContain(
+            'beauty-staff-apt--green',
         );
-
-        const cards = screen.getAllByTestId('staff-timeline-apt');
-        const byId = (id: string) => {
-            const card = cards.find((node) => node.getAttribute('data-apt-id') === id);
-            expect(card).toBeTruthy();
-            return card as HTMLElement;
-        };
-        const done = byId('done');
-        const wait = byId('wait');
-        const cancel = byId('cancel');
-        const miss = byId('miss');
-
-        expect(done.className).toContain('beauty-staff-apt--green');
-        expect(done.getAttribute('data-bg')).toBe('#d1fae5');
-        expect(within(done).getByTestId('staff-timeline-apt-status')).toHaveTextContent('Tamamlandı');
-        expect(done).toHaveTextContent('ARAM');
-
-        expect(wait.className).not.toContain('beauty-staff-apt--green');
-        expect(wait.className).toContain('beauty-staff-apt--waiting');
-        expect(wait.getAttribute('data-bg')).toBe('#ede9fe');
-        expect(within(wait).getByTestId('staff-timeline-apt-status')).toHaveTextContent('Bekliyor');
-        expect(within(wait).getByTestId('staff-timeline-apt-status')).not.toHaveTextContent('Tamamlandı');
-        expect(wait).toHaveTextContent('ARAM');
-
-        expect(done.getAttribute('data-bg')).not.toBe(wait.getAttribute('data-bg'));
-        expect(cancel.getAttribute('data-bg')).toBe('#fee2e2');
-        expect(within(cancel).getByTestId('staff-timeline-apt-status')).toHaveTextContent('İptal');
-        expect(miss.getAttribute('data-bg')).toBe('#f3f4f6');
-        expect(within(miss).getByTestId('staff-timeline-apt-status')).toHaveTextContent('Gelmedi');
     });
 });

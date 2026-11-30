@@ -1186,10 +1186,12 @@ export function SmartScheduler() {
         const hasDeposit = Number.isFinite(depositAmount) && depositAmount > 0;
         const cardBg = earlyDone ? '#fef3c7' : done ? cfg.bg : hasNote ? '#fffbeb' : '#fff';
         const cardBorder = earlyDone ? '#f59e0b88' : done ? cfg.color + '55' : hasNote ? '#fde68a' : '#e8e4f0';
-        // Deposit > 0 ise sol kenar mor (#7c3aed) — pre_paid statüsünden bağımsız, eski randevularda da görünür.
-        const cardBorderLeft = hasDeposit
-            ? CLINIC.depositAccent
-            : earlyDone ? '#d97706' : done ? cfg.color : hasNote ? '#d97706' : color;
+        // Deposit > 0 ve henüz tamamlanmamışsa sol kenar mor; completed iken yeşil kalsın.
+        const cardBorderLeft = done
+            ? cfg.color
+            : hasDeposit
+                ? CLINIC.depositAccent
+                : earlyDone ? '#d97706' : hasNote ? '#d97706' : color;
         const statusBg = earlyDone ? '#fde68a' : cfg.bg;
         const statusColor = earlyDone ? '#92400e' : cfg.color;
         const statusLabel = earlyDone ? 'Erken geldi' : cfg.label;
@@ -3040,6 +3042,7 @@ export function SmartScheduler() {
                                         { status: AppointmentStatus.CONFIRMED,   label: tm('bStatusConfirm'),   color: '#0284c7', bg: '#e0f2fe' },
                                         { status: AppointmentStatus.PRE_PAID,    label: tm('bStatusPrePaid') || 'Ön Ödeme Alındı', color: '#7c3aed', bg: '#ede9fe' },
                                         { status: AppointmentStatus.IN_PROGRESS, label: tm('bStatusStarted'),   color: '#d97706', bg: '#fef3c7' },
+                                        { status: AppointmentStatus.COMPLETED,   label: tm('bAppointmentCompleted') || 'Tamamlandı', color: '#059669', bg: '#d1fae5' },
                                         { status: AppointmentStatus.CANCELLED,   label: tm('bStatusCancel'),    color: '#dc2626', bg: '#fee2e2' },
                                     ] as { status: AppointmentStatus; label: string; color: string; bg: string }[]).map(opt => {
                                         const isCurrent = appointmentStatusMatches(selectedApt.status, opt.status);

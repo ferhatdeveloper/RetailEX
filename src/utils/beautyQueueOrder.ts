@@ -69,6 +69,12 @@ export function mergeQueueGroupForCardDisplay(group: BeautyAppointment[]): Beaut
     base.deposit_amount = Math.max(0, ...sorted.map((g) => Number(g.deposit_amount) || 0));
     const groupId = sorted.map((g) => String(g.sale_group_id ?? '').trim()).find((id) => id.length > 0);
     if (groupId) base.sale_group_id = groupId;
+    // Ziyaret kapanmışsa kart yeşil görünsün — ilk satır hâlâ planlı kalsa bile.
+    const allCompleted = sorted.every((g) => {
+        const st = String(g.status ?? '').trim().toLowerCase();
+        return st === 'completed' || st === 'closed';
+    });
+    if (allCompleted) base.status = 'completed';
 
     const starts = sorted
         .map((g) => parseHhmmToMin(g.appointment_time ?? g.time))

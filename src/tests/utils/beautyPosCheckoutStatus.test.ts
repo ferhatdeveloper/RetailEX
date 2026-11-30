@@ -4,6 +4,7 @@ import { AppointmentStatus } from '../../types/beauty';
 import {
   appointmentIdsClosedByServiceSale,
   appointmentStatusAfterPosPayment,
+  beautyVisitAppointmentIdsForStatus,
   postedServiceSaleClosesAppointment,
 } from '../../utils/beautyPosCheckoutStatus';
 
@@ -72,10 +73,34 @@ describe('POS ödemesi randevuyu kapatır', () => {
     const src = readFileSync('src/components/beauty/components/AppointmentPOS.tsx', 'utf8');
     expect(src).toContain('appointmentStatusAfterPosPayment');
     expect(src).toContain('appointmentIdsWithPostedServiceSale');
+    expect(src).toContain('beautyVisitAppointmentIdsForStatus');
     expect(src).toContain('serviceSaleAlreadyPosted && existingAppointment?.id');
+    // Yerel Tamamlandı seçimi Ödeme/Güncelle kilidi tetiklemez — yalnızca DB status.
+    expect(src).toMatch(
+      /isExistingPaidComplete[\s\S]*?appointmentStatusMatches\(existingAppointment\.status,\s*AppointmentStatus\.COMPLETED\)/,
+    );
+    expect(src).not.toMatch(
+      /isExistingPaidComplete[\s\S]*?aptStatus === AppointmentStatus\.COMPLETED[\s\S]*?\}, \[existingAppointment/,
+    );
     expect(src).not.toContain('isFutureAppointment\n                ? AppointmentStatus.SCHEDULED');
     const store = readFileSync('src/components/beauty/store/useBeautyStore.ts', 'utf8');
     expect(store).toContain('closeAppointmentsWithPostedServiceSale');
     expect(store).toContain('appointmentIdsWithPostedServiceSale');
+    const staff = readFileSync('src/components/beauty/components/StaffTimelineView.tsx', 'utf8');
+    expect(staff).toContain('useStatusTint');
+  });
+
+  it('aynı ziyaretin açık hizmet satırlarını kapanış için toplar', () => {
+    expect(beautyVisitAppointmentIdsForStatus({
+      primaryId: 'a1',
+      lineAppointmentIds: ['a1', 'a2', null],
+      saleGroupId: 'grp',
+      pool: [
+        { id: 'a1', sale_group_id: 'grp', status: 'pre_paid' },
+        { id: 'a2', sale_group_id: 'grp', status: 'scheduled' },
+        { id: 'a3', sale_group_id: 'grp', status: 'cancelled' },
+        { id: 'other', sale_group_id: 'x', status: 'scheduled' },
+      ],
+    }).sort()).toEqual(['a1', 'a2']);
   });
 });

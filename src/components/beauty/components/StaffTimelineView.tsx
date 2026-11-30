@@ -242,6 +242,7 @@ export function StaffTimelineView({
                                 <QueueModeResourceList
                                     appointments={colApts}
                                     accent={accent}
+                                    useStatusTint
                                     resourceDragKind={resourceDragKind === 'staff' ? 'staff' : undefined}
                                     dragResourceTitle={dragResourceTitle}
                                     productLabelsByAppointmentId={productLabelsByAppointmentId}

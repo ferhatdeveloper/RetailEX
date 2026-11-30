@@ -28,7 +28,10 @@ import { useResponsive } from '../../../hooks/useResponsive';
 import { logger } from '../../../services/loggingService';
 import { POSPaymentModal, type POSPaymentModalDraftContext } from '../../pos/POSPaymentModal';
 import { resolvePosCheckoutSettlement } from '../../../utils/saleCollectedAmounts';
-import { appointmentStatusAfterPosPayment } from '../../../utils/beautyPosCheckoutStatus';
+import {
+    appointmentStatusAfterPosPayment,
+    beautyVisitAppointmentIdsForStatus,
+} from '../../../utils/beautyPosCheckoutStatus';
 import { Receipt80mm } from '../../pos/Receipt80mm';
 import { formatMoneyAmount } from '../../../utils/formatMoney';
 import { useProductStore } from '../../../store/useProductStore';
@@ -456,7 +459,7 @@ export function AppointmentPOS({
     onSelectAppointment,
 }: Props) {
     const {
-        services, packages, specialists, customers, devices,
+        services, packages, specialists, customers, devices, appointments,
         loadServices, loadPackages, loadSpecialists, loadCustomers, loadDevices,
         createAppointment, updateAppointment, loadAppointmentsInRange,
     } = useBeautyStore();
@@ -823,6 +826,10 @@ export function AppointmentPOS({
                 const rows = await beautyService.listInProgressAppointments();
                 setInProgressAppointments(rows ?? []);
             } catch { /* sessizce geç */ }
+            try {
+                const todayYmd = new Date().toISOString().slice(0, 10);
+                await loadAppointmentsInRange(todayYmd, todayYmd);
+            } catch { /* sessizce geç */ }
             if (typeof onSelectAppointment === 'function') {
                 try { onSelectAppointment(null as unknown as BeautyAppointment); } catch { /* no-op */ }
             }
@@ -833,7 +840,7 @@ export function AppointmentPOS({
         } finally {
             setRemainerBusy(false);
         }
-    }, [existingAppointment, remainerAmountInput, remainerPaymentMethod, remainerBusy, onSelectAppointment, tm]);
+    }, [existingAppointment, remainerAmountInput, remainerPaymentMethod, remainerBusy, onSelectAppointment, tm, loadAppointmentsInRange]);
 
     const [showReceiptModal, setShowReceiptModal] = useState(false);
     const [completedSale, setCompletedSale] = useState<Sale | null>(null);
@@ -1810,17 +1817,18 @@ export function AppointmentPOS({
 
     // ── Save actions ──────────────────────────────────────────────────────
     const canSave = billableCart.length > 0 && !!customer;
-    /** Tamamlanmış randevu: tekrar ödeme / yeni randevu kaydı yok (iptal veya gelmedi seçildiyse güncelleme serbest) */
+    /**
+     * Tamamlanmış randevu kilidi — yalnızca DB status.
+     * Yerel «Tamamlandı» seçimi tek başına Ödeme/Güncelle’yi kilitlemezdi
+     * (aksi halde kayıt yazılmadan panel kapanıyor, takvim yeşile dönmüyordu).
+     */
     const isExistingPaidComplete = useMemo(() => {
         if (!existingAppointment?.id) return false;
         const uiTerminal =
             aptStatus === AppointmentStatus.CANCELLED ||
             aptStatus === AppointmentStatus.NO_SHOW;
         if (uiTerminal) return false;
-        return (
-            appointmentStatusMatches(existingAppointment.status, AppointmentStatus.COMPLETED) ||
-            aptStatus === AppointmentStatus.COMPLETED
-        );
+        return appointmentStatusMatches(existingAppointment.status, AppointmentStatus.COMPLETED);
     }, [existingAppointment?.id, existingAppointment?.status, aptStatus]);
 
     /** Tamamlanmış kayıt için baseline/dirty: iptal veya gelmedi seçilince takip açılır */
@@ -1832,10 +1840,7 @@ export function AppointmentPOS({
         ) {
             return false;
         }
-        return (
-            appointmentStatusMatches(existingAppointment.status, AppointmentStatus.COMPLETED) ||
-            aptStatus === AppointmentStatus.COMPLETED
-        );
+        return appointmentStatusMatches(existingAppointment.status, AppointmentStatus.COMPLETED);
     }, [existingAppointment?.id, existingAppointment?.status, aptStatus]);
     const serviceLines = useMemo(() => billableCart.filter(l => l.type === 'service'), [billableCart]);
     const productLines = useMemo(() => billableCart.filter(l => l.type === 'product'), [billableCart]);
@@ -3155,6 +3160,20 @@ export function AppointmentPOS({
             // Hizmet fişi zaten kasa ve satışa yazıldıysa ikinci fiş açılmaz.
             // Randevu yine tamamlanır; gelecek tarih bu kapanışı engellemez.
             if (serviceSaleAlreadyPosted && existingAppointment?.id) {
+                const closeIds = beautyVisitAppointmentIdsForStatus({
+                    primaryId: existingAppointment.id,
+                    lineAppointmentIds: appointmentBookLines.map((l) => l.appointment_id),
+                    saleGroupId: existingAppointment.sale_group_id ?? existingAppointment.id,
+                    pool: appointments,
+                });
+                const siblingIds = closeIds.filter((id) => id !== String(existingAppointment.id));
+                if (siblingIds.length > 0) {
+                    await Promise.all(
+                        siblingIds.map((id) =>
+                            beautyService.updateAppointment(id, { status: AppointmentStatus.COMPLETED }),
+                        ),
+                    );
+                }
                 await updateAppointment(existingAppointment.id, {
                     status: AppointmentStatus.COMPLETED,
                 });
@@ -3302,8 +3321,42 @@ export function AppointmentPOS({
                     firstBook
                         ? Number(firstBook.original_unit_price ?? firstBook.unit_price ?? 0) * Math.max(1, Number(firstBook.qty ?? 1))
                         : finalTotalSale;
-                if (appointmentBookLines.length > 0) {
-                    const plannedPay = buildServiceAppointmentPayloads(finalAptStatus);
+                const visitIds = beautyVisitAppointmentIdsForStatus({
+                    primaryId: existingAppointment.id,
+                    lineAppointmentIds: appointmentBookLines.map((l) => l.appointment_id),
+                    saleGroupId: existingAppointment.sale_group_id ?? existingAppointment.id,
+                    pool: appointments,
+                });
+                const depositPatch =
+                    isPesinatliPrePayment && (
+                        skipInvoice ? effectiveDepositAmt > 0 : reservationAmt > 0
+                    )
+                        ? {
+                            deposit_amount: skipInvoice ? effectiveDepositAmt : reservationAmt,
+                            deposit_date: new Date().toISOString(),
+                            deposit_provider: 'pos' as const,
+                            ...(shouldRecordReservation && reservationSaleFicheNo
+                                ? {
+                                    deposit_sale_fiche_no: reservationSaleFicheNo,
+                                    deposit_sale_id: reservationSaleId,
+                                }
+                                : {}),
+                        }
+                        : {};
+                // Kardeş satırlar önce (tek store yenilemesi ana satırda).
+                // Tamamlandıysa kuyruk kartı yeşile döner — group.every şartı.
+                const siblingCloseIds = visitIds.filter((id) => id !== String(existingAppointment.id));
+                if (siblingCloseIds.length > 0) {
+                    await Promise.all(
+                        siblingCloseIds.map((id) =>
+                            beautyService.updateAppointment(id, {
+                                status: finalAptStatus,
+                                ...(finalAptStatus === AppointmentStatus.COMPLETED
+                                    ? {}
+                                    : depositPatch),
+                            }),
+                        ),
+                    );
                 }
                 await updateAppointment(existingAppointment.id, {
                     appointment_date: safeDateYmd(aptDate),
@@ -3335,25 +3388,8 @@ export function AppointmentPOS({
                     // `effectiveDepositAmt`'tan gelir (POS'ta fiilen ödenen
                     // peşinat — `reservationAmount` inputu boş olsa bile);
                     // aksi durumda `reservationAmt > 0` şartı aranır.
-                    ...(isPesinatliPrePayment && (
-                        skipInvoice ? effectiveDepositAmt > 0 : reservationAmt > 0
-                    )
-                            ? {
-                                deposit_amount: skipInvoice ? effectiveDepositAmt : reservationAmt,
-                                deposit_date: new Date().toISOString(),
-                                deposit_provider: 'pos',
-                                ...(shouldRecordReservation && reservationSaleFicheNo
-                                    ? {
-                                        deposit_sale_fiche_no: reservationSaleFicheNo,
-                                        deposit_sale_id: reservationSaleId,
-                                    }
-                                    : {}),
-                            }
-                            : {}),
+                    ...depositPatch,
                 });
-
-                // Bu fişin durumu yukarıda yazıldı. Aynı müşteri, gün ve personeldeki
-                // diğer saat / fatura bu ödemeyle tamamlanmaz.
             } else if (!isStandaloneProductSales && canBookApt) {
                 // Direkt ödeme ile açılan işlemde randevu kapatılır (completed veya
                 // peşinatlı ise "başladı").
