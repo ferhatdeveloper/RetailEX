@@ -1,3 +1,5 @@
+# sqlx-postgres 0.7.2, rustc 1.100+ never-type fallback (#148922) ile kırılıyor.
+# Son başarılı DeskApp CI: rustc 1.99.1 (app-v0.1.303). sqlx 0.8 rusqlite 0.29 ile çakışıyor.
 [toolchain]
-channel = "stable"
+channel = "1.99.1"
 profile = "minimal"

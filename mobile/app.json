@@ -2,7 +2,7 @@
   "expo": {
     "name": "RetailEX",
     "slug": "retailex-mobile",
-    "version": "0.1.310",
+    "version": "0.1.311",
     "orientation": [
       "portrait",
       "landscape",
@@ -31,7 +31,7 @@
         "NSLocationAlwaysAndWhenInUseUsageDescription": "RetailEX teslimat sırasında konum güncellemesi ister.",
         "NSBluetoothAlwaysUsageDescription": "RetailEX BLE tartı terazisine bağlanmak için Bluetooth ister."
       },
-      "buildNumber": "1310"
+      "buildNumber": "1311"
     },
     "android": {
       "package": "app.retailex.mobile",
@@ -44,7 +44,7 @@
       "icon": "./assets/icon.png",
       "predictiveBackGestureEnabled": false,
       "usesCleartextTraffic": true,
-      "versionCode": 1310,
+      "versionCode": 1311,
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",

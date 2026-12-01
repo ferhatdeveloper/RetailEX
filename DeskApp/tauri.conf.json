@@ -75,7 +75,7 @@
   },
   "productName": "retailex",
   "mainBinaryName": "retailex",
-  "version": "0.1.310",
+  "version": "0.1.311",
   "identifier": "com.retailex.app",
   "plugins": {
     "updater": {
