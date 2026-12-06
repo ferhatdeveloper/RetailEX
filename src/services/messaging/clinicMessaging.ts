@@ -1,24 +1,29 @@
 /**
- * Klinik hatırlatma / bildirim — Atak SMS + Evolution / Meta WhatsApp (whatshapp yapısı).
+ * Klinik hatırlatma / bildirim — Atak / httpSMS + Evolution / Meta WhatsApp.
  * Baileys (gömülü) için ayrı Node süreci gerekir; burada HTTP tabanlı sağlayıcılar.
  */
 import { AtakSmsService, type AtakSmsConfig } from './atakSms';
+import { HttpSmsService } from './httpSms';
 import { EvolutionProvider } from './whatsappEvolution';
 import { MetaProvider } from './whatsappMeta';
 import { sendViaEmbeddedBridge } from './whatsappEmbeddedBridge';
 import type { WhatsAppProviderKind } from './whatsappTypes';
+import { normalizeSmsProvider, type SmsProviderKind } from './smsTypes';
 import {
     normalizePhoneDigits,
     resolveCountryCodeForLocalDigits,
 } from './messagingCountryCodes';
 
-export type { AtakSmsConfig };
-export { normalizePhoneDigits, resolveCountryCodeForLocalDigits };
+export type { AtakSmsConfig, SmsProviderKind };
+export { normalizePhoneDigits, resolveCountryCodeForLocalDigits, normalizeSmsProvider };
 
 export interface ClinicMessagingPortalConfig {
+    sms_provider?: SmsProviderKind | string | null;
     sms_user?: string | null;
     sms_password?: string | null;
     sms_sender?: string | null;
+    sms_api_key?: string | null;
+    sms_base_url?: string | null;
     sms_template?: string | null;
     whatsapp_template?: string | null;
     whatsapp_provider?: WhatsAppProviderKind | string | null;
@@ -53,11 +58,29 @@ export function buildReminderText(
     });
 }
 
-export async function sendAtakSms(
+/**
+ * SMS gönder — `sms_provider` ile ATAK | HTTPSMS | NONE.
+ * Geriye uyumluluk: `sendAtakSms` bu fonksiyona delege eder.
+ */
+export async function sendSms(
     cfg: ClinicMessagingPortalConfig,
     to: string,
     text: string
 ): Promise<{ success: boolean; error?: string }> {
+    const kind = normalizeSmsProvider(cfg.sms_provider);
+    if (kind === 'NONE') {
+        return { success: false, error: 'SMS kapalı (sms_provider=NONE).' };
+    }
+    if (kind === 'HTTPSMS') {
+        const svc = new HttpSmsService({
+            apiKey: cfg.sms_api_key,
+            from: cfg.sms_sender,
+            baseUrl: cfg.sms_base_url,
+        });
+        const r = await svc.sendSms(to, text);
+        return r.success ? { success: true } : { success: false, error: r.error };
+    }
+    // ATAK (varsayılan)
     const svc = new AtakSmsService({
         smsUser: cfg.sms_user,
         smsPassword: cfg.sms_password,
@@ -65,6 +88,15 @@ export async function sendAtakSms(
     });
     const r = await svc.sendSms(to, text);
     return r.success ? { success: true } : { success: false, error: r.error };
+}
+
+/** @deprecated Tercihen `sendSms` kullanın — Atak veya httpSMS. */
+export async function sendAtakSms(
+    cfg: ClinicMessagingPortalConfig,
+    to: string,
+    text: string
+): Promise<{ success: boolean; error?: string }> {
+    return sendSms(cfg, to, text);
 }
 
 export interface WhatsAppSendOptions {
@@ -147,6 +179,10 @@ export async function sendWhatsAppNotification(
 }
 
 export async function getAtakBalance(cfg: ClinicMessagingPortalConfig): Promise<{ success: boolean; credit?: number; error?: string }> {
+    const kind = normalizeSmsProvider(cfg.sms_provider);
+    if (kind !== 'ATAK') {
+        return { success: false, error: 'Atak bakiye yalnızca ATAK sağlayıcısında.' };
+    }
     const svc = new AtakSmsService({
         smsUser: cfg.sms_user,
         smsPassword: cfg.sms_password,

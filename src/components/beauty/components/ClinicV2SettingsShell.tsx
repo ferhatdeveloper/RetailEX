@@ -235,9 +235,12 @@ export function ClinicV2SettingsShell() {
                 await beautyService.updatePortalSettings({
                     reminder_hours_before: Number(portal.reminder_hours_before) || 24,
                     default_reminder_channel: portal.default_reminder_channel || 'sms',
+                    sms_provider: portal.sms_provider || 'ATAK',
                     sms_user: portal.sms_user || undefined,
                     sms_password: portal.sms_password || undefined,
                     sms_sender: portal.sms_sender || undefined,
+                    sms_api_key: portal.sms_api_key || undefined,
+                    sms_base_url: portal.sms_base_url || undefined,
                     sms_template: portal.sms_template || undefined,
                     whatsapp_provider: portal.whatsapp_provider || 'NONE',
                     whatsapp_template: portal.whatsapp_template || undefined,
@@ -901,18 +904,85 @@ function NotifyFields({
                 />
             </FormRow>
             <h2 className="mb-1 mt-6 text-[14px] font-medium text-[#071437]">SMS</h2>
-            <FormRow label={tm('bClinicV2SetSmsUser')}>
-                <input className={inputClass} autoComplete="off" value={portal.sms_user ?? ''} onChange={(event) => patch({ sms_user: event.target.value })} />
+            <FormRow label="SMS sağlayıcı">
+                <select
+                    aria-label="SMS sağlayıcı"
+                    className={inputClass}
+                    value={(portal.sms_provider || 'ATAK').toUpperCase()}
+                    onChange={(event) => patch({ sms_provider: event.target.value })}
+                >
+                    <option value="ATAK">Atak SMS</option>
+                    <option value="HTTPSMS">httpSMS</option>
+                    <option value="NONE">{tm('bClinicV2SetWaOff')}</option>
+                </select>
             </FormRow>
-            <FormRow label={tm('bClinicV2SetSmsPassword')}>
-                <input className={inputClass} type="password" autoComplete="new-password" value={portal.sms_password ?? ''} onChange={(event) => patch({ sms_password: event.target.value })} />
-            </FormRow>
-            <FormRow label={tm('bClinicV2SetSmsSender')}>
-                <input className={inputClass} value={portal.sms_sender ?? ''} onChange={(event) => patch({ sms_sender: event.target.value })} />
-            </FormRow>
-            <FormRow label={tm('bClinicV2SetSmsTemplate')}>
-                <textarea className={`${inputClass} min-h-[72px] py-2`} value={portal.sms_template ?? ''} onChange={(event) => patch({ sms_template: event.target.value })} />
-            </FormRow>
+            {(portal.sms_provider || 'ATAK').toUpperCase() === 'ATAK' && (
+                <>
+                    <FormRow label={tm('bClinicV2SetSmsUser')}>
+                        <input className={inputClass} autoComplete="off" value={portal.sms_user ?? ''} onChange={(event) => patch({ sms_user: event.target.value })} />
+                    </FormRow>
+                    <FormRow label={tm('bClinicV2SetSmsPassword')}>
+                        <input className={inputClass} type="password" autoComplete="new-password" value={portal.sms_password ?? ''} onChange={(event) => patch({ sms_password: event.target.value })} />
+                    </FormRow>
+                    <FormRow label={tm('bClinicV2SetSmsSender')}>
+                        <input className={inputClass} value={portal.sms_sender ?? ''} onChange={(event) => patch({ sms_sender: event.target.value })} />
+                    </FormRow>
+                </>
+            )}
+            {(portal.sms_provider || '').toUpperCase() === 'HTTPSMS' && (
+                <>
+                    <p className="mb-3 text-[12px] text-[#78829d]">
+                        Android gateway için uygulamayı kurun:{' '}
+                        <a
+                            href="https://github.com/NdoleStudio/httpsms/releases/latest/download/HttpSms.apk"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-[#3e97ff] underline underline-offset-2"
+                        >
+                            httpSMS APK indir
+                        </a>
+                        {' · '}
+                        <a
+                            href="https://docs.httpsms.com"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#3e97ff] underline underline-offset-2"
+                        >
+                            doküman
+                        </a>
+                    </p>
+                    <FormRow label="httpSMS API key">
+                        <input
+                            className={inputClass}
+                            type="password"
+                            autoComplete="new-password"
+                            value={portal.sms_api_key ?? ''}
+                            onChange={(event) => patch({ sms_api_key: event.target.value })}
+                        />
+                    </FormRow>
+                    <FormRow label="From (E.164)">
+                        <input
+                            className={inputClass}
+                            value={portal.sms_sender ?? ''}
+                            placeholder="+905551234567"
+                            onChange={(event) => patch({ sms_sender: event.target.value })}
+                        />
+                    </FormRow>
+                    <FormRow label="Base URL (isteğe bağlı)">
+                        <input
+                            className={inputClass}
+                            value={portal.sms_base_url ?? ''}
+                            placeholder="https://api.httpsms.com"
+                            onChange={(event) => patch({ sms_base_url: event.target.value })}
+                        />
+                    </FormRow>
+                </>
+            )}
+            {(portal.sms_provider || 'ATAK').toUpperCase() !== 'NONE' && (
+                <FormRow label={tm('bClinicV2SetSmsTemplate')}>
+                    <textarea className={`${inputClass} min-h-[72px] py-2`} value={portal.sms_template ?? ''} onChange={(event) => patch({ sms_template: event.target.value })} />
+                </FormRow>
+            )}
             <h2 className="mb-1 mt-6 text-[14px] font-medium text-[#071437]">WhatsApp</h2>
             <FormRow label={tm('bClinicV2SetWaProvider')}>
                 <select

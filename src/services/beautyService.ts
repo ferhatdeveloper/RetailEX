@@ -39,7 +39,7 @@ import { currentLoginCashierName, currentLoginStoreId, currentLoginUserId, resol
 import { resolveCashLineActorWrite } from '../utils/cashLineActor';
 import {
     buildReminderText,
-    sendAtakSms,
+    sendSms,
     sendWhatsAppNotification,
     sendWhatsAppText,
     getAtakBalance,
@@ -9435,9 +9435,12 @@ export const beautyService = {
                     reminder_hours_before: merged.reminder_hours_before ?? 24,
                     sms_template: merged.sms_template ?? null,
                     whatsapp_template: merged.whatsapp_template ?? null,
+                    sms_provider: (merged.sms_provider || 'ATAK').toString().toUpperCase(),
                     sms_user: merged.sms_user ?? null,
                     sms_password: merged.sms_password ?? null,
                     sms_sender: merged.sms_sender ?? null,
+                    sms_api_key: merged.sms_api_key ?? null,
+                    sms_base_url: merged.sms_base_url ?? null,
                     whatsapp_provider: (merged.whatsapp_provider || 'NONE').toString().toUpperCase(),
                     whatsapp_base_url: merged.whatsapp_base_url ?? null,
                     whatsapp_token: merged.whatsapp_token ?? null,
@@ -9460,16 +9463,19 @@ export const beautyService = {
                reminder_hours_before = $5,
                sms_template = $6,
                whatsapp_template = $7,
-               sms_user = $8,
-               sms_password = $9,
-               sms_sender = $10,
-               whatsapp_provider = $11,
-               whatsapp_base_url = $12,
-               whatsapp_token = $13,
-               whatsapp_instance_id = $14,
-               whatsapp_phone_id = $15,
-               default_reminder_channel = $16,
-               allow_staff_slot_overlap = COALESCE($17, false),
+               sms_provider = $8,
+               sms_user = $9,
+               sms_password = $10,
+               sms_sender = $11,
+               sms_api_key = $12,
+               sms_base_url = $13,
+               whatsapp_provider = $14,
+               whatsapp_base_url = $15,
+               whatsapp_token = $16,
+               whatsapp_instance_id = $17,
+               whatsapp_phone_id = $18,
+               default_reminder_channel = $19,
+               allow_staff_slot_overlap = COALESCE($20, false),
                updated_at = NOW()
              WHERE id = $1`,
             [
@@ -9480,9 +9486,12 @@ export const beautyService = {
                 merged.reminder_hours_before ?? 24,
                 merged.sms_template ?? null,
                 merged.whatsapp_template ?? null,
+                (merged.sms_provider || 'ATAK').toString().toUpperCase(),
                 merged.sms_user ?? null,
                 merged.sms_password ?? null,
                 merged.sms_sender ?? null,
+                merged.sms_api_key ?? null,
+                merged.sms_base_url ?? null,
                 (merged.whatsapp_provider || 'NONE').toString().toUpperCase(),
                 merged.whatsapp_base_url ?? null,
                 merged.whatsapp_token ?? null,
@@ -9641,7 +9650,7 @@ export const beautyService = {
                     };
                     if (channel === 'sms') {
                         const text = buildReminderText(settings.sms_template ?? undefined, 'sms', ctx);
-                        const r = await sendAtakSms(settings, customerPhone, text);
+                        const r = await sendSms(settings, customerPhone, text);
                         if (!r.success) throw new Error(r.error || 'SMS gönderilemedi');
                     } else if (channel === 'whatsapp') {
                         const r = await sendBeautyWhatsApp(settings, customerPhone, ctx);
@@ -9720,7 +9729,7 @@ export const beautyService = {
 
                 if (channel === 'sms') {
                     const text = buildReminderText(settings.sms_template ?? undefined, 'sms', ctx);
-                    const r = await sendAtakSms(settings, phone, text);
+                    const r = await sendSms(settings, phone, text);
                     if (!r.success) throw new Error(r.error || 'SMS gönderilemedi');
                 } else if (channel === 'whatsapp') {
                     const r = await sendBeautyWhatsApp(settings, phone, ctx);
@@ -9750,7 +9759,7 @@ export const beautyService = {
     async sendTestSmsMessage(phone: string): Promise<{ success: boolean; error?: string }> {
         const s = await beautyService.getPortalSettings();
         if (!s) return { success: false, error: 'Portal ayarı yok' };
-        return sendAtakSms(s as ClinicMessagingPortalConfig, phone, 'RetailEX — Atak SMS test mesajı.');
+        return sendSms(s as ClinicMessagingPortalConfig, phone, 'RetailEX — SMS test mesajı.');
     },
 
     async sendTestWhatsAppMessage(phone: string): Promise<{ success: boolean; error?: string }> {

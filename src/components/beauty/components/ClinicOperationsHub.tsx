@@ -268,9 +268,12 @@ function PortalPanel({
     const [enabled, setEnabled] = useState(false);
     const [slug, setSlug] = useState('');
     const [hours, setHours] = useState(24);
+    const [smsProvider, setSmsProvider] = useState('ATAK');
     const [smsUser, setSmsUser] = useState('');
     const [smsPassword, setSmsPassword] = useState('');
     const [smsSender, setSmsSender] = useState('');
+    const [smsApiKey, setSmsApiKey] = useState('');
+    const [smsBaseUrl, setSmsBaseUrl] = useState('');
     const [smsTemplate, setSmsTemplate] = useState('');
     const [waTemplate, setWaTemplate] = useState('');
     const [waProvider, setWaProvider] = useState('NONE');
@@ -296,9 +299,12 @@ function PortalPanel({
             setAllowStaffSlotOverlap(normalizeAllowStaffSlotOverlap(p));
             setSlug(p.public_slug ?? '');
             setHours(p.reminder_hours_before ?? 24);
+            setSmsProvider((p.sms_provider || 'ATAK').toString().toUpperCase());
             setSmsUser(p.sms_user ?? '');
             setSmsPassword(p.sms_password ?? '');
             setSmsSender(p.sms_sender ?? '');
+            setSmsApiKey(p.sms_api_key ?? '');
+            setSmsBaseUrl(p.sms_base_url ?? '');
             setSmsTemplate(p.sms_template ?? '');
             setWaTemplate(p.whatsapp_template ?? '');
             setWaProvider((p.whatsapp_provider || 'NONE').toString());
@@ -309,9 +315,14 @@ function PortalPanel({
             setDefaultChannel((p.default_reminder_channel || 'sms').toString());
         }
         setRequests(await beautyService.listBookingRequests());
-        const bal = await beautyService.getAtakSmsBalance();
-        if (bal.success && typeof bal.credit === 'number') setAtakCredit(bal.credit);
-        else setAtakCredit(null);
+        const provider = (p?.sms_provider || 'ATAK').toString().toUpperCase();
+        if (provider === 'ATAK') {
+            const bal = await beautyService.getAtakSmsBalance();
+            if (bal.success && typeof bal.credit === 'number') setAtakCredit(bal.credit);
+            else setAtakCredit(null);
+        } else {
+            setAtakCredit(null);
+        }
     }, []);
 
     useEffect(() => {
@@ -384,9 +395,12 @@ function PortalPanel({
             reminder_hours_before: hours,
             sms_template: smsTemplate || undefined,
             whatsapp_template: waTemplate || undefined,
+            sms_provider: smsProvider,
             sms_user: smsUser || undefined,
             sms_password: smsPassword || undefined,
             sms_sender: smsSender || undefined,
+            sms_api_key: smsApiKey || undefined,
+            sms_base_url: smsBaseUrl || undefined,
             whatsapp_provider: waProvider,
             whatsapp_base_url: waBaseUrl || undefined,
             whatsapp_token: waToken || undefined,
@@ -440,36 +454,108 @@ function PortalPanel({
             </Card>
 
             <Card className="p-4 space-y-3 border-violet-200 bg-violet-50/30">
-                <h3 className="font-bold text-violet-900">SMS (Atak) — whatshapp ile aynı API</h3>
-                <p className="text-xs text-slate-600">
-                    Panel: panel.ataksms.com — CORS nedeniyle tarayıcıdan gönderim bazı ortamlarda bloklanabilir; Tauri köprü veya sunucu tarafı proxy gerekebilir.
-                </p>
-                {atakCredit != null && (
-                    <p className="text-xs font-semibold text-slate-700">Atak kredi: {atakCredit}</p>
-                )}
-                <div className="grid gap-2 md:grid-cols-2">
-                    <div>
-                        <label className="text-xs text-slate-500">Kullanıcı</label>
-                        <Input value={smsUser} onChange={e => setSmsUser(e.target.value)} autoComplete="off" />
-                    </div>
-                    <div>
-                        <label className="text-xs text-slate-500">Şifre</label>
-                        <Input type="password" value={smsPassword} onChange={e => setSmsPassword(e.target.value)} autoComplete="new-password" />
-                    </div>
-                    <div>
-                        <label className="text-xs text-slate-500">Gönderen (sender)</label>
-                        <Input value={smsSender} onChange={e => setSmsSender(e.target.value)} placeholder="BILGI" />
-                    </div>
-                </div>
+                <h3 className="font-bold text-violet-900">SMS</h3>
                 <div>
-                    <label className="text-xs text-slate-500">SMS şablonu — {'{name}'} {'{date}'} {'{time}'} {'{service}'}</label>
-                    <textarea
-                        className="w-full min-h-[56px] rounded-md border border-slate-200 p-2 text-sm"
-                        value={smsTemplate}
-                        onChange={e => setSmsTemplate(e.target.value)}
-                        placeholder="Sayin {name}, {date} {time} randevu hatirlatmasi."
-                    />
+                    <label className="text-xs text-slate-500">Sağlayıcı</label>
+                    <select
+                        className="w-full border rounded-md p-2 text-sm"
+                        value={smsProvider}
+                        onChange={e => setSmsProvider(e.target.value)}
+                    >
+                        <option value="ATAK">Atak SMS</option>
+                        <option value="HTTPSMS">httpSMS (Android gateway)</option>
+                        <option value="NONE">Kapalı</option>
+                    </select>
                 </div>
+                {smsProvider === 'ATAK' && (
+                    <>
+                        <p className="text-xs text-slate-600">
+                            Panel: panel.ataksms.com — CORS nedeniyle tarayıcıdan gönderim bazı ortamlarda bloklanabilir; Tauri köprü veya sunucu tarafı proxy gerekebilir.
+                        </p>
+                        {atakCredit != null && (
+                            <p className="text-xs font-semibold text-slate-700">Atak kredi: {atakCredit}</p>
+                        )}
+                        <div className="grid gap-2 md:grid-cols-2">
+                            <div>
+                                <label className="text-xs text-slate-500">Kullanıcı</label>
+                                <Input value={smsUser} onChange={e => setSmsUser(e.target.value)} autoComplete="off" />
+                            </div>
+                            <div>
+                                <label className="text-xs text-slate-500">Şifre</label>
+                                <Input type="password" value={smsPassword} onChange={e => setSmsPassword(e.target.value)} autoComplete="new-password" />
+                            </div>
+                            <div>
+                                <label className="text-xs text-slate-500">Gönderen (sender)</label>
+                                <Input value={smsSender} onChange={e => setSmsSender(e.target.value)} placeholder="BILGI" />
+                            </div>
+                        </div>
+                    </>
+                )}
+                {smsProvider === 'HTTPSMS' && (
+                    <>
+                        <p className="text-xs text-slate-600">
+                            Android telefona httpSMS uygulaması kurulmalı. API: docs.httpsms.com — API key dashboard Settings’ten alınır. From = telefonda kayıtlı E.164 numara.
+                        </p>
+                        <p className="text-xs">
+                            <a
+                                href="https://github.com/NdoleStudio/httpsms/releases/latest/download/HttpSms.apk"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-violet-800 underline underline-offset-2 hover:text-violet-950"
+                            >
+                                httpSMS Android APK indir
+                            </a>
+                            <span className="text-slate-500"> — </span>
+                            <a
+                                href="https://docs.httpsms.com"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-violet-700 underline underline-offset-2"
+                            >
+                                kurulum dokümanı
+                            </a>
+                        </p>
+                        <div className="grid gap-2 md:grid-cols-2">
+                            <div className="md:col-span-2">
+                                <label className="text-xs text-slate-500">API key (x-api-key)</label>
+                                <Input
+                                    type="password"
+                                    value={smsApiKey}
+                                    onChange={e => setSmsApiKey(e.target.value)}
+                                    autoComplete="new-password"
+                                    placeholder="httpsms API anahtarı"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-xs text-slate-500">From (E.164)</label>
+                                <Input
+                                    value={smsSender}
+                                    onChange={e => setSmsSender(e.target.value)}
+                                    placeholder="+905551234567"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-xs text-slate-500">Base URL (isteğe bağlı)</label>
+                                <Input
+                                    value={smsBaseUrl}
+                                    onChange={e => setSmsBaseUrl(e.target.value)}
+                                    placeholder="https://api.httpsms.com"
+                                />
+                            </div>
+                        </div>
+                    </>
+                )}
+                {smsProvider !== 'NONE' && (
+                    <div>
+                        <label className="text-xs text-slate-500">SMS şablonu — {'{name}'} {'{date}'} {'{time}'} {'{service}'}</label>
+                        <textarea
+                            className="w-full min-h-[56px] rounded-md border border-slate-200 p-2 text-sm"
+                            value={smsTemplate}
+                            onChange={e => setSmsTemplate(e.target.value)}
+                            placeholder="Sayin {name}, {date} {time} randevu hatirlatmasi."
+                        />
+                    </div>
+                )}
             </Card>
 
             <Card className="p-4 space-y-3 border-emerald-200 bg-emerald-50/30">

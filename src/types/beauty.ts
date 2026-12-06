@@ -344,10 +344,17 @@ export interface BeautyPortalSettings {
     reminder_hours_before: number;
     sms_template?: string;
     whatsapp_template?: string;
-    /** Atak SMS — whatshapp ile aynı alan adları */
+    /** ATAK | HTTPSMS | NONE — varsayılan ATAK */
+    sms_provider?: string | null;
+    /** Atak SMS kullanıcı / httpSMS’de kullanılmaz */
     sms_user?: string | null;
     sms_password?: string | null;
+    /** Atak: gönderen adı; httpSMS: from (E.164) */
     sms_sender?: string | null;
+    /** httpSMS API key (x-api-key) */
+    sms_api_key?: string | null;
+    /** httpSMS base URL (boş = api.httpsms.com) */
+    sms_base_url?: string | null;
     /** EVOLUTION | META | NONE */
     whatsapp_provider?: string | null;
     whatsapp_base_url?: string | null;

@@ -8,7 +8,7 @@ import { postgres, ERP_SETTINGS, DB_SETTINGS } from '../postgres';
 import {
   buildReminderText,
   normalizePhoneDigits,
-  sendAtakSms,
+  sendSms,
   sendWhatsAppNotification,
   sendWhatsAppText,
   type ClinicMessagingPortalConfig,
@@ -92,11 +92,14 @@ export function buildInvoiceWhatsAppText(
 }
 
 export function settingsToPortalConfig(s: MessagingSettings | null): ClinicMessagingPortalConfig {
-  if (!s) return { whatsapp_provider: 'NONE' };
+  if (!s) return { whatsapp_provider: 'NONE', sms_provider: 'ATAK' };
   return {
+    sms_provider: s.sms_provider,
     sms_user: s.sms_user,
     sms_password: s.sms_password,
     sms_sender: s.sms_sender,
+    sms_api_key: s.sms_api_key,
+    sms_base_url: s.sms_base_url,
     sms_template: s.sms_template,
     whatsapp_template: s.whatsapp_template,
     whatsapp_provider: s.whatsapp_provider,
@@ -160,9 +163,12 @@ export const messagingService = {
       await postgrest.patch(
         `/rex_${fn}_messaging_settings?id=eq.${encodeURIComponent(cur.id)}`,
         {
+          sms_provider: (merged.sms_provider || 'ATAK').toString().toUpperCase(),
           sms_user: merged.sms_user ?? null,
           sms_password: merged.sms_password ?? null,
           sms_sender: merged.sms_sender ?? null,
+          sms_api_key: merged.sms_api_key ?? null,
+          sms_base_url: merged.sms_base_url ?? null,
           sms_template: merged.sms_template ?? null,
           whatsapp_template: merged.whatsapp_template ?? null,
           whatsapp_provider: (merged.whatsapp_provider || 'NONE').toString().toUpperCase(),
@@ -196,24 +202,28 @@ export const messagingService = {
     const t = settingsTable();
     await postgres.query(
       `UPDATE ${t} SET
-        sms_user = $2, sms_password = $3, sms_sender = $4, sms_template = $5,
-        whatsapp_template = $6, whatsapp_provider = $7, whatsapp_base_url = $8,
-        whatsapp_token = $9, whatsapp_instance_id = $10, whatsapp_phone_id = $11,
-        default_reminder_channel = $12, notify_invoice_whatsapp = $13,
-        invoice_whatsapp_template = $14, notify_sale_categories = $15,
-        meta_invoice_template_name = $16, meta_invoice_template_language = $17,
-        meta_appointment_template_name = $18, meta_appointment_template_language = $19,
-        default_country_code = $20, birthday_enabled = $21, birthday_mode = $22,
-        birthday_upcoming_days = $23, birthday_send_time = $24, birthday_template_id = $25,
-        auto_campaign_enabled = $26,
-        birthday_gift_text = $27, birthday_upcoming_exact = $28,
+        sms_provider = $2, sms_user = $3, sms_password = $4, sms_sender = $5,
+        sms_api_key = $6, sms_base_url = $7, sms_template = $8,
+        whatsapp_template = $9, whatsapp_provider = $10, whatsapp_base_url = $11,
+        whatsapp_token = $12, whatsapp_instance_id = $13, whatsapp_phone_id = $14,
+        default_reminder_channel = $15, notify_invoice_whatsapp = $16,
+        invoice_whatsapp_template = $17, notify_sale_categories = $18,
+        meta_invoice_template_name = $19, meta_invoice_template_language = $20,
+        meta_appointment_template_name = $21, meta_appointment_template_language = $22,
+        default_country_code = $23, birthday_enabled = $24, birthday_mode = $25,
+        birthday_upcoming_days = $26, birthday_send_time = $27, birthday_template_id = $28,
+        auto_campaign_enabled = $29,
+        birthday_gift_text = $30, birthday_upcoming_exact = $31,
         updated_at = CURRENT_TIMESTAMP
        WHERE id = $1`,
       [
         cur.id,
+        (merged.sms_provider || 'ATAK').toString().toUpperCase(),
         merged.sms_user ?? null,
         merged.sms_password ?? null,
         merged.sms_sender ?? null,
+        merged.sms_api_key ?? null,
+        merged.sms_base_url ?? null,
         merged.sms_template ?? null,
         merged.whatsapp_template ?? null,
         (merged.whatsapp_provider || 'NONE').toString().toUpperCase(),
@@ -570,7 +580,7 @@ export const messagingService = {
       try {
         const result =
           channel === 'sms'
-            ? await sendAtakSms(portal, phone, text)
+            ? await sendSms(portal, phone, text)
             : await sendWhatsAppNotification(portal, phone, {
                 text,
                 metaTemplate: hasMetaTemplate
@@ -702,7 +712,7 @@ export const messagingService = {
       try {
         const result =
           channel === 'sms'
-            ? await sendAtakSms(portal, phone, text)
+            ? await sendSms(portal, phone, text)
             : await sendWhatsAppNotification(portal, phone, {
                 text,
                 metaTemplate: hasMetaTemplate
