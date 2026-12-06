@@ -25,6 +25,8 @@ concurrency:
 
 jobs:
   deploy:
+    # Commit mesajında [skip deploy] varsa SSH/derleme yok (ör. yalnızca API konteyner işi).
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip deploy]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
