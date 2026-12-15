@@ -12,6 +12,10 @@ import { downloadCsvTable } from '../../utils/excelCellValue';
 import { formatNumber } from '../../utils/formatNumber';
 import { cashFlowVirmanColumns } from '../../utils/cashVirman';
 import {
+  normalizeCashFlowCurrency,
+  splitCashFlowByCurrency,
+} from '../../utils/cashFlowMultiCurrency';
+import {
   formatProductGrossProfitMarginPct,
   productGrossProfitMarginPctFromRows,
 } from '../../utils/productGrossProfitMargin';
@@ -331,18 +335,17 @@ export function CashBankMovementReport() {
   const [kasalar, setKasalar] = useState<Kasa[]>([]);
   const [rows, setRows] = useState<CashBankMovementRow[]>([]);
   const [loading, setLoading] = useState(false);
-  /** Defter etiketi — raporlama USD yok, kur çevrimi yok. Kasalar tek dövizse o. */
-  const currency = useMemo(() => {
-    const unique = [
-      ...new Set(
-        kasalar
-          .map((k) => String(k.id_doviz_kodu || '').trim().toUpperCase())
-          .filter((c) => c.length >= 3),
-      ),
-    ];
-    if (unique.length === 1) return unique[0].slice(0, 10);
-    return getFirmLedgerCurrency(selectedFirm, getAppDefaultCurrency() || getGlobalCurrency());
-  }, [kasalar, selectedFirm]);
+
+  /** Kasa id → döviz; satır currency boşsa native kolon için yedek (kur çevirisi yok). */
+  const kasaCurrencyById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const k of kasalar) {
+      const id = String(k.id || '').trim();
+      const code = normalizeCashFlowCurrency(k.id_doviz_kodu);
+      if (id && code.length >= 3) map.set(id, code);
+    }
+    return map;
+  }, [kasalar]);
 
   useEffect(() => {
     if (selectedDonem?.beg_date && selectedDonem?.end_date) {
@@ -398,6 +401,12 @@ export function CashBankMovementReport() {
     return name;
   };
 
+  const resolveRowCurrency = (r: CashBankMovementRow): string => {
+    const fromRow = normalizeCashFlowCurrency(r.currency);
+    if (fromRow.length >= 3) return fromRow;
+    return kasaCurrencyById.get(String(r.registerId || '').trim()) || '';
+  };
+
   const inputCls = darkMode ? 'bg-gray-900 border-gray-600' : 'bg-white border-gray-300';
 
   const gridRows = useMemo(
@@ -407,29 +416,41 @@ export function CashBankMovementReport() {
         .map((r) => {
           const tt = String(r.transactionType || '').toUpperCase();
           const amount = Math.abs(Number(r.amount) || 0);
+          const rowCurrency = resolveRowCurrency(r);
           const virman = cashFlowVirmanColumns({
             transactionType: r.transactionType,
             ficheNo: r.ficheNo,
             sign: r.sign,
             amount,
             targetRegisterId: r.targetRegisterId,
-            currency: r.currency,
+            currency: rowCurrency || r.currency,
           });
           const inflowAmount = virman ? virman.inflow : (CASH_INFLOW_TYPES.has(tt) ? amount : 0);
           const outflowAmount = virman ? virman.outflow : (CASH_OUTFLOW_TYPES.has(tt) ? amount : 0);
+          const multi = splitCashFlowByCurrency(inflowAmount, outflowAmount, rowCurrency);
           return {
             ...r,
+            rowCurrency,
             sourceLabel: r.source === 'cash' ? tm('erpSourceCash') : tm('erpSourceBank'),
             registerLabel: displayRegister(r),
             txnLabel: cashBankTxnLabel(tm, r.transactionType),
             descLabel: String(r.definition || '').trim(),
             accountLabel: String(r.accountName || '').trim() || '—',
-            inflowAmount,
-            outflowAmount,
-            classifiedNet: inflowAmount - outflowAmount,
+            ...multi,
           };
         }),
-    [rows, tm],
+    // resolveRowCurrency / displayRegister kasalar üzerinden kararlı
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, tm, kasaCurrencyById],
+  );
+
+  const moneyCell = (amount: number, code: 'IQD' | 'USD') =>
+    amount ? formatLedgerAmount(amount, code) : '—';
+
+  const netCell = (amount: number, code: 'IQD' | 'USD') => (
+    <span className={`font-semibold ${amount < 0 ? 'text-red-500' : 'text-emerald-600'}`}>
+      {formatLedgerAmount(amount, code)}
+    </span>
   );
 
   const gridColumns = useMemo(
@@ -443,32 +464,49 @@ export function CashBankMovementReport() {
         { id: 'descLabel', header: tm('reportsCashColDesc'), size: 200 },
         { id: 'accountLabel', header: tm('erpColAccount'), size: 160 },
         {
-          id: 'inflowAmount',
-          header: tm('erpInflow'),
+          id: 'inflowIqd',
+          header: tm('erpInflowIqd'),
           align: 'right',
           size: 120,
-          cell: (r) => (r.inflowAmount ? formatLedgerAmount(r.inflowAmount, currency) : '—'),
+          cell: (r) => moneyCell(r.inflowIqd, 'IQD'),
         },
         {
-          id: 'outflowAmount',
-          header: tm('erpOutflow'),
+          id: 'outflowIqd',
+          header: tm('erpOutflowIqd'),
           align: 'right',
           size: 120,
-          cell: (r) => (r.outflowAmount ? formatLedgerAmount(r.outflowAmount, currency) : '—'),
+          cell: (r) => moneyCell(r.outflowIqd, 'IQD'),
         },
         {
-          id: 'classifiedNet',
-          header: tm('erpNetMovement'),
+          id: 'netIqd',
+          header: tm('erpNetMovementIqd'),
           align: 'right',
           size: 130,
-          cell: (r) => (
-            <span className={`font-semibold ${r.classifiedNet < 0 ? 'text-red-500' : 'text-emerald-600'}`}>
-              {formatLedgerAmount(r.classifiedNet, currency)}
-            </span>
-          ),
+          cell: (r) => netCell(r.netIqd, 'IQD'),
+        },
+        {
+          id: 'inflowUsd',
+          header: tm('erpInflowUsd'),
+          align: 'right',
+          size: 120,
+          cell: (r) => moneyCell(r.inflowUsd, 'USD'),
+        },
+        {
+          id: 'outflowUsd',
+          header: tm('erpOutflowUsd'),
+          align: 'right',
+          size: 120,
+          cell: (r) => moneyCell(r.outflowUsd, 'USD'),
+        },
+        {
+          id: 'netUsd',
+          header: tm('erpNetMovementUsd'),
+          align: 'right',
+          size: 130,
+          cell: (r) => netCell(r.netUsd, 'USD'),
         },
       ]),
-    [tm, currency],
+    [tm],
   );
 
   return (
@@ -480,7 +518,22 @@ export function CashBankMovementReport() {
       onExport={() =>
         exportCsv(
           'kasa_banka_hareket',
-          ['Kaynak', 'Kasa/Banka', 'Fiş', 'Tarih', 'Tip', 'Açıklama', 'Cari', 'Giriş', 'Çıkış', 'Net'],
+          [
+            'Kaynak',
+            'Kasa/Banka',
+            'Fiş',
+            'Tarih',
+            'Tip',
+            'Açıklama',
+            'Cari',
+            'Döviz',
+            'IQD Giriş',
+            'IQD Çıkış',
+            'Net IQD',
+            'USD Giriş',
+            'USD Çıkış',
+            'Net USD',
+          ],
           gridRows.map((r) => [
             r.source,
             displayRegister(r),
@@ -489,9 +542,13 @@ export function CashBankMovementReport() {
             cashBankTxnLabel(tm, r.transactionType),
             r.definition,
             r.accountName,
-            String(r.inflowAmount),
-            String(r.outflowAmount),
-            String(r.classifiedNet),
+            r.rowCurrency,
+            String(r.inflowIqd),
+            String(r.outflowIqd),
+            String(r.netIqd),
+            String(r.inflowUsd),
+            String(r.outflowUsd),
+            String(r.netUsd),
           ]),
         )
       }
@@ -511,19 +568,34 @@ export function CashBankMovementReport() {
           footerLabel={tm('reportsTotalUpper') || tm('total') || 'Toplam'}
           footerSumColumns={[
             {
-              columnId: 'inflowAmount',
-              getValue: (r) => Number(r.inflowAmount) || 0,
-              format: (n) => formatLedgerAmount(n, currency),
+              columnId: 'inflowIqd',
+              getValue: (r) => Number(r.inflowIqd) || 0,
+              format: (n) => formatLedgerAmount(n, 'IQD'),
             },
             {
-              columnId: 'outflowAmount',
-              getValue: (r) => Number(r.outflowAmount) || 0,
-              format: (n) => formatLedgerAmount(n, currency),
+              columnId: 'outflowIqd',
+              getValue: (r) => Number(r.outflowIqd) || 0,
+              format: (n) => formatLedgerAmount(n, 'IQD'),
             },
             {
-              columnId: 'classifiedNet',
-              getValue: (r) => Number(r.classifiedNet) || 0,
-              format: (n) => formatLedgerAmount(n, currency),
+              columnId: 'netIqd',
+              getValue: (r) => Number(r.netIqd) || 0,
+              format: (n) => formatLedgerAmount(n, 'IQD'),
+            },
+            {
+              columnId: 'inflowUsd',
+              getValue: (r) => Number(r.inflowUsd) || 0,
+              format: (n) => formatLedgerAmount(n, 'USD'),
+            },
+            {
+              columnId: 'outflowUsd',
+              getValue: (r) => Number(r.outflowUsd) || 0,
+              format: (n) => formatLedgerAmount(n, 'USD'),
+            },
+            {
+              columnId: 'netUsd',
+              getValue: (r) => Number(r.netUsd) || 0,
+              format: (n) => formatLedgerAmount(n, 'USD'),
             },
           ]}
           height="100%"
