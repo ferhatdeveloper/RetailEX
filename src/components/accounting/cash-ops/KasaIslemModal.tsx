@@ -200,6 +200,12 @@ export function KasaIslemModal({
     !!cashCurrency &&
     !!ledgerCurrency &&
     cashCurrency !== ledgerCurrency;
+  /** Kasa giriş/çıkış/gider pusulası: kasa ≠ ana para → tahsilatla aynı zorunlu kur. */
+  const isCrossCurrencyCashBook =
+    (islemTipi === 'KASA_CIKIS' || islemTipi === 'KASA_GIRIS' || islemTipi === 'GIDER_PUSULASI') &&
+    !!cashCurrency &&
+    !!ledgerCurrency &&
+    cashCurrency !== ledgerCurrency;
 
   const cashAmountNum = Math.abs(parseNumber(displayAmount) || Number(formData.tutar) || 0);
 
@@ -256,24 +262,24 @@ export function KasaIslemModal({
     !!virmanTargetCurrency &&
     virmanCurrency !== virmanTargetCurrency;
 
-  const cariLedgerAmount = isCrossCurrencyCari
+  const cariLedgerAmount = isCrossCurrencyCari || isCrossCurrencyCashBook
     ? convertCashAmountToLedger(cashAmountNum, docToLedgerRate)
     : cashAmountNum;
   const virmanTargetAmount = isCrossCurrencyVirman
     ? convertCashAmountToLedger(cashAmountNum, docToLedgerRate)
     : cashAmountNum;
 
-  const needsFxRateUi = isCrossCurrencyCari || isCrossCurrencyVirman;
+  const needsFxRateUi = isCrossCurrencyCari || isCrossCurrencyVirman || isCrossCurrencyCashBook;
   const fxSourceCurrency = isCrossCurrencyVirman ? virmanCurrency : cashCurrency;
   const fxTargetCurrency = isCrossCurrencyVirman ? virmanTargetCurrency : ledgerCurrency;
 
-  // Çapraz döviz (cari veya virman): Hatwan «1 USD = X IQD»
+  // Çapraz döviz (cari / virman / kasa defteri): Hatwan «1 USD = X IQD»
   useEffect(() => {
-    const useFx = isCrossCurrencyCari || isCrossCurrencyVirman;
+    const useFx = isCrossCurrencyCari || isCrossCurrencyVirman || isCrossCurrencyCashBook;
     const src = isCrossCurrencyVirman ? virmanCurrency : cashCurrency;
     const dst = isCrossCurrencyVirman ? virmanTargetCurrency : ledgerCurrency;
     if (!useFx || !src || !dst) {
-      if (!isCrossCurrencyCari && !isCrossCurrencyVirman) {
+      if (!isCrossCurrencyCari && !isCrossCurrencyVirman && !isCrossCurrencyCashBook) {
         setDocToLedgerRate(1);
         setDisplayHatwanRate('');
         fxRateUserTouchedRef.current = false;
@@ -305,6 +311,7 @@ export function KasaIslemModal({
   }, [
     isCrossCurrencyCari,
     isCrossCurrencyVirman,
+    isCrossCurrencyCashBook,
     cashCurrency,
     ledgerCurrency,
     virmanCurrency,
@@ -559,6 +566,12 @@ export function KasaIslemModal({
         return;
       }
     }
+    if (isCrossCurrencyCashBook) {
+      if (!(docToLedgerRate > 0) || !(cariLedgerAmount > 0) || Math.abs(docToLedgerRate - 1) <= 1e-9) {
+        toast.error(tm('cashFxRateRequired') || 'Çapraz döviz kasa işlemi için geçerli kur giriniz.');
+        return;
+      }
+    }
     if (isCrossCurrencyVirman) {
       if (!(docToLedgerRate > 0) || !(virmanTargetAmount > 0)) {
         toast.error(tm('cashFxRateRequired') || 'Çapraz döviz virmanı için geçerli kur giriniz.');
@@ -622,9 +635,10 @@ export function KasaIslemModal({
         cashier: formData.cashier,
         createdByUserId: formData.created_by_user_id || formData.created_by || formData.user_id,
       });
-      const fxRate =
-        isCrossCurrencyCari || isCrossCurrencyVirman ? docToLedgerRate : 1;
-      const cariTutar = isCrossCurrencyCari
+      const needsStoredFx =
+        isCrossCurrencyCari || isCrossCurrencyVirman || isCrossCurrencyCashBook;
+      const fxRate = needsStoredFx ? docToLedgerRate : 1;
+      const cariTutar = isCrossCurrencyCari || isCrossCurrencyCashBook
         ? convertCashAmountToLedger(submitTutar, fxRate)
         : submitTutar;
       const virmanHedefTutar = isCrossCurrencyVirman
@@ -633,9 +647,10 @@ export function KasaIslemModal({
       const submitFormData: KasaIslemi = {
         ...(formData as KasaIslemi),
         tutar: submitTutar,
-        // Kasa = işlem dövizi tutarı; cari = firma ana para (çaprazda farklı)
+        // Kasa = işlem dövizi tutarı; cari/defter = firma ana para (çaprazda farklı)
         dovizli_tutar: cariTutar,
         exchange_rate: fxRate,
+        fx_rate_absent: false,
         // Virman: kaynak kasa birimi; çaprazda hedef tutar + kur (1 kaynak → N hedef)
         ...(islemTipi === 'VIRMAN'
           ? {
@@ -650,7 +665,7 @@ export function KasaIslemModal({
         party_id: islemTipi === 'CH_ODEME' && ortakAdina ? formData.party_id : undefined,
         ...(actor.cashier ? { cashier: actor.cashier } : {}),
         ...(actor.createdByUserId ? { created_by_user_id: actor.createdByUserId } : {}),
-        // Geçmiş tarih audit bilgisi: UI onayı varsa true; aksi halda false (güvenlik).
+        // Geçmiş tarih audit bilgisi: UI onayı varsa true; aksi halde false (güvenlik).
         is_back_dated: isOperationDateBackDated && backDatedConfirmed,
       };
       if (isEdit && editingIslem?.id) {
@@ -1284,10 +1299,14 @@ export function KasaIslemModal({
                       ?.replace('{source}', fxSourceCurrency)
                       ?.replace('{target}', fxTargetCurrency) ||
                     `Kaynak ${fxSourceCurrency} → hedef ${fxTargetCurrency}. Kur: Kur & Altın (Hatwan) satış.`
-                  : tm('cashFxCrossHint')
-                      ?.replace('{cash}', cashCurrency)
-                      ?.replace('{ledger}', ledgerCurrency) ||
-                    `Kasa ${cashCurrency} — cari bakiye ${ledgerCurrency} cinsinden düşülecek.`}
+                  : isCrossCurrencyCashBook
+                    ? (tm('expenseFxRegisterToBaseHint') || '{register} → {base} kur zorunlu')
+                        .replace('{register}', cashCurrency)
+                        .replace('{base}', ledgerCurrency)
+                    : tm('cashFxCrossHint')
+                        ?.replace('{cash}', cashCurrency)
+                        ?.replace('{ledger}', ledgerCurrency) ||
+                      `Kasa ${cashCurrency} — cari bakiye ${ledgerCurrency} cinsinden düşülecek.`}
               </p>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
@@ -1312,8 +1331,11 @@ export function KasaIslemModal({
                     {isCrossCurrencyVirman
                       ? tm('cashFxVirmanAmount')?.replace('{target}', fxTargetCurrency) ||
                         `Hedef kasaya geçecek (${fxTargetCurrency})`
-                      : tm('cashFxCariAmount')?.replace('{ledger}', ledgerCurrency) ||
-                        `Cari düşülecek (${ledgerCurrency})`}
+                      : isCrossCurrencyCashBook
+                        ? (tm('expenseFxBaseAmount') || `Ana para karşılığı (${ledgerCurrency})`)
+                            .replace('{base}', ledgerCurrency)
+                        : tm('cashFxCariAmount')?.replace('{ledger}', ledgerCurrency) ||
+                          `Cari düşülecek (${ledgerCurrency})`}
                   </label>
                   <div className="w-full px-3 py-2 bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 rounded text-lg font-bold text-emerald-700 dark:text-emerald-300">
                     {formatMoneyWithCode(

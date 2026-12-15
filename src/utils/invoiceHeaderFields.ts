@@ -1,3 +1,12 @@
+/** Fatura ekleri — header_fields.documents (data URL veya storage URL). */
+export type InvoiceHeaderDocument = {
+  id: string;
+  name: string;
+  size: number;
+  uploadDate: string;
+  dataUrl?: string;
+};
+
 /** Fatura başlık alanları — sales.header_fields JSONB ile kalıcı */
 export type InvoiceHeaderFields = {
   documentNo?: string;
@@ -12,6 +21,11 @@ export type InvoiceHeaderFields = {
   deliveryCode?: string;
   campaignCode?: string;
   time?: string;
+  /**
+   * Ekli dosyalar (DocumentManager). Soft-delete = listeden çıkarılıp kaydedilir.
+   * Küçük dosyalar data URL; S3 şart değil.
+   */
+  documents?: InvoiceHeaderDocument[];
   /** Dip (fatura seviyesi) indirim: percentage | amount */
   footerDiscountMode?: string;
   /** Dip indirim yüzdesi (string; JSONB uyumu) */
@@ -58,6 +72,23 @@ export type InvoiceHeaderFields = {
 export function readInvoiceHeaderFields(raw: unknown): InvoiceHeaderFields {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   return raw as InvoiceHeaderFields;
+}
+
+/** header_fields.documents → DocumentManager listesi. */
+export function readInvoiceHeaderDocuments(raw: unknown): InvoiceHeaderDocument[] {
+  const fields = readInvoiceHeaderFields(raw);
+  if (!Array.isArray(fields.documents)) return [];
+  return fields.documents
+    .filter((d) => d && typeof d === 'object')
+    .map((d, i) => ({
+      id: String((d as InvoiceHeaderDocument).id || `doc-${i}`),
+      name: String((d as InvoiceHeaderDocument).name || 'dosya'),
+      size: Number((d as InvoiceHeaderDocument).size) || 0,
+      uploadDate: String((d as InvoiceHeaderDocument).uploadDate || ''),
+      dataUrl: (d as InvoiceHeaderDocument).dataUrl
+        ? String((d as InvoiceHeaderDocument).dataUrl)
+        : undefined,
+    }));
 }
 
 export function getInvoiceHeaderField(
@@ -129,6 +160,8 @@ export function buildInvoiceHeaderFieldsFromForm(input: {
   footerDiscountAmount?: string | number;
   cashRegister?: { id?: string | null; name?: string | null; code?: string | null };
   payments?: InvoiceHeaderFields['payments'];
+  /** Ekli dosyalar — soft-delete sonrası kalan liste. */
+  documents?: InvoiceHeaderDocument[];
   /** Migration 190: INSERT sırasında ISO timestamp (new Date().toISOString()). */
   insertionAt?: string;
   /** Migration 190: Frontend hesaplar (transactionDate < today). */
@@ -185,6 +218,17 @@ export function buildInvoiceHeaderFieldsFromForm(input: {
       cash_register_code: p?.cash_register_code ?? null,
       notes: p?.notes,
     }));
+  }
+  if (Array.isArray(input.documents)) {
+    out.documents = input.documents
+      .filter((d) => d && String(d.id || '').trim() && String(d.name || '').trim())
+      .map((d) => ({
+        id: String(d.id),
+        name: String(d.name),
+        size: Number(d.size) || 0,
+        uploadDate: String(d.uploadDate || ''),
+        ...(d.dataUrl ? { dataUrl: String(d.dataUrl) } : {}),
+      }));
   }
   // Migration 190 — Back-dated audit (INSERT'te set; UPDATE'te payload'dan çıkar).
   // INSERT'te her zaman yazılır (kullanıcı kimliği set olsun olmasın). UPDATE'te

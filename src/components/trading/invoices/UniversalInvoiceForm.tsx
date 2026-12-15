@@ -35,7 +35,7 @@ import {
 } from '../../../utils/stockSaleGuard';
 import { isReportMenuParamEnabled } from '../../../services/reportMenuParamsService';
 import { allocatePurchaseInvoiceLineCosts } from '../../../utils/purchasePromoCost';
-import { DocumentManager } from '../../shared/DocumentManager';
+import { DocumentManager, type InvoiceAttachedDocument } from '../../shared/DocumentManager';
 import { printInvoice } from '../../../utils/printUtils';
 import type { Invoice } from '../../../core/types';
 import { ProductHistoryModal } from '../purchase/PurchaseInvoiceLineEnhanced';
@@ -106,7 +106,12 @@ import {
   paymentMethodImpliesPaidNow,
   RETAIL_SALES_INVOICE_TRCODE,
 } from '../../../utils/paymentMethodUtils';
-import { buildInvoiceHeaderFieldsFromForm, readInvoiceHeaderFields, sanitizeInvoiceHeaderPartyValue } from '../../../utils/invoiceHeaderFields';
+import {
+  buildInvoiceHeaderFieldsFromForm,
+  readInvoiceHeaderDocuments,
+  readInvoiceHeaderFields,
+  sanitizeInvoiceHeaderPartyValue,
+} from '../../../utils/invoiceHeaderFields';
 import {
   resolveDefaultInvoiceWarehouseLabel,
   resolveDefaultInvoiceWorkplaceLabel,
@@ -865,6 +870,10 @@ export function UniversalInvoiceForm({
   const [deliveryCode, setDeliveryCode] = useState(''); // Teslimat Kodu (header_fields)
   const [campaignCode, setCampaignCode] = useState(''); // Kampanya Kodu (header_fields)
   const [time, setTime] = useState(new Date().toLocaleTimeString(tm('localeCode'), { hour: '2-digit', minute: '2-digit', second: '2-digit' })); // Zaman
+  /** Ekli dosyalar — header_fields.documents (açılışta yüklenir, kayıtta persist). */
+  const [attachedDocuments, setAttachedDocuments] = useState<InvoiceAttachedDocument[]>(() =>
+    readInvoiceHeaderDocuments((editData as { header_fields?: unknown } | undefined)?.header_fields),
+  );
 
   // Items
   // EditData varsa items'ı yükle
@@ -4398,6 +4407,7 @@ export function UniversalInvoiceForm({
               name: effectiveCashRegisterName || null,
               code: effectiveCashRegisterCode || null,
             },
+            documents: attachedDocuments,
             // Migration 190 — back-dated audit (yalnızca INSERT modunda set).
             // UPDATE'te bu alanlar geçirilmez → doğal readonly koruma.
             ...(isEditMode
@@ -5339,7 +5349,10 @@ export function UniversalInvoiceForm({
             {
               activeTab === 'ekliDosyalar' && (
                 <div className="bg-white rounded border border-gray-200 p-6">
-                  <DocumentManager />
+                  <DocumentManager
+                    documents={attachedDocuments}
+                    onDocumentsChange={setAttachedDocuments}
+                  />
                 </div>
               )
             }

@@ -460,6 +460,12 @@ export const employeeAPI = {
       asOfDate: txnDate,
       documentToBaseRate: input.documentToBaseRate,
     });
+    // Personel borcu hesap para biriminde. Kur yoksa kayıt yok — tutarsız 0 ledger yazılmaz.
+    if (fx.accountAmount == null || !(fx.accountAmount > 0)) {
+      throw new Error(
+        `Personel hesabı için kur gerekli (${fx.cashCurrency} → ${fx.accountCurrency}).`,
+      );
+    }
 
     const cih = await createKasaIslemi({
       firma_id: normalizeFirmTableNr(ERP_SETTINGS.firmNr),
@@ -474,35 +480,18 @@ export const employeeAPI = {
       ...payrollCashPayload(fx),
     });
 
-    // Personel borcu hesap para biriminde. Kur yoksa çapraz tutar borca yazılmaz.
-    const ledger = fx.accountAmount == null
-      ? {
-          id: String(cih.id || ''),
-          firm_nr: normalizeFirmTableNr(ERP_SETTINGS.firmNr),
-          period_nr: String(ERP_SETTINGS.periodNr || '01'),
-          party_id: emp.id,
-          card_type: 'employee' as const,
-          transaction_type: 'MAAS_ODEME',
-          date: txnDate,
-          amount: 0,
-          sign: -1,
-          definition: input.definition || `Maaş ödemesi — ${emp.name}`,
-          source_module: 'payroll',
-          source_id: cih.id,
-          cash_line_id: cih.id,
-        }
-      : await writePartyLedger({
-          partyId: emp.id,
-          cardType: 'employee',
-          transactionType: 'MAAS_ODEME',
-          amount: fx.accountAmount,
-          sign: -1,
-          definition: input.definition || `Maaş ödemesi — ${emp.name}`,
-          sourceModule: 'payroll',
-          sourceId: cih.id,
-          cashLineId: cih.id,
-          date: txnDate,
-        });
+    const ledger = await writePartyLedger({
+      partyId: emp.id,
+      cardType: 'employee',
+      transactionType: 'MAAS_ODEME',
+      amount: fx.accountAmount,
+      sign: -1,
+      definition: input.definition || `Maaş ödemesi — ${emp.name}`,
+      sourceModule: 'payroll',
+      sourceId: cih.id,
+      cashLineId: cih.id,
+      date: txnDate,
+    });
 
     // Bonus hakkedişi (kasa etkisiz; party balance +bonus)
     if (bonus > 0) {
@@ -655,6 +644,11 @@ export const employeeAPI = {
       cashAmount: input.amount,
       documentToBaseRate: input.documentToBaseRate,
     });
+    if (fx.accountAmount == null || !(fx.accountAmount > 0)) {
+      throw new Error(
+        `Personel hesabı için kur gerekli (${fx.cashCurrency} → ${fx.accountCurrency}).`,
+      );
+    }
     const cih = await createKasaIslemi({
       firma_id: normalizeFirmTableNr(ERP_SETTINGS.firmNr),
       kasa_id: input.registerId,
@@ -667,34 +661,19 @@ export const employeeAPI = {
       ...payrollCashPayload(fx),
     });
 
-    const ledger = fx.accountAmount == null
-      ? {
-          id: String(cih.id || ''),
-          firm_nr: normalizeFirmTableNr(ERP_SETTINGS.firmNr),
-          period_nr: String(ERP_SETTINGS.periodNr || '01'),
-          party_id: emp.id,
-          card_type: 'employee' as const,
-          transaction_type: 'AVANS_ODEME',
-          date: new Date().toISOString(),
-          amount: 0,
-          sign: -1,
-          definition: input.definition || `Avans ödemesi — ${emp.name}`,
-          source_module: 'payroll',
-          cash_line_id: cih.id,
-        }
-      : await writePartyLedger({
-          partyId: emp.id,
-          cardType: 'employee',
-          transactionType: 'AVANS_ODEME',
-          amount: fx.accountAmount,
-          sign: -1,
-          definition: input.definition || `Avans ödemesi — ${emp.name}`,
-          sourceModule: 'payroll',
-          sourceId: cih.id,
-          cashLineId: cih.id,
-        });
+    const ledger = await writePartyLedger({
+      partyId: emp.id,
+      cardType: 'employee',
+      transactionType: 'AVANS_ODEME',
+      amount: fx.accountAmount,
+      sign: -1,
+      definition: input.definition || `Avans ödemesi — ${emp.name}`,
+      sourceModule: 'payroll',
+      sourceId: cih.id,
+      cashLineId: cih.id,
+    });
     const balances = await this.recomputeEmployeeBalances([emp.id]);
-    const balance = balances.get(emp.id) ?? (emp.balance || 0) - (fx.accountAmount ?? 0);
+    const balance = balances.get(emp.id) ?? (emp.balance || 0) - fx.accountAmount;
     return {
       ledger: { ...ledger, fiche_no: cih.islem_no || null, cash_line_id: cih.id },
       ficheNo: cih.islem_no || null,

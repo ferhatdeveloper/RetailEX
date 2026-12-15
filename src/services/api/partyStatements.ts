@@ -279,7 +279,7 @@ export async function getPartyStatement(
         cl.transaction_type,
         cl.fiche_no,
         cl.definition,
-        cl.f_amount AS amount,
+        COALESCE(cl.amount, 0) AS amount,
         CASE
           WHEN cl.transaction_type IN ('MAAS_ODEME','AVANS_ODEME','ORTAK_DAGITIM_KAR','ORTAK_SERMAYE_TAHSILAT','ORTAK_PARA_GIRIS','SERMAYE_TAHSILAT') THEN 1
           WHEN cl.transaction_type IN ('ORTAK_DAGITIM_ZARAR','AVANS_MAHSUP','ORTAK_SERMAYE_CIKIS','ORTAK_SERMAYE_ODEME','ORTAK_PARA_CIKIS','SERMAYE_ODEME') THEN -1

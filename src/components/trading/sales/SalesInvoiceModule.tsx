@@ -8,7 +8,7 @@ import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
 import { useAutoJournal, formatJournalResult } from '../../../hooks/useAutoJournal';
 import { toast } from 'sonner';
 import { formatNumber } from '../../../utils/formatNumber';
-import { DocumentManager } from '../../shared/DocumentManager';
+import { DocumentManager, type InvoiceAttachedDocument } from '../../shared/DocumentManager';
 import { unitAPI } from '../../../services/api/masterData';
 import { unitSetAPI } from '../../../services/unitSetAPI';
 import { buildUnitSelectOptions, withMissingUnitValue, type UnitSelectOption } from '../../../utils/unitOptions';
@@ -103,6 +103,7 @@ export function SalesInvoiceModule({ customers, products, onCreateInvoice, onSwi
   const [showSalespersonModal, setShowSalespersonModal] = useState(false);
   // Ödeme Tipi — POS'tan gelen değer veya kullanıcı seçimi (cash/card/transfer/pesinatli/avans)
   const [paymentMethod, setPaymentMethod] = useState<SalesPaymentMethod>('cash');
+  const [attachedDocuments, setAttachedDocuments] = useState<InvoiceAttachedDocument[]>([]);
   // Kullanıcı henüz seçim yapmadıysa otomatik kasiyer ile doldur
   useEffect(() => {
     if (!salespersonCode && !salespersonName && defaultCashierName) {
@@ -344,6 +345,9 @@ Lütfen bu bilgiyi ekran görüntüsü olarak paylaşın!`);
         // POS'tan gelen faturalar düzenlenirken header'daki dropdown üzerinden
         // taşınır; aşağı yukarı tüm hesap/kasa akışları buna göre işaretlenir.
         payment_method: paymentMethod,
+        header_fields: {
+          documents: attachedDocuments,
+        },
 
         items: [
           ...items.filter(i => i.quantity > 0).map(item => ({
@@ -1635,7 +1639,10 @@ Lütfen bu bilgiyi ekran görüntüsü olarak paylaşın!`);
             {/* Ekli Dosyalar Sekmesi */}
             {activeTab === 'ekliDosyalar' && (
               <div className="bg-white rounded border border-gray-200 p-6">
-                <DocumentManager />
+                <DocumentManager
+                  documents={attachedDocuments}
+                  onDocumentsChange={setAttachedDocuments}
+                />
               </div>
             )}
           </div>
