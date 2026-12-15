@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FullscreenBodyPortal, MODAL_OVERLAY_NESTED_Z, MODAL_OVERLAY_Z } from './FullscreenBodyPortal';
 
+/**
+ * Overlay: koyu yarı saydam. `backdrop-blur` yok —
+ * Chromium/Tauri’de `backdrop-filter` ata üzerinde native `<select>` açılmaz
+ * (gider formu kasa/kategori seçilemez gibi “salt görüntü” kalır).
+ */
 export const PERCENT_BODY_MODAL_PORTAL_CLASS =
-  'overflow-y-auto overflow-x-hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 py-6';
+  'overflow-y-auto overflow-x-hidden bg-black/60 flex items-center justify-center p-3 sm:p-4 py-6';
 
 export const PERCENT_BODY_MODAL_SIZES = {
   list: {

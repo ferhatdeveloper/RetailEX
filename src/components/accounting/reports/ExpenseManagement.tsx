@@ -1086,7 +1086,98 @@ export function ExpenseManagement({ embeddedInPos = false }: { embeddedInPos?: b
           </div>
 
           <PercentBodyModalScrollBody className="space-y-4 p-5 sm:p-8">
-            {/* Tahsilat ile aynı: 2 sütun + sarı Hatwan kur kutusu */}
+            {/* Create: kategori + tutar + ödeme + para → kasa + tarih → kur */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div data-expense-field="category">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {tm('category')} *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowCategoryManager(true)}
+                    className="text-[11px] font-semibold text-blue-700 hover:underline"
+                  >
+                    {tm('expenseCategoryManage')}
+                  </button>
+                </div>
+                <div className="relative">
+                  <select
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    className="w-full min-w-0 appearance-none rounded-2xl border border-slate-200 bg-white px-4 py-3 pr-11 font-medium text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">{tm('expenseCategoryPlaceholder')}</option>
+                    {expenseCategorySelectOptions(formData.category).map((row) => (
+                      <option key={row.value} value={row.value}>{row.label}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden />
+                </div>
+              </div>
+
+              <div data-expense-field="amount" className="space-y-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {tm('operationAmount')}{entryCurrency ? ` (${entryCurrency})` : ''} *
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={formData.amount}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (/^[0-9.,]*$/.test(val)) setFormData({ ...formData, amount: val });
+                  }}
+                  placeholder="0,00"
+                  className="w-full rounded-2xl border-2 border-blue-200 bg-blue-50 px-4 py-3 text-xl font-bold text-blue-700 outline-none focus:border-blue-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div data-expense-field="paymentMethod">
+                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {tm('paymentMethod')} *
+                </label>
+                <div className="relative">
+                  <select
+                    value={formData.payment_method}
+                    onChange={(e) => setFormData({ ...formData, payment_method: e.target.value })}
+                    className="w-full appearance-none rounded-2xl border border-slate-200 bg-white px-4 py-3 pr-11 font-medium text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="cash">{tm('cash')}</option>
+                    <option value="bank_transfer">{tm('bankTransferEft')}</option>
+                    <option value="credit_card">{tm('creditCard')}</option>
+                    <option value="check">{tm('check')}</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden />
+                </div>
+              </div>
+
+              <div data-expense-field="currency" className="space-y-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {tm('currency')}
+                </label>
+                <div className="relative">
+                  <select
+                    aria-label={tm('currency')}
+                    value={entryCurrency}
+                    onChange={(e) => {
+                      fxRateUserTouchedRef.current = false;
+                      setFormData({ ...formData, amount_currency: e.target.value });
+                    }}
+                    className="w-full appearance-none rounded-2xl border border-slate-200 bg-white px-4 py-3 pr-11 font-medium text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500"
+                  >
+                    {!entryCurrency ? <option value="">{tm('currency')}</option> : null}
+                    {entryCurrencyChoices.map((code) => (
+                      <option key={code} value={code}>{code}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden />
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div data-expense-field="cashRegister">
                 <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -1136,96 +1227,6 @@ export function ExpenseManagement({ embeddedInPos = false }: { embeddedInPos?: b
                   }}
                   className="w-full rounded-2xl border border-slate-200 px-4 py-3 font-medium text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500"
                 />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div data-expense-field="category">
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {tm('category')} *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowCategoryManager(true)}
-                    className="text-[11px] font-semibold text-blue-700 hover:underline"
-                  >
-                    {tm('expenseCategoryManage')}
-                  </button>
-                </div>
-                <div className="relative">
-                  <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full min-w-0 appearance-none rounded-2xl border border-slate-200 bg-white px-4 py-3 pr-11 font-medium text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">{tm('expenseCategoryPlaceholder')}</option>
-                    {expenseCategorySelectOptions(formData.category).map((row) => (
-                      <option key={row.value} value={row.value}>{row.label}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden />
-                </div>
-              </div>
-
-              <div data-expense-field="paymentMethod">
-                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  {tm('paymentMethod')} *
-                </label>
-                <div className="relative">
-                  <select
-                    value={formData.payment_method}
-                    onChange={(e) => setFormData({ ...formData, payment_method: e.target.value })}
-                    className="w-full appearance-none rounded-2xl border border-slate-200 bg-white px-4 py-3 pr-11 font-medium text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="cash">{tm('cash')}</option>
-                    <option value="bank_transfer">{tm('bankTransferEft')}</option>
-                    <option value="credit_card">{tm('creditCard')}</option>
-                    <option value="check">{tm('check')}</option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden />
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2">
-              <div data-expense-field="amount" className="space-y-1.5">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  {tm('operationAmount')}{entryCurrency ? ` (${entryCurrency})` : ''} *
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={formData.amount}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (/^[0-9.,]*$/.test(val)) setFormData({ ...formData, amount: val });
-                  }}
-                  placeholder="0,00"
-                  className="w-full rounded-2xl border-2 border-blue-200 bg-blue-50 px-4 py-3 text-xl font-bold text-blue-700 outline-none focus:border-blue-500"
-                />
-              </div>
-              <div data-expense-field="currency" className="space-y-1.5">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  {tm('currency')}
-                </label>
-                <div className="relative">
-                  <select
-                    aria-label={tm('currency')}
-                    value={entryCurrency}
-                    onChange={(e) => {
-                      fxRateUserTouchedRef.current = false;
-                      setFormData({ ...formData, amount_currency: e.target.value });
-                    }}
-                    className="w-full appearance-none rounded-2xl border border-slate-200 bg-white px-4 py-3 pr-11 font-medium text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500"
-                  >
-                    {!entryCurrency ? <option value="">{tm('currency')}</option> : null}
-                    {entryCurrencyChoices.map((code) => (
-                      <option key={code} value={code}>{code}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden />
-                </div>
               </div>
             </div>
 

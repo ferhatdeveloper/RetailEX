@@ -7,16 +7,18 @@ export const EXPENSE_FICHE_WIDTH = 6;
 
 export const EXPENSE_ENTRY_CASH_LABEL = 'Kasa';
 
-/** Giriş penceresi sırası. Kategori, tutar ve ödeme yöntemi tarih ile açıklamadan önce. */
+/** Giriş penceresi sırası. Kategori / tutar / ödeme tarih ve açıklamadan önce; kasa + kur create akışında. */
 export const EXPENSE_ENTRY_FIELD_ORDER = [
   'category',
   'amount',
   'paymentMethod',
-  'date',
-  'description',
-  'ficheNo',
+  'currency',
   'cashRegister',
+  'date',
+  'fxPreview',
+  'ficheNo',
   'documentNo',
+  'description',
   'notes',
   'attachment',
 ] as const;
