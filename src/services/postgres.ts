@@ -1571,6 +1571,8 @@ export class PostgresConnection {
     'campaigns', 'product_variants', 'product_barcodes', 'product_unit_conversions', 'lots', 'bank_registers', 'expense_cards',
     'expenses', 'cost_centers',
     'services',
+    // GL hesap planı (kart — firma düzeyi)
+    'gl_accounts',
     // Parties (cari polymorphism — customer/supplier/employee/partner)
     'parties', 'partner_settings',
     // Restaurant card tables (rest schema)
@@ -1587,6 +1589,8 @@ export class PostgresConnection {
   private static MOVEMENT_TABLES = [
     'sales', 'sale_items', 'stock_moves', 'cash_lines', 'stock_movements', 'stock_movement_items', 'invoices', 'invoice_items', 'bank_lines',
     'virman_operations', 'virman_items',
+    // GL yevmiye (dönem düzeyi)
+    'gl_journal_headers', 'gl_journal_lines',
     // Party ledger + partner distributions (period-düzey)
     'party_ledger_movements', 'partner_distributions', 'partner_distribution_items',
     // Restaurant movement tables (rest schema)

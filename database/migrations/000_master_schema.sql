@@ -2505,6 +2505,186 @@ CREATE TRIGGER trg_wms_yard_updated
   BEFORE UPDATE ON wms.yard_locations FOR EACH ROW EXECUTE PROCEDURE wms.update_timestamp();
 
 -- ============================================================================
+-- 10b. GL hesap planı + yevmiye (migration 225)
+-- ============================================================================
+-- Kart: rex_{firm}_gl_accounts | Hareket: rex_{firm}_{period}_gl_journal_*
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.INIT_GL_FIRM_TABLES(p_firm_nr VARCHAR)
+RETURNS void AS $$
+DECLARE
+  v_firm TEXT := lower(trim(p_firm_nr));
+  v_tbl  TEXT;
+BEGIN
+  IF length(v_firm) <= 3 THEN
+    v_firm := lpad(v_firm, 3, '0');
+  END IF;
+  v_tbl := 'rex_' || v_firm || '_gl_accounts';
+  EXECUTE format($sql$
+    CREATE TABLE IF NOT EXISTS public.%I (
+      id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      firm_nr       VARCHAR(10) NOT NULL,
+      code          VARCHAR(50) NOT NULL,
+      name          VARCHAR(255) NOT NULL,
+      parent_code   VARCHAR(50),
+      account_type  VARCHAR(20) NOT NULL,
+      level         INTEGER NOT NULL DEFAULT 1,
+      balance_type  VARCHAR(10) NOT NULL DEFAULT 'debit',
+      is_detail     BOOLEAN NOT NULL DEFAULT true,
+      is_active     BOOLEAN NOT NULL DEFAULT true,
+      created_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (firm_nr, code)
+    )
+  $sql$, v_tbl);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I (firm_nr, parent_code)', v_tbl || '_parent_idx', v_tbl);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I (firm_nr, account_type, is_active)', v_tbl || '_type_idx', v_tbl);
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO anon', v_tbl);
+  END IF;
+  PERFORM public.SEED_GL_TDHP(v_firm);
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION public.SEED_GL_TDHP(p_firm_nr VARCHAR)
+RETURNS void AS $$
+DECLARE
+  v_firm TEXT := lower(trim(p_firm_nr));
+  v_tbl  TEXT;
+BEGIN
+  IF length(v_firm) <= 3 THEN
+    v_firm := lpad(v_firm, 3, '0');
+  END IF;
+  v_tbl := 'rex_' || v_firm || '_gl_accounts';
+  IF to_regclass('public.' || v_tbl) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format($sql$
+    INSERT INTO public.%I
+      (firm_nr, code, name, parent_code, account_type, level, balance_type, is_detail, is_active)
+    VALUES
+      (%L, '100',   'KASA',                              NULL,  'asset',     1, 'debit',  true,  true),
+      (%L, '101',   'ALINAN ÇEKLER',                     NULL,  'asset',     1, 'debit',  true,  true),
+      (%L, '102',   'BANKALAR',                          NULL,  'asset',     1, 'debit',  true,  true),
+      (%L, '108',   'KREDİ KARTI ALACAKLARI',            NULL,  'asset',     1, 'debit',  true,  true),
+      (%L, '120',   'ALICILAR (MÜŞTERİLER)',             NULL,  'asset',     1, 'debit',  true,  true),
+      (%L, '121',   'VERİLEN ÇEK VE SENETLER',           NULL,  'asset',     1, 'debit',  true,  true),
+      (%L, '136',   'PERSONEL BORÇLANMALARI (AVANSLAR)', NULL,  'asset',     1, 'debit',  true,  true),
+      (%L, '153',   'TİCARİ MALLAR',                     NULL,  'asset',     1, 'debit',  true,  true),
+      (%L, '180',   'GELECEK AYLARA AİT GİDERLER',       NULL,  'asset',     1, 'debit',  true,  true),
+      (%L, '300',   'BANKA KREDİLERİ',                   NULL,  'liability', 1, 'credit', true,  true),
+      (%L, '320',   'SATICILAR',                         NULL,  'liability', 1, 'credit', true,  true),
+      (%L, '335',   'ORTAKLAR (ŞİRKET ORTAKLARI)',       NULL,  'liability', 1, 'credit', false, true),
+      (%L, '335.10','Ana Ortak (Sermaye)',               '335', 'liability', 2, 'credit', true,  true),
+      (%L, '335.20','Diğer Ortaklar',                    '335', 'liability', 2, 'credit', true,  true),
+      (%L, '360',   'ÖDENECEK VERGİLER',                 NULL,  'liability', 1, 'credit', true,  true),
+      (%L, '500',   'SERMAYE',                           NULL,  'equity',    1, 'credit', true,  true),
+      (%L, '570',   'GEÇMİŞ YIL KARLARI',                NULL,  'equity',    1, 'credit', true,  true),
+      (%L, '580',   'GEÇMİŞ YIL ZARARLARI',              NULL,  'equity',    1, 'debit',  true,  true),
+      (%L, '590',   'DÖNEM NET KARI',                    NULL,  'equity',    1, 'credit', true,  true),
+      (%L, '591',   'DÖNEM NET ZARARI',                  NULL,  'equity',    1, 'debit',  true,  true),
+      (%L, '600',   'YURTİÇİ SATIŞLAR',                  NULL,  'income',    1, 'credit', true,  true),
+      (%L, '601',   'YURTDIŞI SATIŞLAR',                 NULL,  'income',    1, 'credit', true,  true),
+      (%L, '602',   'HİZMET GELİRLERİ',                  NULL,  'income',    1, 'credit', true,  true),
+      (%L, '610',   'SATIŞ İSKONTOLARI (-)',             NULL,  'income',    1, 'debit',  true,  true),
+      (%L, '611',   'SATIŞ İADELERİ (-)',                NULL,  'income',    1, 'debit',  true,  true),
+      (%L, '640',   'FAİZ GELİRLERİ',                    NULL,  'income',    1, 'credit', true,  true),
+      (%L, '642',   'KUR FARKI GELİRLERİ',               NULL,  'income',    1, 'credit', true,  true),
+      (%L, '710',   'TİCARİ MALLAR ALIŞ BEDELİ',         NULL,  'expense',   1, 'debit',  true,  true),
+      (%L, '720',   'ALIŞ İSKONTOLARI (-)',              NULL,  'expense',   1, 'credit', true,  true),
+      (%L, '730',   'GENEL YÖNETİM GİDERLERİ',           NULL,  'expense',   1, 'debit',  true,  true),
+      (%L, '740',   'PAZARLAMA GİDERLERİ',               NULL,  'expense',   1, 'debit',  true,  true),
+      (%L, '750',   'PERSONEL GİDERLERİ',                NULL,  'expense',   1, 'debit',  true,  true),
+      (%L, '760',   'KİRA GİDERLERİ',                    NULL,  'expense',   1, 'debit',  true,  true),
+      (%L, '770',   'ELEKTRİK SU GAZ GİDERLERİ',         NULL,  'expense',   1, 'debit',  true,  true),
+      (%L, '780',   'FAİZ GİDERLERİ',                    NULL,  'expense',   1, 'debit',  true,  true),
+      (%L, '781',   'KUR FARKI GİDERLERİ',               NULL,  'expense',   1, 'debit',  true,  true)
+    ON CONFLICT (firm_nr, code) DO NOTHING
+  $sql$,
+    v_tbl,
+    v_firm, v_firm, v_firm, v_firm, v_firm, v_firm, v_firm, v_firm, v_firm,
+    v_firm, v_firm, v_firm, v_firm, v_firm, v_firm,
+    v_firm, v_firm, v_firm, v_firm, v_firm,
+    v_firm, v_firm, v_firm, v_firm, v_firm, v_firm, v_firm,
+    v_firm, v_firm, v_firm, v_firm, v_firm, v_firm, v_firm, v_firm, v_firm
+  );
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION public.INIT_GL_PERIOD_TABLES(p_firm_nr VARCHAR, p_period_nr VARCHAR)
+RETURNS void AS $$
+DECLARE
+  v_firm   TEXT := lower(trim(p_firm_nr));
+  v_period TEXT := lower(trim(p_period_nr));
+  v_prefix TEXT;
+  v_hdr    TEXT;
+  v_line   TEXT;
+BEGIN
+  IF length(v_firm) <= 3 THEN
+    v_firm := lpad(v_firm, 3, '0');
+  END IF;
+  IF length(v_period) <= 2 THEN
+    v_period := lpad(v_period, 2, '0');
+  END IF;
+  v_prefix := 'rex_' || v_firm || '_' || v_period;
+  v_hdr := v_prefix || '_gl_journal_headers';
+  v_line := v_prefix || '_gl_journal_lines';
+  EXECUTE format($sql$
+    CREATE TABLE IF NOT EXISTS public.%I (
+      id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      firm_nr        VARCHAR(10) NOT NULL,
+      period_nr      VARCHAR(10) NOT NULL,
+      fiche_no       VARCHAR(50),
+      fiche_date     DATE NOT NULL DEFAULT CURRENT_DATE,
+      fiche_type     VARCHAR(30) NOT NULL DEFAULT 'normal',
+      description    TEXT,
+      total_debit    DECIMAL(15,2) NOT NULL DEFAULT 0,
+      total_credit   DECIMAL(15,2) NOT NULL DEFAULT 0,
+      is_balanced    BOOLEAN NOT NULL DEFAULT false,
+      status         VARCHAR(20) NOT NULL DEFAULT 'posted',
+      source_module  VARCHAR(50),
+      source_id      UUID,
+      created_by     VARCHAR(100),
+      created_at     TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at     TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT %I CHECK (total_debit >= 0 AND total_credit >= 0),
+      CONSTRAINT %I CHECK (
+        status <> 'posted'
+        OR (is_balanced = true AND total_debit = total_credit)
+      )
+    )
+  $sql$, v_hdr, v_hdr || '_amt_chk', v_hdr || '_bal_chk');
+  EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I (firm_nr, period_nr, fiche_date)', v_hdr || '_date_idx', v_hdr);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I (status, fiche_type)', v_hdr || '_status_idx', v_hdr);
+  EXECUTE format(
+    'CREATE UNIQUE INDEX IF NOT EXISTS %I ON public.%I (firm_nr, period_nr, fiche_no) WHERE fiche_no IS NOT NULL',
+    v_hdr || '_fiche_uidx', v_hdr
+  );
+  EXECUTE format($sql$
+    CREATE TABLE IF NOT EXISTS public.%I (
+      id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      header_id     UUID NOT NULL REFERENCES public.%I(id) ON DELETE CASCADE,
+      line_no       INTEGER NOT NULL DEFAULT 1,
+      account_code  VARCHAR(50) NOT NULL,
+      account_name  VARCHAR(255),
+      debit         DECIMAL(15,2) NOT NULL DEFAULT 0,
+      credit        DECIMAL(15,2) NOT NULL DEFAULT 0,
+      description   TEXT,
+      created_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT %I CHECK (debit >= 0 AND credit >= 0),
+      CONSTRAINT %I CHECK (NOT (debit > 0 AND credit > 0))
+    )
+  $sql$, v_line, v_hdr, v_line || '_amt_chk', v_line || '_side_chk');
+  EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I (header_id, line_no)', v_line || '_hdr_idx', v_line);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I (account_code)', v_line || '_acct_idx', v_line);
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO anon', v_hdr);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO anon', v_line);
+  END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ============================================================================
 -- 11. DYNAMIC ENGINE: CREATE_FIRM_TABLES (v6.0 — Definitive)
 -- ============================================================================
 -- Bu fonksiyon yeni bir firma kurulduğunda çağrılır.
@@ -3284,6 +3464,9 @@ BEGIN
       p_firm_nr, 'cleaning',     'Temizlik',     'bg-pink-100 text-pink-700',     80, 'Temizlik malzemeleri/hizmetleri'
     );
   END IF;
+
+  -- Migration 225: GL hesap planı (TDHP seed dahil)
+  PERFORM public.INIT_GL_FIRM_TABLES(p_firm_nr);
 END;
 $$ LANGUAGE plpgsql;
 
@@ -3962,6 +4145,8 @@ BEGIN
   PERFORM public.try_apply_sync_triggers(v_prefix || '_inventory_reservations');
   PERFORM public.INIT_RESTAURANT_KITCHEN_PRINT_JOBS_TABLE(p_firm_nr, p_period_nr);
   PERFORM public.INIT_RESTAURANT_PRINT_JOBS_TABLE(p_firm_nr, p_period_nr);
+  -- Migration 225: GL yevmiye header/lines
+  PERFORM public.INIT_GL_PERIOD_TABLES(p_firm_nr, p_period_nr);
 END;
 $$ LANGUAGE plpgsql;
 

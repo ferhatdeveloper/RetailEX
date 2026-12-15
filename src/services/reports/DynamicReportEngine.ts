@@ -159,22 +159,21 @@ class DynamicReportEngine {
     }
 
     /**
-     * Generates a General Ledger Mizan matching Logo ERP standard
+     * Genel muhasebe mizanı — rex_{firm}_gl_accounts + dönem yevmiye satırları.
+     * Tek aggregate SQL (glMizanService); gl_transactions stub kaldırıldı.
      */
     async getGeneralLedgerMizan(): Promise<ReportRow[]> {
-        const { rows } = await postgres.query(`
-            SELECT 
-                account_code,
-                account_name,
-                SUM(debt) as debit_total,
-                SUM(credit) as credit_total,
-                (SUM(debt) - SUM(credit)) as net_balance
-            FROM gl_transactions -- Generalized table name
-            GROUP BY account_code, account_name
-            ORDER BY account_code ASC
-        `);
-
-        return rows;
+        const { getTrialBalance, ensureGlChartSeeded } = await import('../glMizanService');
+        await ensureGlChartSeeded();
+        // Faz 1: yevmiye henüz yoksa plan satırlarını 0 bakiye ile göster (iskelet doğrulama)
+        const { rows } = await getTrialBalance({ include_zero: true });
+        return rows.map((r) => ({
+            account_code: r.account_code,
+            account_name: r.account_name,
+            debit_total: r.debit_total,
+            credit_total: r.credit_total,
+            net_balance: r.net_balance,
+        }));
     }
 }
 

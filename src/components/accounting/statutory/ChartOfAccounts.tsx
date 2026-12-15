@@ -2,8 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
-import { TableRoutingService } from '../../../services/TableRoutingService';
-import { projectId, publicAnonKey } from '../../../utils/supabase/info';
+import {
+    listGlAccounts,
+    createGlAccount,
+    ensureGlChartSeeded,
+    type GlAccountType,
+    type GlBalanceType,
+} from '../../../services/glMizanService';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import { toast } from 'sonner';
@@ -194,37 +199,23 @@ export function ChartOfAccounts() {
 
         setLoading(true);
         try {
-            const tableName = TableRoutingService.getTableName({
-                firmNr: selectedFirm.nr,
-                periodNr: selectedPeriod.nr
-            }, TableRoutingService.Tables.ACCOUNT_PLAN);
-
-            const res = await fetch(`https://${projectId}.supabase.co/rest/v1/${tableName}?select=*&order=code`, {
-                headers: {
-                    'apikey': publicAnonKey,
-                    'Authorization': `Bearer ${publicAnonKey}`
-                }
-            });
-
-            if (!res.ok) {
-                if (res.status === 404) {
-                    toast.error('Bu dönem için hesap planı tablosu bulunamadı.');
-                } else {
-                    throw new Error('Hesap planı yüklenemedi');
-                }
-                setAccounts([]);
-                return;
-            }
-
-            const data: Account[] = await res.json();
-
-            // Transform flat list to tree
-            const tree = buildAccountTree(data);
-            setAccounts(tree);
-
+            await ensureGlChartSeeded();
+            const flat = await listGlAccounts({ activeOnly: true });
+            const data: Account[] = flat.map((a, idx) => ({
+                logicalref: idx + 1,
+                code: a.code,
+                name: a.name,
+                parent_code: a.parent_code || undefined,
+                account_type: a.account_type as Account['account_type'],
+                level: a.level,
+                balance_type: (a.balance_type === 'credit' ? 1 : 0) as 0 | 1,
+                is_group: !a.is_detail,
+            }));
+            setAccounts(buildAccountTree(data));
         } catch (error: any) {
             console.error('Error loading accounts:', error);
-            toast.error(error.message);
+            toast.error(error?.message || String(error));
+            setAccounts([]);
         } finally {
             setLoading(false);
         }
@@ -287,39 +278,23 @@ export function ChartOfAccounts() {
         if (!selectedFirm || !selectedPeriod || !newAccountCode || !newAccountName) return;
 
         try {
-            const tableName = TableRoutingService.getTableName({
-                firmNr: selectedFirm.nr,
-                periodNr: selectedPeriod.nr
-            }, TableRoutingService.Tables.ACCOUNT_PLAN);
-
-            const newAccount = {
+            const balanceType: GlBalanceType =
+                selectedParent?.balance_type === 1 ? 'credit' : 'debit';
+            await createGlAccount({
                 code: newAccountCode,
                 name: newAccountName,
                 parent_code: selectedParent?.code,
                 level: (selectedParent?.level || 0) + 1,
-                account_type: selectedParent?.account_type || 'asset', // Inherit or select
-                balance_type: selectedParent?.balance_type || 0 // Inherit
-            };
-
-            const res = await fetch(`https://${projectId}.supabase.co/rest/v1/${tableName}`, {
-                method: 'POST',
-                headers: {
-                    'apikey': publicAnonKey,
-                    'Authorization': `Bearer ${publicAnonKey}`,
-                    'Content-Type': 'application/json',
-                    'Prefer': 'return=minimal'
-                },
-                body: JSON.stringify(newAccount)
+                account_type: (selectedParent?.account_type || 'asset') as GlAccountType,
+                balance_type: balanceType,
+                is_detail: true,
             });
-
-            if (!res.ok) throw new Error('Hesap oluşturulamadı');
 
             toast.success('Hesap oluşturuldu');
             setShowAddModal(false);
-            loadAccounts(); // Refresh tree
-
+            loadAccounts();
         } catch (error: any) {
-            toast.error(error.message);
+            toast.error(error?.message || String(error));
         }
     };
 
