@@ -29,6 +29,21 @@ export const REPORT_CASH_OUT_TYPES = new Set([
   'KASA_CIKIS',
 ]);
 
+/**
+ * Kâr-Zarar (P&L) faaliyet giderleri (OpEx) için kasa çıkış tipleri.
+ *
+ * Muhasebe: OpEx = Gider Yönetimi satırları + GIDER_PUSULASI + MAAS_ODEME.
+ * - CH_ODEME → cari ödeme (bilanço; borç/alacak düşer + kasa) — P&L gider DEĞİL
+ * - KASA_CIKIS → genel kasa çıkış (sabit kıymet / owner drawings) — OpEx DEĞİL
+ * - AVANS_ODEME → personel avansı (bilanço varlık) — OpEx DEĞİL
+ *
+ * Günlük Rapor `REPORT_CASH_OUT_TYPES` ayrı kalır; bu küme yalnızca P&L OpEx.
+ */
+export const PROFIT_LOSS_CASH_OUT_TYPES = new Set([
+  'GIDER_PUSULASI',
+  'MAAS_ODEME',
+]);
+
 /** 7-kalem eski davranışı (ORTAK_SERMAYE_ODEME, ORTAK_DAGITIM_KAR dahil).
  * Geriye dönük uyumluluk ve Dönem Özeti (PeriodSummaryReport) tarafından
  * kâr dağıtımı/sermaye ödemesi ayrımı ihtiyaç duyulursa kullanılır. */

@@ -8,7 +8,7 @@ import type { KasaIslemi } from '../services/api/kasa';
 import { resolveExpenseCategoryLabel } from './expenseCategoryLabel';
 import {
   mergeExpensesWithCashOuts,
-  REPORT_CASH_OUT_TYPES,
+  PROFIT_LOSS_CASH_OUT_TYPES,
 } from './reportUnifiedExpenses';
 import { baseEquivalentFromStoredLine, normalizeFxCurrency } from './cashFxPosting';
 import { parsePositiveAmount } from './cashLineFx';
@@ -56,7 +56,7 @@ export function buildProfitLossOperatingExpenses(input: {
     Array.isArray(input.expenses) ? input.expenses : [],
     Array.isArray(input.cashLines) ? input.cashLines : [],
     {
-      allowedCashOutTypes: REPORT_CASH_OUT_TYPES,
+      allowedCashOutTypes: PROFIT_LOSS_CASH_OUT_TYPES,
       omitOrphanCashMirrors: true,
     },
   );
