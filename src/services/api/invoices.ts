@@ -713,6 +713,45 @@ export function deriveFicheTypeFromTrcode(trcode: number): string {
   return 'sales_invoice';
 }
 
+/**
+ * UPDATE `sales.date` yazımı — create SQL ile aynı öncelik:
+ * `created_at` (tam ISO) yoksa `invoice_date` (genelde YYYY-MM-DD).
+ */
+export function resolveInvoiceSalesDateForWrite(
+  invoice: Partial<{ created_at?: string | null; invoice_date?: string | null }>,
+): string | null {
+  if (typeof invoice.created_at === 'string' && invoice.created_at.trim()) {
+    return invoice.created_at.trim();
+  }
+  if (typeof invoice.invoice_date === 'string' && invoice.invoice_date.trim()) {
+    return invoice.invoice_date.trim();
+  }
+  return null;
+}
+
+/**
+ * UPDATE sonrası kasa/cari ledger yeniden yazımı:
+ * kalemler geldiyse veya fatura takvim günü değiştiyse.
+ */
+export function invoiceUpdateNeedsLedgerResync(
+  invoice: Partial<{
+    items?: unknown;
+    created_at?: string | null;
+    invoice_date?: string | null;
+  }>,
+  existing?: { invoice_date?: string | null; created_at?: string | null } | null,
+): boolean {
+  if (Array.isArray(invoice.items)) return true;
+  const nextRaw = resolveInvoiceSalesDateForWrite(invoice);
+  if (!nextRaw) return false;
+  const nextDay = toSqlDateInputString(nextRaw) || nextRaw.slice(0, 10);
+  const prevRaw = String(existing?.invoice_date || existing?.created_at || '').trim();
+  const prevDay = prevRaw
+    ? toSqlDateInputString(prevRaw) || prevRaw.slice(0, 10)
+    : '';
+  return Boolean(nextDay && nextDay !== prevDay);
+}
+
 function resolveTrcodeFromInvoice(inv: Invoice): number {
   const tr = (inv as Invoice & { trcode?: number }).trcode;
   const t = Number(inv.invoice_type ?? tr ?? 0);
@@ -3965,7 +4004,8 @@ export const invoicesAPI = {
       if (!existingFull) throw new Error('Fatura bulunamadı');
       const fn0 = normalizeFirmNrForRow((existingFull as any).firma_id ?? ERP_SETTINGS.firmNr);
       const pn0 = normalizePeriodNrForRow((existingFull as any).donem_id ?? ERP_SETTINGS.periodNr);
-      const resyncLedger = Array.isArray(invoice.items);
+      const salesDateWrite = resolveInvoiceSalesDateForWrite(invoice);
+      const resyncLedger = invoiceUpdateNeedsLedgerResync(invoice, existingFull);
       const prevStatus = String(existingFull.status || '').toLowerCase().trim();
       const nextStatus =
         invoice.status != null ? String(invoice.status).toLowerCase().trim() : '';
@@ -4022,6 +4062,8 @@ export const invoicesAPI = {
 
         const patchBody: Record<string, unknown> = {};
         if (invoice.invoice_no) patchBody.fiche_no = invoice.invoice_no;
+        // sales.date — form `invoice_date` (YYYY-MM-DD) / create ile aynı öncelik
+        if (salesDateWrite) patchBody.date = salesDateWrite;
         if (invoice.status) patchBody.status = invoice.status;
         if (invoice.notes !== undefined) patchBody.notes = invoice.notes;
         if (invoice.total_amount !== undefined) patchBody.net_amount = Number(invoice.total_amount);
@@ -4226,6 +4268,11 @@ export const invoicesAPI = {
       let i = 1;
 
       if (invoice.invoice_no) { fields.push(`fiche_no = $${i++}`); values.push(invoice.invoice_no); }
+      // sales.date — form `invoice_date` (YYYY-MM-DD) / create INSERT ile aynı öncelik
+      if (salesDateWrite) {
+        fields.push(`date = $${i++}::text::timestamptz`);
+        values.push(salesDateWrite);
+      }
       if (invoice.status) { fields.push(`status = $${i++}`); values.push(invoice.status); }
       if (invoice.notes !== undefined) { fields.push(`notes = $${i++}`); values.push(invoice.notes); }
       if (invoice.total_amount !== undefined) { fields.push(`net_amount = $${i++}`); values.push(invoice.total_amount); }
