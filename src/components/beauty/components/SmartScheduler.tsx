@@ -1202,7 +1202,7 @@ export function SmartScheduler() {
                 style={{
                     background: cardBg,
                     border: `1px solid ${cardBorder}`,
-                    borderLeft: `3px solid ${cardBorderLeft}`,
+                    borderLeft: `10px solid ${cardBorderLeft}`,
                     borderRadius: 6, padding: '10px 12px', cursor: 'pointer',
                     transition: 'box-shadow 0.1s',
                 }}
@@ -2326,7 +2326,7 @@ export function SmartScheduler() {
                                                                                         background: (appointmentStatusMatches(p.apt.status, AppointmentStatus.COMPLETED))
                                                                                             ? (STATUS_CFG.completed?.bg ?? '#d1fae5')
                                                                                             : '#ede9fe',
-                                                                                        borderLeft: `3px solid ${(appointmentStatusMatches(p.apt.status, AppointmentStatus.COMPLETED))
+                                                                                        borderLeft: `10px solid ${(appointmentStatusMatches(p.apt.status, AppointmentStatus.COMPLETED))
                                                                                             ? (STATUS_CFG.completed?.color ?? '#059669')
                                                                                             : (p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed')}`,
                                                                                         fontSize: 11,

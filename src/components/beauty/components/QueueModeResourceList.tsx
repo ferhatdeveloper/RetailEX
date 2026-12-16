@@ -99,7 +99,7 @@ export function QueueModeResourceList({
                 const cardStyle: React.CSSProperties = {
                     textAlign: 'left',
                     border: `1px solid ${done ? '#bbf7d0' : '#e8e4f0'}`,
-                    borderLeft: `3px solid ${bar}`,
+                    borderLeft: `10px solid ${bar}`,
                     borderRadius: 6,
                     padding: '8px 10px',
                     background: bg,

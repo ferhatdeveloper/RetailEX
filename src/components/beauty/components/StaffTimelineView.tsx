@@ -331,7 +331,7 @@ export function StaffTimelineView({
                                                                     padding: '6px 8px',
                                                                     borderRadius: 4,
                                                                     background: tone.background,
-                                                                    borderLeft: `3px solid ${borderColor}`,
+                                                                    borderLeft: `10px solid ${borderColor}`,
                                                                     fontSize: 11,
                                                                     cursor:
                                                                         resourceDragKind === 'staff' && onResourceColumnDrop

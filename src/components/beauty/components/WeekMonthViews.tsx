@@ -119,7 +119,7 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                         <div
                                                             key={primary.id}
                                                             onClick={(e) => { e.stopPropagation(); onAppointmentClick(primary); }}
-                                                            className="p-2 rounded-lg border-l-4 shadow-sm cursor-pointer hover:shadow-md transition-all text-[10px]"
+                                                            className="p-2 rounded-lg border-l-[10px] shadow-sm cursor-pointer hover:shadow-md transition-all text-[10px]"
                                                             style={{
                                                                 borderLeftColor: done ? '#059669' : accent,
                                                                 backgroundColor: done ? 'rgba(5, 150, 105, 0.16)' : `${accent}10`,
@@ -175,7 +175,7 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                         <div
                                                             key={apt.id}
                                                             onClick={(e) => { e.stopPropagation(); onAppointmentClick(apt); }}
-                                                            className="p-2 rounded-lg border-l-4 shadow-sm cursor-pointer hover:shadow-md transition-all text-[10px]"
+                                                            className="p-2 rounded-lg border-l-[10px] shadow-sm cursor-pointer hover:shadow-md transition-all text-[10px]"
                                                             style={{
                                                                 borderLeftColor: done ? '#059669' : accent,
                                                                 backgroundColor: done ? 'rgba(5, 150, 105, 0.16)' : `${accent}10`,
@@ -420,7 +420,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                             style={{
                                                 border: `1px solid ${CLINIC.border}`,
                                                 background: CLINIC.surfaceMuted,
-                                                borderLeftWidth: 3,
+                                                borderLeftWidth: 10,
                                                 borderLeftColor: apt.specialist_color || apt.service_color || CLINIC.violet,
                                             }}
                                             onClick={(e) => { e.stopPropagation(); onAppointmentClick(apt); }}
@@ -509,7 +509,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                     style={{
                                         border: `1px solid ${CLINIC.border}`,
                                         background: CLINIC.surfaceMuted,
-                                        borderLeftWidth: 3,
+                                        borderLeftWidth: 10,
                                         borderLeftColor: apt.specialist_color || apt.service_color || CLINIC.violet,
                                     }}
                                     onClick={() => {
