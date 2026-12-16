@@ -29,6 +29,12 @@ export type TenantRegistryRow = {
   notes?: string | null;
   is_active?: boolean;
   eticaret_settings?: Record<string, unknown> | null;
+  /** EXFIN Insight (merkez kolonları) */
+  exfin_api_url?: string | null;
+  license_expiry?: string | null;
+  max_users?: number | null;
+  firm_locked?: boolean | null;
+  default_logo_username?: string | null;
 };
 
 const UUID_RE =
@@ -691,10 +697,84 @@ export async function persistTenantFieldsFromRestUrl(
     console.warn('[merkezTenantRegistry] Logo REST merkez senkronu:', e);
   }
 
+  // Server menü/kabuk yapısını istemci varsayılanı yap (retailex_enabled_modules + menü prefs)
+  try {
+    await applyConnectedTenantMenuStructureAsDefault(merged);
+  } catch (e) {
+    console.warn('[merkezTenantRegistry] server menü varsayılanı:', e);
+  }
+
   const tag = String(
     merged.merkez_tenant_code || merged.merkez_tenant_id || patch.merkez_tenant_code || patch.merkez_tenant_id || '',
   );
   return { applied: true, tag };
+}
+
+/**
+ * Bağlanan serverın kabuk modülleri + menü tercihlerini istemci varsayılanına yazar.
+ * «Servera bağlan» sonrası eski retailex_enabled_modules / menü önbelleğinin sunucuyu ezmesini önler.
+ */
+export async function applyConnectedTenantMenuStructureAsDefault(
+  merged: Record<string, unknown>,
+): Promise<void> {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+
+  const tenantModule = String(merged.tenant_module ?? '').trim();
+  const fromCfg = Array.isArray(merged.enabled_modules)
+    ? (merged.enabled_modules as unknown[]).map((m) => String(m))
+    : null;
+  const mods =
+    (fromCfg && fromCfg.length > 0
+      ? fromCfg
+      : tenantModule
+        ? shellEnabledModulesForTenantRegistryModule(tenantModule)
+        : null) ?? ['pos', 'management'];
+
+  const { applyShellModulesAsDefault } = await import('../utils/firmShellModules');
+  applyShellModulesAsDefault(mods);
+
+  try {
+    const { moduleManager } = await import('../utils/moduleManager');
+    moduleManager.setActiveModules(mods);
+  } catch {
+    /* ignore */
+  }
+
+  const isBayi =
+    /^(all|full|complete|demo)$/i.test(tenantModule) ||
+    tenantModule.toLowerCase().includes('all') ||
+    tenantModule.toLowerCase().includes('full');
+  localStorage.setItem('retailex_bayi_seti', isBayi ? 'true' : 'false');
+
+  const preferred = preferredShellModuleForTenantModule(tenantModule);
+  if (preferred) {
+    localStorage.setItem('retailex_active_module', preferred);
+  }
+
+  // Menü gizlilik / sıra: bağlanan tenant DB’sinden oku → istemci varsayılanı
+  try {
+    const {
+      loadMenuPreferencesStoreFromDb,
+      writeMenuPreferencesStoreAsClientDefault,
+    } = await import('./menuPreferencesService');
+    const store = await loadMenuPreferencesStoreFromDb('sistem');
+    if (store.presets.length > 0) {
+      if (!store.active_preset_id) store.active_preset_id = 'retailex-factory-default';
+      writeMenuPreferencesStoreAsClientDefault(store);
+      try {
+        const raw = localStorage.getItem('retailex_web_config');
+        const cfg = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+        cfg.enabled_modules = mods;
+        if (tenantModule) cfg.tenant_module = tenantModule;
+        cfg.system_type = merged.system_type ?? cfg.system_type;
+        localStorage.setItem('retailex_web_config', JSON.stringify(cfg));
+      } catch {
+        /* ignore */
+      }
+    }
+  } catch (e) {
+    console.warn('[merkezTenantRegistry] menü prefs senkronu:', e);
+  }
 }
 
 /**
