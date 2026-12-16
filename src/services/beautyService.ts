@@ -3087,6 +3087,7 @@ export const beautyService = {
                     NULLIF(pr.price, 0)
                 ) AS service_price,
                 COALESCE(sp.name, u.full_name, u.username) AS specialist_name,
+                COALESCE(sp.color, '#9333ea') AS specialist_color,
                 c.name   AS customer_name,
                 COALESCE(NULLIF(TRIM(c.phone::text), ''), NULLIF(TRIM(c.phone2::text), '')) AS customer_phone,
                 d.name   AS device_name
@@ -3189,6 +3190,7 @@ export const beautyService = {
                     NULLIF(pr.price, 0)
                 ) AS service_price,
                 COALESCE(sp.name, u.full_name, u.username) AS specialist_name,
+                COALESCE(sp.color, '#9333ea') AS specialist_color,
                 c.name   AS customer_name,
                 COALESCE(NULLIF(TRIM(c.phone::text), ''), NULLIF(TRIM(c.phone2::text), '')) AS customer_phone,
                 d.name   AS device_name
@@ -12162,6 +12164,7 @@ export const beautyService = {
                 -- bu tablolarda yok (master 2631-2670) — bs NULL ise fallback #6366f1
                 bs.color AS service_color,
                 sp.name AS staff_name,
+                COALESCE(sp.color, '#9333ea') AS specialist_color,
                 d.name AS device_name
              FROM ${table} a
              LEFT JOIN ${ct} c ON a.client_id = c.id
@@ -12190,6 +12193,7 @@ export const beautyService = {
                 service_color: r.service_color ? String(r.service_color) : undefined,
                 staff_id: r.staff_id ? String(r.staff_id) : undefined,
                 staff_name: r.staff_name ? String(r.staff_name) : undefined,
+                specialist_color: r.specialist_color ? String(r.specialist_color) : undefined,
                 device_id: r.device_id ? String(r.device_id) : undefined,
                 device_name: r.device_name ? String(r.device_name) : undefined,
                 date: r.date ? String(r.date).slice(0, 10) : undefined,

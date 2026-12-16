@@ -114,7 +114,7 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                     const apt = mergeQueueGroupForCardDisplay(group);
                                                     const primary = group[0];
                                                     const done = appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED);
-                                                    const accent = apt.service_color || primary.service_color || '#9333ea';
+                                                    const accent = apt.specialist_color || primary.specialist_color || apt.service_color || '#9333ea';
                                                     return (
                                                         <div
                                                             key={primary.id}
@@ -170,7 +170,7 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                 <div className="space-y-1">
                                                     {dayAppointments.map(apt => {
                                                         const done = appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED);
-                                                        const accent = apt.service_color || '#9333ea';
+                                                        const accent = apt.specialist_color || apt.service_color || '#9333ea';
                                                         return (
                                                         <div
                                                             key={apt.id}
@@ -421,7 +421,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                                 border: `1px solid ${CLINIC.border}`,
                                                 background: CLINIC.surfaceMuted,
                                                 borderLeftWidth: 3,
-                                                borderLeftColor: apt.service_color || CLINIC.violet,
+                                                borderLeftColor: apt.specialist_color || apt.service_color || CLINIC.violet,
                                             }}
                                             onClick={(e) => { e.stopPropagation(); onAppointmentClick(apt); }}
                                         >
@@ -510,7 +510,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                         border: `1px solid ${CLINIC.border}`,
                                         background: CLINIC.surfaceMuted,
                                         borderLeftWidth: 3,
-                                        borderLeftColor: apt.service_color || CLINIC.violet,
+                                        borderLeftColor: apt.specialist_color || apt.service_color || CLINIC.violet,
                                     }}
                                     onClick={() => {
                                         onAppointmentClick(apt);
@@ -632,7 +632,7 @@ export function AgendaView({
                                                 <span className="text-xs font-mono font-bold text-gray-500 tabular-nums shrink-0 pt-0.5">
                                                     {formatTime(aptTimeRaw(apt))}
                                                 </span>
-                                                <span className="w-1 self-stretch rounded-full shrink-0 mt-0.5" style={{ background: apt.service_color || '#9333ea' }} />
+                                                <span className="w-1 self-stretch rounded-full shrink-0 mt-0.5" style={{ background: apt.specialist_color || apt.service_color || '#9333ea' }} />
                                                 <div className="min-w-0 flex-1">
                                                     <div className="text-xs font-bold text-gray-900 truncate">{apt.customer_name ?? '—'}</div>
                                                     <div className="text-[10px] text-gray-500 font-medium truncate">{apt.service_name ?? '—'}</div>

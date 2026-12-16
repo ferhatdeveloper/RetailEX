@@ -12,6 +12,8 @@ import '../ClinicStyles.css';
 
 const SPECIALIST_COLORS = [
     '#9333ea', '#6366f1', '#ec4899', '#3b82f6', '#10b981', '#f59e0b', '#ef4444',
+    '#14b8a6', '#8b5cf6', '#f43f5e', '#06b6d4', '#84cc16', '#a855f7', '#0ea5e9',
+    '#22c55e', '#d946ef', '#f97316', '#64748b', '#0d9488', '#7c3aed', '#dc2626',
 ];
 
 const EMPTY_FORM: Partial<BeautySpecialist> = {

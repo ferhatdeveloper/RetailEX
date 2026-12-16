@@ -210,7 +210,7 @@ export function buildClinicBoardColumns(input: {
                 totalPrice: Number.isFinite(price) ? price : 0,
                 startMin,
                 endMin,
-                color: (apt.service_color || column.color || FALLBACK_COLOR).trim() || FALLBACK_COLOR,
+                color: (apt.specialist_color || apt.service_color || column.color || FALLBACK_COLOR).trim() || FALLBACK_COLOR,
             }];
         });
         const lanes = assignLanes(drafts);

@@ -252,6 +252,8 @@ export interface BeautyAppointment {
     staff_id?: string;
     specialist_name?: string;
     staff_name?: string;
+    /** Personel rengi (takvim kartları için) */
+    specialist_color?: string;
     device_id?: string;
     /** Randevu listeleri / raporlar için JOIN */
     device_name?: string;

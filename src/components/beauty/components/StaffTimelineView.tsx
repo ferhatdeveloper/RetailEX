@@ -297,7 +297,7 @@ export function StaffTimelineView({
                                                     const tone = beautyStaffTimelineBoxTone(p.apt.status);
                                                     const statusLabel = staffTimelineStatusLabel(tone, tm);
                                                     const borderColor = tone.kind === 'waiting'
-                                                        ? (p.apt.service_color ?? accent)
+                                                        ? (p.apt.specialist_color ?? p.apt.service_color ?? accent)
                                                         : tone.accent;
                                                     return (
                                                         <div

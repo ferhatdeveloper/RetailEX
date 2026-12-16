@@ -1165,7 +1165,7 @@ export function SmartScheduler() {
     };
 
     const renderAptCard = (apt: BeautyAppointment) => {
-        const color = apt.service_color ?? '#7c3aed';
+        const color = apt.specialist_color ?? apt.service_color ?? '#7c3aed';
         const cfg   = STATUS_CFG[apt.status] ?? STATUS_CFG.scheduled;
         const done  = appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED);
         const earlyDate = beautyAppointmentEarlyCompletionDateKey(apt);
@@ -2328,7 +2328,7 @@ export function SmartScheduler() {
                                                                                             : '#ede9fe',
                                                                                         borderLeft: `3px solid ${(appointmentStatusMatches(p.apt.status, AppointmentStatus.COMPLETED))
                                                                                             ? (STATUS_CFG.completed?.color ?? '#059669')
-                                                                                            : (p.apt.service_color ?? '#7c3aed')}`,
+                                                                                            : (p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed')}`,
                                                                                         fontSize: 11,
                                                                                         cursor: 'grab',
                                                                                         display: 'flex',
@@ -2547,7 +2547,7 @@ export function SmartScheduler() {
                                                     <span style={{ fontSize: 12, fontWeight: 700, color: '#111827', fontFamily: beautyQueueMode ? 'inherit' : 'monospace', whiteSpace: 'nowrap' }}>
                                                         {beautyQueueMode ? rowIdx + 1 : formatAptTime(apt.appointment_time ?? apt.time)}
                                                     </span>
-                                                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: apt.service_color ?? '#7c3aed', display: 'inline-block' }} />
+                                                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: apt.specialist_color ?? apt.service_color ?? '#7c3aed', display: 'inline-block' }} />
                                                     <div style={{ minWidth: 0 }}>
                                                         <p style={{ fontSize: 12, fontWeight: 700, color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{apt.customer_name ?? '—'}</p>
                                                         {customerPhoneLine(apt) ? (
