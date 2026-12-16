@@ -991,15 +991,12 @@ export function AppointmentPOS({
         specialists,
     ]);
 
-    /** Varsayılan personel: ilk aktif uzman (takvimden atanmamış / belirli sütun yoksa). Mevcut randevu düzenlemesinde dokunulmaz. */
-    useEffect(() => {
-        if (existingAppointment?.id) return;
-        const act = specialists.filter(s => s.is_active);
-        if (act.length === 0) return;
-        if (prefillStaffId !== undefined && prefillStaffId !== '' && prefillStaffId !== UNASSIGNED_RESOURCE) return;
-        if (prefillStaffId === UNASSIGNED_RESOURCE) return;
-        setDefaultSpecialistId(prev => (prev ? prev : act[0].id));
-    }, [specialists, prefillStaffId, existingAppointment?.id]);
+    /**
+     * Varsayılan personel: artık otomatik seçilmiyor.
+     * Kullanıcı personel seçmeye zorlanıyor (boş başlıyor).
+     * Takvimden belirli personel sütunundan açılırsa yine önceden doldurulur (prefillStaffId).
+     */
+    // Otomatik ilk personel seçimi kaldırıldı — kullanıcı manuel seçmeli
 
     // ── Derived ──────────────────────────────────────────────────────────
     // Toplam = hizmet bedeli. Depozito peşinattır: satır fiyatından düşülmez,
