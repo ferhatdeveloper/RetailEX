@@ -1167,8 +1167,11 @@ async function getAppointmentsInRangePostgrestBranch(
             spIds,
             'beauty'
         );
-        const mapSpCard = new Map<string, string>();
-        for (const r of spCards) mapSpCard.set(String(r.id), String(r.name ?? ''));
+        const mapSpCard = new Map<string, { name: string; color: string }>();
+        for (const r of spCards) mapSpCard.set(String(r.id), {
+            name: String(r.name ?? ''),
+            color: String(r.color ?? '#9333ea'),
+        });
 
         const usersList: Record<string, unknown>[] = [];
         for (let i = 0; i < spIds.length; i += BEAUTY_PGREST_CHUNK) {
@@ -1229,10 +1232,12 @@ async function getAppointmentsInRangePostgrestBranch(
                 (sid ? mapProdSvc.get(sid) : '') ||
                 '';
             const spid = a.specialist_id ? String(a.specialist_id) : '';
+            const spCard = spid ? mapSpCard.get(spid) : undefined;
             const specName =
-                (spid && mapSpCard.get(spid)) ||
+                (spCard?.name && spCard.name.trim()) ||
                 (spid && mapUserSp.get(spid)) ||
                 '';
+            const specColor = spCard?.color ?? '#9333ea';
             const cid = a.client_id ? String(a.client_id) : '';
             const cust = cid ? mapCust.get(cid) : undefined;
             const did = a.device_id ? String(a.device_id) : '';
@@ -1241,6 +1246,7 @@ async function getAppointmentsInRangePostgrestBranch(
                 service_name: svcName,
                 service_color: bs?.color ?? '#6366f1',
                 specialist_name: specName,
+                specialist_color: specColor,
                 customer_name: cust?.name ?? '',
                 customer_phone: cust?.phone || undefined,
                 device_name: did ? mapDev.get(did) ?? '' : '',
