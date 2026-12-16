@@ -1184,14 +1184,11 @@ export function SmartScheduler() {
         const lastDegree = String(lastTreat?.treatment_degree ?? '').trim();
         const depositAmount = Number(apt.deposit_amount ?? 0);
         const hasDeposit = Number.isFinite(depositAmount) && depositAmount > 0;
-        const cardBg = earlyDone ? '#fef3c7' : done ? cfg.bg : hasNote ? '#fffbeb' : '#fff';
-        const cardBorder = earlyDone ? '#f59e0b88' : done ? cfg.color + '55' : hasNote ? '#fde68a' : '#e8e4f0';
-        // Deposit > 0 ve henüz tamamlanmamışsa sol kenar mor; completed iken yeşil kalsın.
-        const cardBorderLeft = done
-            ? cfg.color
-            : hasDeposit
-                ? CLINIC.depositAccent
-                : earlyDone ? '#d97706' : hasNote ? '#d97706' : color;
+        // Ters mantık: Kart arka planı personel rengi, sol çizgi işlem durumu
+        const cardBg = earlyDone ? '#fef3c7' : hasNote ? '#fffbeb' : `${color}18`;
+        const cardBorder = earlyDone ? '#f59e0b88' : hasNote ? '#fde68a' : `${color}40`;
+        // Sol çizgi: işlem durumu (completed = yeşil, diğer = durum rengi)
+        const cardBorderLeft = done ? cfg.color : hasDeposit ? CLINIC.depositAccent : earlyDone ? '#d97706' : cfg.color;
         const statusBg = earlyDone ? '#fde68a' : cfg.bg;
         const statusColor = earlyDone ? '#92400e' : cfg.color;
         const statusLabel = earlyDone ? 'Erken geldi' : cfg.label;
@@ -2323,12 +2320,10 @@ export function SmartScheduler() {
                                                                                         boxSizing: 'border-box',
                                                                                         padding: '6px 8px',
                                                                                         borderRadius: 4,
-                                                                                        background: (appointmentStatusMatches(p.apt.status, AppointmentStatus.COMPLETED))
-                                                                                            ? (STATUS_CFG.completed?.bg ?? '#d1fae5')
-                                                                                            : '#ede9fe',
+                                                                                        background: `${p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed'}18`,
                                                                                         borderLeft: `10px solid ${(appointmentStatusMatches(p.apt.status, AppointmentStatus.COMPLETED))
                                                                                             ? (STATUS_CFG.completed?.color ?? '#059669')
-                                                                                            : (p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed')}`,
+                                                                                            : (STATUS_CFG[p.apt.status]?.color ?? '#7c3aed')}`,
                                                                                         fontSize: 11,
                                                                                         cursor: 'grab',
                                                                                         display: 'flex',

@@ -94,8 +94,9 @@ export function QueueModeResourceList({
                 const done =
                     useStatusTint &&
                     group.every(a => appointmentStatusMatches(a.status, AppointmentStatus.COMPLETED));
-                const bar = done ? '#059669' : (display.specialist_color ?? primary.specialist_color ?? display.service_color ?? primary.service_color ?? accent);
-                const bg = done ? '#ecfdf5' : '#faf9fd';
+                const specColor = display.specialist_color ?? primary.specialist_color ?? display.service_color ?? primary.service_color ?? accent;
+                const bar = done ? '#059669' : '#7c3aed';
+                const bg = `${specColor}18`;
                 const cardStyle: React.CSSProperties = {
                     textAlign: 'left',
                     border: `1px solid ${done ? '#bbf7d0' : '#e8e4f0'}`,

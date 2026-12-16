@@ -296,9 +296,8 @@ export function StaffTimelineView({
                                                 if (p) {
                                                     const tone = beautyStaffTimelineBoxTone(p.apt.status);
                                                     const statusLabel = staffTimelineStatusLabel(tone, tm);
-                                                    const borderColor = tone.kind === 'waiting'
-                                                        ? (p.apt.specialist_color ?? p.apt.service_color ?? accent)
-                                                        : tone.accent;
+                                                    const specColor = p.apt.specialist_color ?? p.apt.service_color ?? accent;
+                                                    const borderColor = tone.accent;
                                                     return (
                                                         <div
                                                             key={p.apt.id}
@@ -330,7 +329,7 @@ export function StaffTimelineView({
                                                                     boxSizing: 'border-box',
                                                                     padding: '6px 8px',
                                                                     borderRadius: 4,
-                                                                    background: tone.background,
+                                                                    background: `${specColor}18`,
                                                                     borderLeft: `10px solid ${borderColor}`,
                                                                     fontSize: 11,
                                                                     cursor:
