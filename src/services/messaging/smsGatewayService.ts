@@ -50,6 +50,56 @@ function devicesTable(): string {
   return postgres.getCardTableName('sms_gateway_devices', 'public');
 }
 
+let tablesEnsured = false;
+
+async function ensureTables(): Promise<void> {
+  if (tablesEnsured || shouldUseTenantPostgrestApi()) return;
+  
+  try {
+    const devT = devicesTable();
+    const queueT = queueTable();
+    
+    await postgres.query(`
+      CREATE TABLE IF NOT EXISTS ${devT} (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        firm_nr VARCHAR(10) NOT NULL,
+        device_id VARCHAR(100) NOT NULL,
+        device_name VARCHAR(200),
+        platform VARCHAR(20) DEFAULT 'android',
+        is_active BOOLEAN DEFAULT true,
+        last_seen_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT uq_${devT.replace(/\./g, '_')}_device_id UNIQUE (device_id)
+      )
+    `);
+
+    await postgres.query(`
+      CREATE TABLE IF NOT EXISTS ${queueT} (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        firm_nr VARCHAR(10) NOT NULL,
+        period_nr VARCHAR(10) NOT NULL,
+        recipient_phone VARCHAR(50) NOT NULL,
+        recipient_name VARCHAR(200),
+        message_text TEXT NOT NULL,
+        status VARCHAR(20) DEFAULT 'pending',
+        device_id VARCHAR(100),
+        error_text TEXT,
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        sent_at TIMESTAMPTZ
+      )
+    `);
+
+    await postgres.query(`
+      CREATE INDEX IF NOT EXISTS idx_${queueT.replace(/\./g, '_')}_pending
+      ON ${queueT}(status, created_at ASC) WHERE status = 'pending'
+    `).catch(() => {});
+
+    tablesEnsured = true;
+  } catch (e) {
+    console.warn('[smsGateway] Tablo oluşturma hatası:', e);
+  }
+}
+
 export const smsGatewayService = {
   /**
    * SMS kuyruğuna mesaj ekler (mobil gateway için)
@@ -60,6 +110,8 @@ export const smsGatewayService = {
     recipientName?: string;
     countryCode?: string;
   }): Promise<string | null> {
+    await ensureTables();
+    
     const phone = normalizePhoneDigits(params.phone, params.countryCode || '90');
     if (!phone || phone.length < 10) return null;
 
@@ -295,6 +347,8 @@ export const smsGatewayService = {
     deviceName: string;
     platform: 'android' | 'ios';
   }): Promise<{ success: boolean; error?: string }> {
+    await ensureTables();
+    
     const fn = firmNr();
     const id = uuidv4();
 
