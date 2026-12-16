@@ -213,14 +213,18 @@ export const supplierAPI = {
           .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
       }
 
-      const sql = `
+      const buildSql = (customerCreditCols: boolean) => `
         WITH ${sqlCustomerAccountBalancesCte(custTable, '$1::text')},
         ${sqlSupplierAccountBalancesCte(suppTable)}
         SELECT
           c.id, c.ref_id, c.code, c.name, c.phone, c.phone2, c.email,
           c.address, c.city, c.district, c.neighborhood, c.postal_code,
           c.tax_nr, c.tax_office, c.notes,
-          c.payment_terms::text AS payment_terms, COALESCE(c.credit_limit, 0) AS credit_limit,
+          ${
+            customerCreditCols
+              ? 'c.payment_terms::text AS payment_terms, COALESCE(c.credit_limit, 0) AS credit_limit'
+              : 'NULL::text AS payment_terms, 0::numeric AS credit_limit'
+          },
           NULL::varchar AS contact_person, NULL::varchar AS contact_person_phone,
           c.age, c.file_id, c.occupation, c.gender, c.customer_tier, c.heard_from,
           c.points, c.total_spent,
@@ -269,10 +273,29 @@ export const supplierAPI = {
           )
         ORDER BY name ASC`;
 
-      const { rows } = await postgres.query(sql, [firmNr], {
-        firmNr,
-        periodNr: ERP_SETTINGS.periodNr,
-      });
+      let rows: any[] = [];
+      try {
+        const res = await postgres.query(buildSql(true), [firmNr], {
+          firmNr,
+          periodNr: ERP_SETTINGS.periodNr,
+        });
+        rows = res.rows ?? [];
+      } catch (colErr: any) {
+        const msg = String(colErr?.message || colErr || '');
+        // Eski tenant: migration 054 uygulanmamış olabilir
+        if (/payment_terms|credit_limit/i.test(msg) && /does not exist/i.test(msg)) {
+          console.warn(
+            '[SupplierAPI] getAll: customers payment_terms/credit_limit yok — fallback SQL (054 önerilir)',
+          );
+          const res = await postgres.query(buildSql(false), [firmNr], {
+            firmNr,
+            periodNr: ERP_SETTINGS.periodNr,
+          });
+          rows = res.rows ?? [];
+        } else {
+          throw colErr;
+        }
+      }
       return rows.map(mapDatabaseSupplierToSupplier).filter((row) => {
         if (cardFilter === 'all') return true;
         return row.cardType === cardFilter;

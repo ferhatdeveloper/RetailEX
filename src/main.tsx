@@ -5,11 +5,14 @@
 import { createRoot } from 'react-dom/client';
 import { useLayoutEffect } from 'react';
 import { installChunkLoadGlobalRecovery } from './utils/chunkLoadRecovery';
+import { ensureLanlyDemoWebBootstrap } from './utils/lanlyDemoWebBootstrap';
 import { isEticaretAdminPath } from '../eticaret/admin/isAdminPath';
 import { isEticaretStorefrontPath } from '../eticaret/storefront/isStorefrontPath';
 import AppCore from './app-core';
 
 installChunkLoadGlobalRecovery();
+ensureLanlyDemoWebBootstrap();
+
 
 function showBootstrapFailure(err: unknown) {
   console.error('[main] bootstrap failed:', err);

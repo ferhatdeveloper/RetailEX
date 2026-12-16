@@ -1,9 +1,7 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState } from 'react';
 import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
 import { useLanguage } from '../../../contexts/LanguageContext';
-import { TableRoutingService } from '../../../services/TableRoutingService';
-import { offlineQueue } from '../../../services/OfflineQueueService';
-import { projectId, publicAnonKey } from '../../../utils/supabase/info';
+import { postGlJournal, mapFicheType } from '../../../services/glJournalService';
 import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
@@ -15,9 +13,9 @@ import { tr } from 'date-fns/locale';
 import { cn } from '../../../lib/utils';
 import { CalendarIcon, Save, X, Plus, Trash2, Search } from 'lucide-react';
 import { toast } from 'sonner';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../ui/dialog';
-import { ChartOfAccounts, Account } from './ChartOfAccounts';
+import type { Account as AccountType } from './ChartOfAccounts';
 import { AccountPicker } from './AccountPicker';
+import { PercentBodyModal, PercentBodyModalScrollBody } from '../../shared/PercentBodyModal';
 
 // Types
 interface JournalLine {
@@ -39,7 +37,7 @@ interface JournalFormProps {
 
 export function JournalEntryForm({ onClose, onSaveSuccess, initialData }: JournalFormProps) {
     const { tm } = useLanguage();
-    const { selectedFirm, selectedPeriod, selectedBranch } = useFirmaDonem();
+    const { selectedFirm, selectedPeriod } = useFirmaDonem();
 
     // Header State
     const [date, setDate] = useState<Date>(initialData?.date ? new Date(initialData.date) : new Date());
@@ -75,7 +73,7 @@ export function JournalEntryForm({ onClose, onSaveSuccess, initialData }: Journa
         }]);
     };
 
-    const handleAccountSelect = (account: Account) => {
+    const handleAccountSelect = (account: AccountType) => {
         if (activeLineIndex === null) return;
 
         const newLines = [...lines];
@@ -88,12 +86,16 @@ export function JournalEntryForm({ onClose, onSaveSuccess, initialData }: Journa
     };
 
     const handleSave = async () => {
-        if (balance !== 0) {
+        if (Math.abs(balance) > 0.005) {
             toast.error('Borç ve alacak toplamları eşit olmalıdır.');
             return;
         }
-        if (lines.length === 0) {
-            toast.error('En az bir satır ekleyin.');
+        if (lines.length < 2) {
+            toast.error('En az iki satır ekleyin.');
+            return;
+        }
+        if (lines.some((l) => !l.account_code)) {
+            toast.error('Tüm satırlarda hesap seçilmeli.');
             return;
         }
         setSaving(true);
@@ -102,44 +104,29 @@ export function JournalEntryForm({ onClose, onSaveSuccess, initialData }: Journa
                 toast.error('Firma ve dönem seçin.');
                 return;
             }
-            const routingContext = {
-                firmNr: selectedFirm.nr,
-                periodNr: selectedPeriod.nr
-            };
 
-            const headerPayload = {
-                fiche_no: ficheNo,
-                date: format(date, 'yyyy-MM-dd'),
-                fiche_type: parseInt(ficheType, 10),
-                description: description,
-                doc_no: docNo,
-                total_debit: totalDebit,
-                total_credit: totalCredit,
-                branch_id: selectedBranch?.logicalref,
-                status: 1
-            };
-
-            const compositePayload = {
-                ...headerPayload,
-                lines: lines.map((line, index) => ({
-                    line_nr: index + 1,
+            const result = await postGlJournal({
+                fiche_date: format(date, 'yyyy-MM-dd'),
+                fiche_no: ficheNo.trim() || undefined,
+                fiche_type: mapFicheType(ficheType),
+                description: description || undefined,
+                source_module: 'manual',
+                source_ref: docNo || undefined,
+                lines: lines.map((line) => ({
                     account_code: line.account_code,
-                    account_ref: line.account_ref,
+                    account_name: line.account_name,
+                    debit: line.debit,
+                    credit: line.credit,
                     description: line.description,
-                    amount: line.debit > 0 ? line.debit : line.credit,
-                    sign: line.debit > 0 ? 0 : 1,
-                    date: format(date, 'yyyy-MM-dd'),
-                    branch_id: selectedBranch?.logicalref
-                }))
-            };
+                })),
+            });
 
-            await offlineQueue.addToQueue(
-                routingContext,
-                'rpc/save_journal_entry',
-                compositePayload
-            );
+            if (!result.success) {
+                toast.error(result.error || 'Fiş kaydedilemedi');
+                return;
+            }
 
-            toast.success('Fiş kaydedildi (Kuyruğa Eklendi)');
+            toast.success(`Fiş kaydedildi: ${result.fiche_no}`);
             onSaveSuccess();
             onClose();
         } catch (error: any) {
@@ -151,10 +138,9 @@ export function JournalEntryForm({ onClose, onSaveSuccess, initialData }: Journa
     };
 
     return (
-    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="bg-white w-full max-w-6xl h-[90vh] rounded-lg shadow-xl flex flex-col border">
+    <PercentBodyModal onClose={onClose} size="wide" ariaLabel={tm('accNewAccountingVoucher')}>
             {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b">
+            <div className="flex items-center justify-between p-4 border-b shrink-0">
                 <h2 className="text-xl font-semibold">{tm('accNewAccountingVoucher')}</h2>
                 <Button variant="ghost" size="icon" onClick={onClose}>
                     <X className="w-5 h-5" />
@@ -162,7 +148,7 @@ export function JournalEntryForm({ onClose, onSaveSuccess, initialData }: Journa
             </div>
 
             {/* Form Header */}
-            <div className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4 bg-gray-50/50 border-b">
+            <div className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4 bg-gray-50/50 border-b shrink-0">
                 <div>
                     <label className="text-sm font-medium text-gray-700">Fiş No</label>
                     <div className="flex gap-2">
@@ -229,7 +215,7 @@ export function JournalEntryForm({ onClose, onSaveSuccess, initialData }: Journa
             </div>
 
             {/* Lines Grid */}
-            <div className="flex-1 overflow-auto p-0">
+            <PercentBodyModalScrollBody className="p-0">
                 <Table>
                     <TableHeader>
                         <TableRow className="bg-gray-100">
@@ -325,10 +311,10 @@ export function JournalEntryForm({ onClose, onSaveSuccess, initialData }: Journa
                         )}
                     </TableBody>
                 </Table>
-            </div>
+            </PercentBodyModalScrollBody>
 
             {/* Footer / Totals */}
-            <div className="p-4 border-t bg-gray-50 flex items-center justify-between">
+            <div className="p-4 border-t bg-gray-50 flex items-center justify-between shrink-0">
                 <Button variant="outline" onClick={handleAddLine} className="gap-2">
                     <Plus className="w-4 h-4" /> Satır Ekle
                 </Button>
@@ -365,14 +351,13 @@ export function JournalEntryForm({ onClose, onSaveSuccess, initialData }: Journa
                     </div>
                 </div>
             </div>
-        </div>
 
         <AccountPicker
             open={showAccountPicker}
             onOpenChange={setShowAccountPicker}
             onSelect={handleAccountSelect}
         />
-    </div>
+    </PercentBodyModal>
 );
 }
 

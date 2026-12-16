@@ -60,19 +60,28 @@ function tenantFallbackModules(): string[] {
   );
 }
 
-function persistShellModules(mods: string[]): void {
-  localStorage.setItem('retailex_enabled_modules', JSON.stringify(mods));
+/** Üst kabuk listesini localStorage + web_config varsayılanına yazar. */
+export function applyShellModulesAsDefault(mods: string[]): void {
+  if (typeof localStorage === 'undefined') return;
+  const normalized = normalizeFirmEnabledModules(mods) ?? mods.filter(Boolean);
+  localStorage.setItem('retailex_enabled_modules', JSON.stringify(normalized));
   try {
     const raw = localStorage.getItem('retailex_web_config');
     const cfg = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-    cfg.enabled_modules = mods;
+    cfg.enabled_modules = normalized;
     localStorage.setItem('retailex_web_config', JSON.stringify(cfg));
   } catch {
     /* ignore */
   }
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(FIRM_SHELL_MODULES_CHANGED_EVENT, { detail: { modules: mods } }));
+    window.dispatchEvent(
+      new CustomEvent(FIRM_SHELL_MODULES_CHANGED_EVENT, { detail: { modules: normalized } }),
+    );
   }
+}
+
+function persistShellModules(mods: string[]): void {
+  applyShellModulesAsDefault(mods);
 }
 
 /**

@@ -167,6 +167,31 @@ export let LOCAL_CONFIG = {
   isConfigured: false
 };
 
+/**
+ * exfin.lanly.app: Vite HMR / async initializeFromSQLite yarışında varsayılan
+ * şifre (Yq7…) ile login kırılmasın — modül yüklenirken Docker PG ucunu sabitle.
+ */
+function hydrateLanlyDemoLocalPgDefaults(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const host = String(window.location.hostname || '')
+      .trim()
+      .toLowerCase();
+    if (host !== 'exfin.lanly.app') return;
+    LOCAL_CONFIG.host = '127.0.0.1';
+    LOCAL_CONFIG.port = 5437;
+    LOCAL_CONFIG.database = 'retailex_local';
+    LOCAL_CONFIG.user = 'postgres';
+    LOCAL_CONFIG.password = 'postgres';
+    LOCAL_CONFIG.isConfigured = true;
+    DB_SETTINGS.activeMode = 'offline';
+    DB_SETTINGS.connectionProvider = 'db';
+    DB_SETTINGS.remoteRestUrl = '';
+  } catch {
+    /* ignore */
+  }
+}
+
 // System Settings
 export let DB_SETTINGS = {
   activeMode: 'hybrid' as ConnectionMode,
@@ -188,6 +213,8 @@ export let DB_SETTINGS = {
 if (IS_TAURI && DB_SETTINGS.activeMode === 'hybrid') {
   DB_SETTINGS.connectionProvider = 'db';
 }
+
+hydrateLanlyDemoLocalPgDefaults();
 
 type PgEndpointConfig = typeof LOCAL_CONFIG;
 
@@ -684,6 +711,24 @@ export async function initializeFromSQLite(preloadedConfig?: any) {
     if (!webStorage) {
       return;
     }
+    // Lanly demo: localStorage yazımı main'de; runtime LOCAL_CONFIG'i her init'te yeniden sabitle
+    hydrateLanlyDemoLocalPgDefaults();
+    try {
+      const { ensureLanlyDemoWebBootstrap } = await import('../utils/lanlyDemoWebBootstrap');
+      ensureLanlyDemoWebBootstrap();
+    } catch {
+      /* ignore */
+    }
+    if (
+      typeof window !== 'undefined' &&
+      String(window.location.hostname || '')
+        .trim()
+        .toLowerCase() === 'exfin.lanly.app'
+    ) {
+      DB_SETTINGS.activeMode = 'offline';
+      DB_SETTINGS.connectionProvider = 'db';
+      DB_SETTINGS.remoteRestUrl = '';
+    }
     const pgFlat = webStorage.getItem('exretail_pg_config');
     const webFull = webStorage.getItem('retailex_web_config');
     try {
@@ -694,6 +739,7 @@ export async function initializeFromSQLite(preloadedConfig?: any) {
         const fullObj = webFull ? JSON.parse(webFull) : {};
         const merged = { ...flatObj, ...fullObj };
         applyWebLocalStorageConfig(merged);
+        hydrateLanlyDemoLocalPgDefaults();
         // Registry çözümlemesi ağda takılırsa startup'ı sonsuza kilitlemesin
         await Promise.race([
           ensureTenantDatabaseFromRegistry(),

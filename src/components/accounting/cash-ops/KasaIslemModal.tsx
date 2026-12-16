@@ -42,6 +42,7 @@ import {
   documentToLedgerFromInverse,
   invertDocumentToLedgerRate,
 } from '../../../utils/cashLineFx';
+import { useAutoJournal } from '../../../hooks/useAutoJournal';
 
 interface KasaIslemModalProps {
   kasa: Kasa;
@@ -83,6 +84,7 @@ export function KasaIslemModal({
     return raw ? String(raw).slice(0, 10) : '';
   }, [selectedDonem]);
   const { t, tm } = useLanguage();
+  const { createReceiptJournal, createPaymentJournal } = useAutoJournal();
 
   const ledgerCurrency = (
     selectedFirma?.ana_para_birimi ||
@@ -578,7 +580,7 @@ export function KasaIslemModal({
         return;
       }
       if (!virmanTargetCurrency) {
-        toast.error(t['pleaseSelectTargetKasa'] || 'Hedef kasa seçiniz.');
+        toast.error(String(t['pleaseSelectTargetKasa'] || 'Hedef kasa seçiniz.'));
         return;
       }
     }
@@ -677,6 +679,50 @@ export function KasaIslemModal({
           throw new Error(tm('operationSaveFailed') || 'İşlem kaydedilemedi');
         }
         toast.success(t['operationSavedSuccessfully']);
+        // Otomatik GL yevmiye (arka plan — kasa kaydını engellemez)
+        void (async () => {
+          try {
+            const tip = String(postedTip || islemTipi || '');
+            const belgeNo = String(result.islem_no || submitFormData.islem_no || result.id || '');
+            const tutar = Math.abs(Number(result.tutar ?? submitTutar) || 0);
+            const tarih = new Date(String(result.islem_tarihi || submitFormData.islem_tarihi || new Date()));
+            const cariAd = String(
+              (result as any).cari_hesap_adi ||
+                (submitFormData as any).cari_hesap_adi ||
+                formData.cari_hesap_id ||
+                'Cari'
+            );
+            if (!(tutar > 0)) return;
+            const aciklama = String(
+              submitFormData.islem_aciklamasi ||
+                (submitFormData as { aciklama?: string }).aciklama ||
+                ''
+            );
+            if (tip.includes('TAHSILAT') || tip === 'CH_TAHSILAT') {
+              const jr = await createReceiptJournal({
+                belge_no: belgeNo,
+                tarih,
+                musteri_adi: cariAd,
+                tutar,
+                odeme_yontemi: 'NAKIT',
+                aciklama: aciklama || `Tahsilat ${belgeNo}`,
+              });
+              if (!jr.success) console.warn('[KasaIslem] GL tahsilat fişi:', jr.error);
+            } else if (tip.includes('ODEME') || tip === 'CH_ODEME') {
+              const jr = await createPaymentJournal({
+                belge_no: belgeNo,
+                tarih,
+                tedarikci_adi: cariAd,
+                tutar,
+                odeme_yontemi: 'NAKIT',
+                aciklama: aciklama || `Ödeme ${belgeNo}`,
+              });
+              if (!jr.success) console.warn('[KasaIslem] GL ödeme fişi:', jr.error);
+            }
+          } catch (e) {
+            console.warn('[KasaIslem] GL yevmiye arka plan:', e);
+          }
+        })();
       }
       onSuccess();
     } catch (error: any) {

@@ -7,7 +7,8 @@
  * @created 2024-12-18
  */
 
-import { projectId, publicAnonKey } from '../utils/supabase/info';
+import { getTrialBalance } from './glMizanService';
+import { listGlJournals, getGlJournal } from './glJournalService';
 
 // ===== TYPES =====
 
@@ -189,10 +190,11 @@ export class FinancialReportsService {
       // Hesaplara göre topla
       const totals = this.calculateAccountTotals(movements);
       
-      // SATIŞLAR
+      // SATIŞLAR (çok adımlı: brüt → iade/iskonto → net)
       const brut_satislar = this.sumAccounts(totals, GELIR_HESAPLARI.SATISLAR, 'alacak');
-      const satis_iadeleri = this.sumAccounts(totals, GELIR_HESAPLARI.SATIS_IADELERI, 'borc');
-      const net_satislar = brut_satislar - satis_iadeleri;
+      const satis_iadeleri = this.sumAccounts(totals, ['611'], 'borc');
+      const satis_iskontolari = this.sumAccounts(totals, ['610'], 'borc');
+      const net_satislar = brut_satislar - satis_iadeleri - satis_iskontolari;
       
       // MALİYET
       const mal_alislari = this.sumAccounts(totals, GIDER_HESAPLARI.MAL_ALISI, 'borc');
@@ -238,113 +240,126 @@ export class FinancialReportsService {
       // Detaylı satırlar oluştur
       const lines: IncomeStatementLine[] = [];
       
-      // Satışlar bölümü
+      const pct = (n: number) => (net_satislar > 0 ? (n / net_satislar) * 100 : 0);
+
+      // Adım 1 — Satışlar
       lines.push({
         hesap_kodu: '600',
-        hesap_adi: 'BRÜT SATIŞLAR',
+        hesap_adi: '1. BRÜT SATIŞLAR',
         tutar: brut_satislar,
         yuzde: 100,
         seviye: 1,
         grup: 'SATIS'
       });
-      
-      if (satis_iadeleri > 0) {
-        lines.push({
-          hesap_kodu: '610',
-          hesap_adi: 'Satış İadeleri (-)',
-          tutar: -satis_iadeleri,
-          yuzde: net_satislar > 0 ? (satis_iadeleri / net_satislar) * 100 : 0,
-          seviye: 2,
-          grup: 'SATIS'
-        });
-      }
-      
+      lines.push({
+        hesap_kodu: '611',
+        hesap_adi: '   Satış İadeleri (−)',
+        tutar: -satis_iadeleri,
+        yuzde: pct(satis_iadeleri),
+        seviye: 2,
+        grup: 'SATIS'
+      });
+      lines.push({
+        hesap_kodu: '610',
+        hesap_adi: '   Satış İskontoları (−)',
+        tutar: -satis_iskontolari,
+        yuzde: pct(satis_iskontolari),
+        seviye: 2,
+        grup: 'SATIS'
+      });
       lines.push({
         hesap_kodu: '',
-        hesap_adi: 'NET SATIŞLAR',
+        hesap_adi: '2. NET SATIŞLAR',
         tutar: net_satislar,
         yuzde: 100,
         seviye: 1,
         grup: 'SATIS'
       });
-      
-      // Maliyet
+
+      // Adım 2 — Maliyet / brüt kar
       lines.push({
         hesap_kodu: '710',
-        hesap_adi: 'Satılan Malların Maliyeti (-)',
+        hesap_adi: '3. Satılan Malların Maliyeti (−)',
         tutar: -satilan_mal_maliyeti,
-        yuzde: net_satislar > 0 ? (satilan_mal_maliyeti / net_satislar) * 100 : 0,
+        yuzde: pct(satilan_mal_maliyeti),
         seviye: 1,
         grup: 'MALIYET'
       });
-      
       lines.push({
         hesap_kodu: '',
-        hesap_adi: 'BRÜT KAR',
+        hesap_adi: '4. BRÜT KAR',
         tutar: brut_kar,
         yuzde: brut_kar_yuzdesi,
         seviye: 1,
         grup: 'SONUC'
       });
-      
-      // Giderler
-      if (genel_yonetim_giderleri > 0) {
+
+      // Adım 3 — Faaliyet giderleri
+      lines.push({
+        hesap_kodu: '730',
+        hesap_adi: '   Genel Yönetim Giderleri (−)',
+        tutar: -genel_yonetim_giderleri,
+        yuzde: pct(genel_yonetim_giderleri),
+        seviye: 2,
+        grup: 'GIDER'
+      });
+      lines.push({
+        hesap_kodu: '740',
+        hesap_adi: '   Pazarlama Giderleri (−)',
+        tutar: -pazarlama_giderleri,
+        yuzde: pct(pazarlama_giderleri),
+        seviye: 2,
+        grup: 'GIDER'
+      });
+      lines.push({
+        hesap_kodu: '750',
+        hesap_adi: '   Personel Giderleri (−)',
+        tutar: -personel_giderleri,
+        yuzde: pct(personel_giderleri),
+        seviye: 2,
+        grup: 'GIDER'
+      });
+      lines.push({
+        hesap_kodu: '760',
+        hesap_adi: '   Kira Giderleri (−)',
+        tutar: -kira_giderleri,
+        yuzde: pct(kira_giderleri),
+        seviye: 2,
+        grup: 'GIDER'
+      });
+      if (diger_giderler > 0) {
         lines.push({
-          hesap_kodu: '730',
-          hesap_adi: 'Genel Yönetim Giderleri (-)',
-          tutar: -genel_yonetim_giderleri,
-          yuzde: net_satislar > 0 ? (genel_yonetim_giderleri / net_satislar) * 100 : 0,
+          hesap_kodu: '770',
+          hesap_adi: '   Diğer Faaliyet Giderleri (−)',
+          tutar: -diger_giderler,
+          yuzde: pct(diger_giderler),
           seviye: 2,
           grup: 'GIDER'
         });
       }
-      
-      if (pazarlama_giderleri > 0) {
-        lines.push({
-          hesap_kodu: '740',
-          hesap_adi: 'Pazarlama Giderleri (-)',
-          tutar: -pazarlama_giderleri,
-          yuzde: net_satislar > 0 ? (pazarlama_giderleri / net_satislar) * 100 : 0,
-          seviye: 2,
-          grup: 'GIDER'
-        });
-      }
-      
-      if (personel_giderleri > 0) {
-        lines.push({
-          hesap_kodu: '750',
-          hesap_adi: 'Personel Giderleri (-)',
-          tutar: -personel_giderleri,
-          yuzde: net_satislar > 0 ? (personel_giderleri / net_satislar) * 100 : 0,
-          seviye: 2,
-          grup: 'GIDER'
-        });
-      }
-      
       lines.push({
         hesap_kodu: '',
-        hesap_adi: 'FAALİYET KARI',
+        hesap_adi: '5. FAALİYET KARI',
         tutar: brut_kar - toplam_giderler,
-        yuzde: net_satislar > 0 ? ((brut_kar - toplam_giderler) / net_satislar) * 100 : 0,
+        yuzde: pct(brut_kar - toplam_giderler),
         seviye: 1,
         grup: 'SONUC'
       });
-      
-      // Diğer gelirler
-      if (net_diger_gelirler !== 0) {
-        lines.push({
-          hesap_kodu: '640',
-          hesap_adi: 'Diğer Gelir/Giderler',
-          tutar: net_diger_gelirler,
-          seviye: 2,
-          grup: 'GELIR'
-        });
-      }
-      
-      // Net kar/zarar
+
+      // Adım 4 — Diğer gelir/gider
+      lines.push({
+        hesap_kodu: '640',
+        hesap_adi: '   Faiz / Kur / Diğer Gelir-Gider',
+        tutar: net_diger_gelirler,
+        yuzde: pct(Math.abs(net_diger_gelirler)),
+        seviye: 2,
+        grup: 'GELIR'
+      });
+
+      // Adım 5 — Net sonuç
       lines.push({
         hesap_kodu: donem_net_kari >= 0 ? '590' : '591',
-        hesap_adi: donem_net_kari >= 0 ? 'DÖNEM NET KARI' : 'DÖNEM NET ZARARI',
+        hesap_adi: donem_net_kari >= 0 ? '6. DÖNEM NET KARI' : '6. DÖNEM NET ZARARI',
         tutar: donem_net_kari,
         yuzde: donem_net_kari_yuzdesi,
         seviye: 1,
@@ -354,7 +369,7 @@ export class FinancialReportsService {
       return {
         brut_satislar,
         satis_iadeleri,
-        satis_iskontolari: 0,
+        satis_iskontolari,
         net_satislar,
         satilan_mal_maliyeti,
         brut_kar,
@@ -602,34 +617,53 @@ export class FinancialReportsService {
   }
   
   /**
-   * Tüm yevmiye hareketlerini getir
+   * Tüm yevmiye hareketlerini getir (PostgreSQL GL)
+   * Önce mizan aggregate; boşsa header+satır detayı.
    */
   private static async fetchAllMovements(params: FinancialReportsParams): Promise<any[]> {
     try {
-      const url = new URL(`https://${projectId}.supabase.co/functions/v1/make-server-eae94dc0/accounting/journal-entries`);
-      url.searchParams.append('firma_id', params.firma_id);
-      url.searchParams.append('donem_id', params.donem_id);
-      
-      if (params.baslangic_tarihi) {
-        url.searchParams.append('baslangic_tarihi', params.baslangic_tarihi);
-      }
-      if (params.bitis_tarihi) {
-        url.searchParams.append('bitis_tarihi', params.bitis_tarihi);
-      }
-      
-      const response = await fetch(url.toString(), {
-        headers: {
-          'Authorization': `Bearer ${publicAnonKey}`
-        }
+      const { rows: mizan } = await getTrialBalance({
+        baslangic_tarihi: params.baslangic_tarihi,
+        bitis_tarihi: params.bitis_tarihi,
+        include_zero: false,
       });
-      
-      if (!response.ok) {
-        throw new Error('Failed to fetch movements');
+
+      if (mizan.length > 0) {
+        // Tek sanal fiş: mizan satırlarından hareket üret (rapor toplamları için)
+        return [
+          {
+            satirlar: mizan.map((r) => ({
+              hesap_kodu: r.account_code,
+              hesap_adi: r.account_name,
+              borc: r.debit_total,
+              alacak: r.credit_total,
+            })),
+          },
+        ];
       }
-      
-      const result = await response.json();
-      return result.data || [];
-      
+
+      const headers = await listGlJournals({
+        limit: 500,
+        status: 'posted',
+        dateFrom: params.baslangic_tarihi,
+        dateTo: params.bitis_tarihi,
+      });
+
+      const out: any[] = [];
+      for (const h of headers.slice(0, 100)) {
+        const detail = await getGlJournal(h.id);
+        if (!detail) continue;
+        out.push({
+          fis_no: detail.fiche_no,
+          satirlar: detail.lines.map((l) => ({
+            hesap_kodu: l.account_code,
+            hesap_adi: l.account_name,
+            borc: l.debit,
+            alacak: l.credit,
+          })),
+        });
+      }
+      return out;
     } catch (error) {
       console.error('[FinancialReports] Error fetching movements:', error);
       return [];

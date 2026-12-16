@@ -136,7 +136,7 @@ export class JournalEntryGenerator {
     // 1. Kasa/Banka Borç (Tahsilat)
     if (sale.payment_method === 'cash') {
       lines.push({
-        hesap_kodu: '100.01',
+        hesap_kodu: '100',
         hesap_adi: 'Kasa',
         borc: sale.total,
         alacak: 0,
@@ -237,7 +237,7 @@ export class JournalEntryGenerator {
     // 2. Kasa/Banka/Cari Alacak
     if (purchase.payment_method === 'cash') {
       lines.push({
-        hesap_kodu: '100.01',
+        hesap_kodu: '100',
         hesap_adi: 'Kasa',
         borc: 0,
         alacak: purchase.total,
@@ -332,7 +332,7 @@ export class JournalEntryGenerator {
       // Kasa Borç, Alıcılar Alacak
       if (payment.payment_method === 'cash') {
         lines.push({
-          hesap_kodu: '100.01',
+          hesap_kodu: '100',
           hesap_adi: 'Kasa',
           borc: payment.amount,
           alacak: 0,
@@ -369,7 +369,7 @@ export class JournalEntryGenerator {
 
       if (payment.payment_method === 'cash') {
         lines.push({
-          hesap_kodu: '100.01',
+          hesap_kodu: '100',
           hesap_adi: 'Kasa',
           borc: 0,
           alacak: payment.amount,

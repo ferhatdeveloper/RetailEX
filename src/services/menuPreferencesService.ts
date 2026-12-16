@@ -265,6 +265,34 @@ export async function applyDefaultMenuPreferences(): Promise<MenuPreferences> {
   return prefs;
 }
 
+/**
+ * Bağlanan serverdan gelen menü store’unu istemci varsayılanı yapar
+ * (localStorage + web_config; DB yazımı çağıran tarafta istenirse yapılır).
+ */
+export function writeMenuPreferencesStoreAsClientDefault(
+  storeInput: MenuPreferencesStore,
+): MenuPreferences {
+  const store = normalizeStore(storeInput);
+  if (!store.active_preset_id) {
+    store.active_preset_id = FACTORY_MENU_PRESET_ID;
+  }
+  const active = resolveActivePreset(store);
+  const prefs: MenuPreferences = active
+    ? presetToMenuPreferences(active)
+    : defaultMenuPreferences();
+  applyMenuPreferencesToLocalStorage(prefs, store);
+  try {
+    const raw = localStorage.getItem('retailex_web_config');
+    const cfg = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    cfg.menu_preferences = store;
+    localStorage.setItem('retailex_web_config', JSON.stringify(cfg));
+  } catch {
+    /* ignore */
+  }
+  void applyMenuPreferencesToTauriConfig(prefs);
+  return prefs;
+}
+
 async function readRawMenuPreferencesFromDb(): Promise<unknown | null> {
   if (isRestApi()) {
     const { postgrest } = await import('./api/postgrestClient');

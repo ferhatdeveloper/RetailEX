@@ -9,105 +9,18 @@
 
 import { useCallback } from 'react';
 import { useFirmaDonem } from '../contexts/FirmaDonemContext';
-import { JournalEntryGenerator, type JournalEntry, type JournalLine, type FirmaDonemContext } from '../services/journalEntryGenerator';
-import { projectId, publicAnonKey } from '../utils/supabase/info';
+import { JournalEntryGenerator, type JournalEntry, type FirmaDonemContext } from '../services/journalEntryGenerator';
+import {
+  linesFromGeneratorSatirlar,
+  postGlJournal,
+  type GlFicheType,
+} from '../services/glJournalService';
 import { logger } from '../utils/logger';
 
 export interface AutoJournalResult {
   success: boolean;
   journalEntry?: JournalEntry;
   error?: string;
-}
-
-export interface JournalResult {
-  success: boolean;
-  fis_no?: string;
-  fis_id?: number;
-  satirlar?: JournalLine[];
-  error?: string;
-}
-
-/**
- * Backend'e muhasebe fişi gönder
- */
-async function sendJournalToBackend(params: {
-  firma_id: string;
-  donem_id: string;
-  tarih: Date;
-  aciklama: string;
-  kaynak_belge_tipi: string;
-  kaynak_belge_no: string;
-  satirlar: JournalLine[];
-}): Promise<JournalResult> {
-  try {
-    // Backend'e POST request
-    const response = await fetch(
-      `https://${projectId}.supabase.co/functions/v1/make-server-eae94dc0/journal-entries`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${publicAnonKey}`,
-        },
-        body: JSON.stringify({
-          firma_id: params.firma_id,
-          donem_id: params.donem_id,
-          fis_tarihi: params.tarih.toISOString().split('T')[0],
-          aciklama: params.aciklama,
-          kaynak_belge_tipi: params.kaynak_belge_tipi,
-          kaynak_belge_no: params.kaynak_belge_no,
-          durum: 'onaylandi', // Otomatik fişler direkt onaylı
-          lines: params.satirlar.map((satir, index) => ({
-            satir_no: index + 1,
-            hesap_kodu: satir.hesap_kodu,
-            hesap_adi: satir.hesap_adi,
-            borc: satir.borc,
-            alacak: satir.alacak,
-            aciklama: satir.aciklama,
-            doviz_kodu: 'IQD',
-          })),
-        }),
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      console.error('[AutoJournal] Backend error:', data);
-      return {
-        success: false,
-        error: data.error || 'Backend hatası',
-      };
-    }
-
-    console.log('[AutoJournal] Backend response:', data);
-
-    return {
-      success: true,
-      fis_no: data.entry?.fis_no || generateFisNo(params.tarih),
-      fis_id: data.entry?.id,
-      satirlar: params.satirlar,
-    };
-  } catch (error: any) {
-    console.error('[AutoJournal] Network error:', error);
-    return {
-      success: false,
-      error: `Bağlantı hatası: ${error.message}`,
-    };
-  }
-}
-
-/**
- * Fis No oluştur
- */
-function generateFisNo(tarih: Date): string {
-  const year = tarih.getFullYear();
-  const month = String(tarih.getMonth() + 1).padStart(2, '0');
-  const day = String(tarih.getDate()).padStart(2, '0');
-  const hours = String(tarih.getHours()).padStart(2, '0');
-  const minutes = String(tarih.getMinutes()).padStart(2, '0');
-  const seconds = String(tarih.getSeconds()).padStart(2, '0');
-  return `${year}${month}${day}${hours}${minutes}${seconds}`;
 }
 
 /**
@@ -121,51 +34,37 @@ export const useAutoJournal = () => {
   const selectedDonem = selectedPeriod ? { ...selectedPeriod, id: (selectedPeriod.logicalref || 0).toString() } : null;
   const isPeriodOpen = () => selectedPeriod?.active ?? false;
 
-  const baseUrl = `https://${projectId}.supabase.co/functions/v1/make-server-eae94dc0`;
-
   /**
-   * Muhasebe fişini backend'e kaydet
+   * Muhasebe fişini PostgreSQL GL'ye kaydet
    */
-  const saveJournalEntry = useCallback(async (entry: JournalEntry): Promise<boolean> => {
+  const saveJournalEntry = useCallback(async (
+    entry: JournalEntry,
+    ficheType: GlFicheType = 'mahsup'
+  ): Promise<boolean> => {
     try {
-      const response = await fetch(`${baseUrl}/accounting/journal-entries`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${publicAnonKey}`,
-        },
-        body: JSON.stringify({
-          firma_id: entry.firma_id,
-          donem_id: entry.donem_id,
-          fis_tarihi: entry.fis_tarihi,
-          aciklama: entry.fis_aciklama,
-          kaynak_belge_tipi: entry.kaynak_belge ?? '',
-          kaynak_belge_no: entry.kaynak_id ?? '',
-          satirlar: entry.lines.map((satir) => ({
-            hesap_kodu: satir.hesap_kodu,
-            hesap_adi: satir.hesap_adi,
-            borc: satir.borc,
-            alacak: satir.alacak,
-            aciklama: satir.aciklama
-          }))
-        }),
+      const posted = await postGlJournal({
+        fiche_date: entry.fis_tarihi,
+        fiche_no: entry.fis_no,
+        fiche_type: ficheType,
+        description: entry.fis_aciklama,
+        source_module: entry.kaynak_belge ?? 'manual',
+        source_ref: entry.kaynak_id ?? entry.fis_no,
+        lines: linesFromGeneratorSatirlar(entry.lines),
       });
 
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        const error = data.error || 'Failed to save journal entry';
-        logger.error('[AutoJournal] Backend error:', error);
-        throw new Error(error);
+      if (!posted.success) {
+        logger.error('[AutoJournal] GL post error:', posted.error);
+        throw new Error(posted.error || 'Failed to save journal entry');
       }
 
-      logger.log('[AutoJournal] Journal entry saved successfully:', data.entry?.fis_no);
+      logger.log('[AutoJournal] Journal entry saved successfully:', posted.fiche_no);
+      if (posted.fiche_no) entry.fis_no = posted.fiche_no;
       return true;
     } catch (error: any) {
       logger.error('[AutoJournal] Failed to save journal entry:', error);
       return false;
     }
-  }, [baseUrl]);
+  }, []);
 
   /**
    * Satış faturası için otomatik fiş
@@ -211,6 +110,11 @@ export const useAutoJournal = () => {
         payment_method: 'cash',
       });
 
+      const saved = await saveJournalEntry(entry, 'satis');
+      if (!saved) {
+        return { success: false, error: 'Satış yevmiye fişi GL\'ye yazılamadı', journalEntry: entry };
+      }
+
       return {
         success: true,
         journalEntry: entry,
@@ -222,7 +126,7 @@ export const useAutoJournal = () => {
         error: error.message || 'Bilinmeyen hata',
       };
     }
-  }, [selectedFirm, selectedPeriod]);
+  }, [selectedFirm, selectedPeriod, saveJournalEntry]);
 
   /**
    * Alış faturası için otomatik fiş
@@ -266,6 +170,11 @@ export const useAutoJournal = () => {
         payment_method: 'cash',
       });
 
+      const saved = await saveJournalEntry(entry, 'alis');
+      if (!saved) {
+        return { success: false, error: 'Alış yevmiye fişi GL\'ye yazılamadı', journalEntry: entry };
+      }
+
       return {
         success: true,
         journalEntry: entry,
@@ -277,7 +186,7 @@ export const useAutoJournal = () => {
         error: error.message || 'Bilinmeyen hata',
       };
     }
-  }, [selectedFirm, selectedPeriod]);
+  }, [selectedFirm, selectedPeriod, saveJournalEntry]);
 
   /**
    * Tahsilat için otomatik fiş
@@ -328,6 +237,11 @@ export const useAutoJournal = () => {
         description: params.aciklama ?? `Tahsilat - ${params.musteri_adi}`,
       });
 
+      const saved = await saveJournalEntry(entry, 'tahsilat');
+      if (!saved) {
+        return { success: false, error: 'Tahsilat yevmiye fişi GL\'ye yazılamadı', journalEntry: entry };
+      }
+
       return {
         success: true,
         journalEntry: entry,
@@ -339,7 +253,7 @@ export const useAutoJournal = () => {
         error: error.message || 'Bilinmeyen hata',
       };
     }
-  }, [selectedFirm, selectedPeriod]);
+  }, [selectedFirm, selectedPeriod, saveJournalEntry]);
 
   /**
    * Ödeme için otomatik fiş
@@ -391,6 +305,11 @@ export const useAutoJournal = () => {
         supplier_id: undefined,
       });
 
+      const saved = await saveJournalEntry(entry, 'tediye');
+      if (!saved) {
+        return { success: false, error: 'Ödeme yevmiye fişi GL\'ye yazılamadı', journalEntry: entry };
+      }
+
       return {
         success: true,
         journalEntry: entry,
@@ -402,7 +321,7 @@ export const useAutoJournal = () => {
         error: error.message || 'Bilinmeyen hata',
       };
     }
-  }, [selectedFirm, selectedPeriod]);
+  }, [selectedFirm, selectedPeriod, saveJournalEntry]);
 
   /**
    * Transfer için otomatik fiş
@@ -446,6 +365,11 @@ export const useAutoJournal = () => {
         total_cost: params.tutar,
       });
 
+      const saved = await saveJournalEntry(entry, 'transfer');
+      if (!saved) {
+        return { success: false, error: 'Transfer yevmiye fişi GL\'ye yazılamadı', journalEntry: entry };
+      }
+
       return {
         success: true,
         journalEntry: entry,
@@ -457,7 +381,7 @@ export const useAutoJournal = () => {
         error: error.message || 'Bilinmeyen hata',
       };
     }
-  }, [selectedFirm, selectedPeriod]);
+  }, [selectedFirm, selectedPeriod, saveJournalEntry]);
 
   /**
    * Genel amaçlı muhasebe fişi oluştur

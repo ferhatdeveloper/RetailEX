@@ -1534,10 +1534,17 @@ async function importCurrentAccounts(rows: any[]): Promise<ImportResult> {
       result.errors.push({ row: rowNum, message: 'Hesap Kodu ve Ünvan zorunludur.' });
       continue;
     }
-    const tipRaw = strFromExcel(row['Tip (MÜŞTERİ/TEDARİKÇİ)']).toUpperCase();
-    const tip = tipRaw.includes('TEDAİ') || tipRaw === 'TEDARİKÇİ' || tipRaw === 'TEDARIKCI'
-      ? 'TEDARIKCI'
-      : 'MUSTERI';
+    // Türkçe İ/I: toUpperCase('tedarikçi') → 'TEDARİKÇİ'; ASCII sadeleştir
+    const tipRaw = strFromExcel(row['Tip (MÜŞTERİ/TEDARİKÇİ)'])
+      .toLocaleUpperCase('tr-TR')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/İ/g, 'I')
+      .replace(/İ/g, 'I');
+    const tip =
+      tipRaw.includes('TEDAR') || tipRaw.includes('SUPPLIER') || tipRaw === 'T'
+        ? 'TEDARIKCI'
+        : 'MUSTERI';
     try {
       await createCurrentAccount({
         kod,
@@ -1672,6 +1679,7 @@ async function importSuppliers(rows: any[]): Promise<ImportResult> {
     }
     try {
       await supplierAPI.create({
+        cardType: 'supplier',
         code,
         name,
         phone: strFromExcel(row['Telefon']),

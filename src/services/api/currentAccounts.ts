@@ -126,8 +126,9 @@ export async function createCurrentAccount(account: any): Promise<CurrentAccount
       } as any);
       return newCustomer ? mapCustomerToCurrentAccount(newCustomer) : null;
     } else {
-      // Map to Supplier
+      // Map to Supplier — cardType zorunlu; yoksa create customers tablosuna yazar
       const newSupplier = await supplierAPI.create({
+        cardType: 'supplier',
         code: account.kod,
         name: account.unvan,
         phone: account.telefon,
