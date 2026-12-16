@@ -329,7 +329,7 @@ export function StaffTimelineView({
                                                                     boxSizing: 'border-box',
                                                                     padding: '6px 8px',
                                                                     borderRadius: 4,
-                                                                    background: `${specColor}35`,
+                                                                    background: `${specColor}50`,
                                                                     borderLeft: `10px solid ${borderColor}`,
                                                                     fontSize: 11,
                                                                     cursor:
