@@ -1126,6 +1126,367 @@ app.patch('/api/merkez/tenant-logo', async (c) => {
   }
 });
 
+/** EXFIN Insight: lisans / API URL kolonları + register RPC (idempotent) */
+const MERKEZ_EXFIN_COLUMNS_DDL = `
+ALTER TABLE public.tenant_registry ADD COLUMN IF NOT EXISTS exfin_api_url TEXT;
+ALTER TABLE public.tenant_registry ADD COLUMN IF NOT EXISTS insight_api_url TEXT;
+ALTER TABLE public.tenant_registry ADD COLUMN IF NOT EXISTS license_expiry TIMESTAMPTZ;
+ALTER TABLE public.tenant_registry ADD COLUMN IF NOT EXISTS max_users INTEGER DEFAULT 5;
+ALTER TABLE public.tenant_registry ADD COLUMN IF NOT EXISTS firm_locked BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public.tenant_registry ADD COLUMN IF NOT EXISTS default_logo_username TEXT;
+
+CREATE TABLE IF NOT EXISTS public.exfin_provision_config (
+  id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  register_token TEXT NOT NULL,
+  default_max_users INT NOT NULL DEFAULT 5,
+  default_license_days INT NOT NULL DEFAULT 365,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO public.exfin_provision_config (id, register_token, default_max_users, default_license_days)
+VALUES (1, 'exfin-insight-register-v1', 5, 365)
+ON CONFLICT (id) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION public.register_exfin_insight_tenant(
+  p_code TEXT,
+  p_display_name TEXT,
+  p_exfin_api_url TEXT DEFAULT NULL,
+  p_notes TEXT DEFAULT NULL,
+  p_register_token TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_code TEXT;
+  v_name TEXT;
+  v_cfg public.exfin_provision_config%ROWTYPE;
+  v_row public.tenant_registry%ROWTYPE;
+BEGIN
+  v_code := lower(trim(both FROM coalesce(p_code, '')));
+  v_code := regexp_replace(v_code, '[^a-z0-9_.-]', '', 'g');
+  v_name := trim(both FROM coalesce(p_display_name, ''));
+  IF length(v_code) < 2 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'code_invalid', 'message', 'Firma kodu gecersiz');
+  END IF;
+  IF length(v_name) < 1 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'name_required', 'message', 'Firma adi zorunlu');
+  END IF;
+  SELECT * INTO v_cfg FROM public.exfin_provision_config WHERE id = 1;
+  IF NOT FOUND OR length(trim(v_cfg.register_token)) < 4 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'config_missing', 'message', 'exfin_provision_config yok');
+  END IF;
+  IF coalesce(p_register_token, '') <> v_cfg.register_token THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'token_invalid', 'message', 'Kayit anahtari hatali');
+  END IF;
+  SELECT * INTO v_row FROM public.tenant_registry WHERE lower(code) = v_code LIMIT 1;
+  IF FOUND THEN
+    IF (v_row.exfin_api_url IS NULL OR length(trim(v_row.exfin_api_url)) = 0)
+       AND p_exfin_api_url IS NOT NULL AND length(trim(p_exfin_api_url)) > 0 THEN
+      UPDATE public.tenant_registry
+      SET exfin_api_url = trim(p_exfin_api_url),
+          insight_api_url = COALESCE(insight_api_url, trim(p_exfin_api_url)),
+          firm_locked = true,
+          updated_at = now()
+      WHERE id = v_row.id
+      RETURNING * INTO v_row;
+    ELSE
+      UPDATE public.tenant_registry SET firm_locked = true, updated_at = now()
+      WHERE id = v_row.id AND firm_locked IS DISTINCT FROM true
+      RETURNING * INTO v_row;
+      IF NOT FOUND THEN
+        SELECT * INTO v_row FROM public.tenant_registry WHERE lower(code) = v_code LIMIT 1;
+      END IF;
+    END IF;
+    RETURN jsonb_build_object(
+      'ok', true, 'created', false, 'already_exists', true,
+      'message', 'Zaten kayitli — firma adi/kodu kilitli',
+      'id', v_row.id, 'code', v_row.code, 'display_name', v_row.display_name,
+      'is_active', v_row.is_active,
+      'max_users', COALESCE(v_row.max_users, v_cfg.default_max_users),
+      'license_expiry', v_row.license_expiry,
+      'exfin_api_url', v_row.exfin_api_url
+    );
+  END IF;
+  INSERT INTO public.tenant_registry (
+    code, display_name, module, connection_provider, database_name, notes, is_active,
+    max_users, license_expiry, exfin_api_url, insight_api_url, firm_locked, default_logo_username
+  ) VALUES (
+    v_code, v_name, 'all', 'rest_api', v_code,
+    COALESCE(NULLIF(trim(p_notes), ''), 'EXFIN Insight Setup'), true,
+    v_cfg.default_max_users,
+    now() + make_interval(days => v_cfg.default_license_days),
+    NULLIF(trim(p_exfin_api_url), ''), NULLIF(trim(p_exfin_api_url), ''),
+    true, 'ADMIN'
+  ) RETURNING * INTO v_row;
+  RETURN jsonb_build_object(
+    'ok', true, 'created', true, 'already_exists', false,
+    'message', 'Merkeze kaydedildi',
+    'id', v_row.id, 'code', v_row.code, 'display_name', v_row.display_name,
+    'is_active', v_row.is_active,
+    'max_users', COALESCE(v_row.max_users, v_cfg.default_max_users),
+    'license_expiry', v_row.license_expiry,
+    'exfin_api_url', v_row.exfin_api_url
+  );
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.register_exfin_insight_tenant(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.register_exfin_insight_tenant(TEXT, TEXT, TEXT, TEXT, TEXT)
+  TO anon, authenticated, authenticator, service_role;
+
+NOTIFY pgrst, 'reload schema';
+`;
+
+async function ensureMerkezExfinColumnsOnPool(pool: {
+  query: (sql: string, params?: unknown[]) => Promise<unknown>;
+}): Promise<void> {
+  await pool.query(MERKEZ_EXFIN_COLUMNS_DDL);
+}
+
+app.post('/api/merkez/ensure-exfin-columns', async (c) => {
+  try {
+    const { merkezPgUri } = await import('../../eticaret/core/server/tenantDbResolve');
+    const merkez = merkezPgUri();
+    if (!merkez) {
+      return c.json(
+        {
+          ok: false,
+          error:
+            'MERKEZ_PG_URI veya PG_DUMP_INTERNAL_URI tanımlı değil — merkez_db ALTER yapılamadı.',
+        },
+        503,
+      );
+    }
+    const pool = getEticaretPool(merkez);
+    await ensureMerkezExfinColumnsOnPool(pool);
+    return c.json({ ok: true, database: 'merkez_db' });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('[PG Bridge] ensure-exfin-columns:', error);
+    return c.json({ ok: false, error: msg }, 500);
+  }
+});
+
+/**
+ * EXFIN Insight Setup: tenant_registry upsert.
+ * - Yeni satır: code/display_name + varsayılan lisans; firm_locked=true
+ * - Mevcut + firm_locked: code/display_name dokunulmaz; yalnızca API/lisans okuma alanları güncellenir
+ * - Lisans alanları (license_expiry, max_users): yalnızca merkezde boşsa ilk yazımda set
+ */
+app.post('/api/merkez/tenant-upsert', async (c) => {
+  try {
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const code = String(body.code || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_.-]/g, '');
+    const displayName = String(body.display_name || body.firm_name || '').trim();
+    if (!code || code.length < 2) {
+      return c.json({ ok: false, error: 'code zorunlu (min 2)' }, 400);
+    }
+    if (!displayName) {
+      return c.json({ ok: false, error: 'display_name zorunlu' }, 400);
+    }
+
+    const { merkezPgUri } = await import('../../eticaret/core/server/tenantDbResolve');
+    const merkez = merkezPgUri();
+    if (!merkez) {
+      return c.json(
+        {
+          ok: false,
+          error:
+            'MERKEZ_PG_URI veya PG_DUMP_INTERNAL_URI tanımlı değil — merkez_db yazılamadı.',
+        },
+        503,
+      );
+    }
+
+    const pool = getEticaretPool(merkez);
+    await ensureMerkezLogoColumnsOnPool(pool);
+    await ensureMerkezExfinColumnsOnPool(pool);
+
+    const exfinApiUrl =
+      body.exfin_api_url != null ? String(body.exfin_api_url).trim().replace(/\/+$/, '') : '';
+    const logoFirmNrRaw = body.logo_firm_nr;
+    const logoPeriodNrRaw = body.logo_period_nr;
+    const logoDb = body.logo_db != null ? String(body.logo_db).trim() : '';
+    const logoRest =
+      body.logo_rest_api_url != null ? String(body.logo_rest_api_url).trim() : '';
+    const defaultLogoUser =
+      body.default_logo_username != null
+        ? String(body.default_logo_username).trim()
+        : 'ADMIN';
+    const notes = body.notes != null ? String(body.notes).trim() : 'EXFIN Insight';
+    const module = 'all';
+    const databaseName = code;
+
+    let licenseExpiry: string | null = null;
+    if (body.license_expiry != null && String(body.license_expiry).trim()) {
+      licenseExpiry = String(body.license_expiry).trim().slice(0, 10);
+    } else {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() + 1);
+      licenseExpiry = d.toISOString().slice(0, 10);
+    }
+    let maxUsers = 5;
+    if (body.max_users != null && Number(body.max_users) > 0) {
+      maxUsers = Math.min(10000, Math.floor(Number(body.max_users)));
+    }
+    const firmNr =
+      logoFirmNrRaw != null && logoFirmNrRaw !== '' && Number(logoFirmNrRaw) > 0
+        ? Math.floor(Number(logoFirmNrRaw))
+        : null;
+    const periodNr =
+      logoPeriodNrRaw != null && logoPeriodNrRaw !== '' && Number(logoPeriodNrRaw) > 0
+        ? Math.floor(Number(logoPeriodNrRaw))
+        : null;
+
+    const existing = await pool.query(
+      `SELECT code, display_name, firm_locked, license_expiry, max_users, exfin_api_url,
+              default_logo_username
+       FROM public.tenant_registry WHERE lower(code) = $1 LIMIT 1`,
+      [code],
+    );
+
+    if (existing.rowCount && existing.rows[0]) {
+      const row = existing.rows[0] as {
+        display_name: string;
+        firm_locked: boolean;
+        license_expiry: string | null;
+        max_users: number | null;
+        exfin_api_url: string | null;
+        default_logo_username: string | null;
+      };
+      if (row.firm_locked) {
+        const requestedName = displayName;
+        if (
+          requestedName &&
+          requestedName.toLocaleLowerCase('tr-TR') !==
+            String(row.display_name || '').toLocaleLowerCase('tr-TR')
+        ) {
+          return c.json(
+            {
+              ok: false,
+              locked: true,
+              error:
+                'Firma adı/kodu kilitli — merkezde değiştirilemez. Lisans alanları merkezden yönetilir.',
+              row,
+            },
+            409,
+          );
+        }
+      }
+
+      const result = await pool.query(
+        `UPDATE public.tenant_registry SET
+           exfin_api_url = COALESCE(NULLIF($2, ''), exfin_api_url),
+           logo_rest_api_url = COALESCE(NULLIF($3, ''), logo_rest_api_url),
+           logo_firm_nr = COALESCE($4::int, logo_firm_nr),
+           logo_period_nr = COALESCE($5::int, logo_period_nr),
+           logo_db = COALESCE(NULLIF($6, ''), logo_db),
+           default_logo_username = COALESCE(NULLIF($7, ''), default_logo_username),
+           license_expiry = COALESCE(license_expiry, $8::date),
+           max_users = COALESCE(max_users, $9::int),
+           firm_locked = true,
+           notes = COALESCE(NULLIF(notes, ''), $10),
+           updated_at = now()
+         WHERE lower(code) = $1
+         RETURNING code, display_name, module, database_name, exfin_api_url,
+                   license_expiry, max_users, firm_locked, default_logo_username,
+                   logo_firm_nr, logo_period_nr, logo_db, is_active`,
+        [
+          code,
+          exfinApiUrl,
+          logoRest,
+          firmNr,
+          periodNr,
+          logoDb,
+          defaultLogoUser,
+          licenseExpiry,
+          maxUsers,
+          notes,
+        ],
+      );
+      return c.json({
+        ok: true,
+        created: false,
+        locked: true,
+        row: result.rows[0],
+      });
+    }
+
+    const inserted = await pool.query(
+      `INSERT INTO public.tenant_registry (
+         code, display_name, module, database_name, connection_provider,
+         exfin_api_url, logo_rest_api_url, logo_firm_nr, logo_period_nr, logo_db,
+         license_expiry, max_users, firm_locked, default_logo_username, notes, is_active
+       ) VALUES (
+         $1, $2, $3, $4, 'rest_api',
+         NULLIF($5, ''), NULLIF($6, ''), $7, $8, NULLIF($9, ''),
+         $10::date, $11::int, true, NULLIF($12, ''), $13, true
+       )
+       RETURNING code, display_name, module, database_name, exfin_api_url,
+                 license_expiry, max_users, firm_locked, default_logo_username,
+                 logo_firm_nr, logo_period_nr, logo_db, is_active`,
+      [
+        code,
+        displayName,
+        module,
+        databaseName,
+        exfinApiUrl,
+        logoRest,
+        firmNr,
+        periodNr,
+        logoDb,
+        licenseExpiry,
+        maxUsers,
+        defaultLogoUser,
+        notes,
+      ],
+    );
+
+    return c.json({ ok: true, created: true, locked: true, row: inserted.rows[0] });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('[PG Bridge] tenant-upsert:', error);
+    return c.json({ ok: false, error: msg }, 500);
+  }
+});
+
+/** Merkez satırını oku (lisans / kilit — PostgREST anon SELECT yetmezse bridge) */
+app.get('/api/merkez/tenant-get', async (c) => {
+  try {
+    const code = String(c.req.query('code') || '')
+      .trim()
+      .toLowerCase();
+    if (!code) return c.json({ ok: false, error: 'code zorunlu' }, 400);
+    const { merkezPgUri } = await import('../../eticaret/core/server/tenantDbResolve');
+    const merkez = merkezPgUri();
+    if (!merkez) {
+      return c.json({ ok: false, error: 'MERKEZ_PG_URI yok' }, 503);
+    }
+    const pool = getEticaretPool(merkez);
+    await ensureMerkezExfinColumnsOnPool(pool);
+    const result = await pool.query(
+      `SELECT code, display_name, module, database_name, exfin_api_url, rest_base_url,
+              logo_rest_api_url, logo_firm_nr, logo_period_nr, logo_db,
+              license_expiry, max_users, firm_locked, default_logo_username,
+              notes, is_active
+       FROM public.tenant_registry WHERE lower(code) = $1 LIMIT 1`,
+      [code],
+    );
+    if (!result.rowCount) {
+      return c.json({ ok: false, error: 'not_found' }, 404);
+    }
+    return c.json({ ok: true, row: result.rows[0] });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return c.json({ ok: false, error: msg }, 500);
+  }
+});
+
 function mergeSettingsLayers(
   ...layers: Array<Record<string, unknown>>
 ): Record<string, unknown> {
