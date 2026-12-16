@@ -891,7 +891,7 @@ export function ResourceGroupedWeekMatrix({
                                                         borderRadius: 6,
                                                         border: `1px solid ${done ? '#a7f3d0' : CLINIC.border}`,
                                                         borderLeft: `10px solid ${done ? '#059669' : '#7c3aed'}`,
-                                                        background: `${apt.specialist_color || apt.service_color || CLINIC.violet}18`,
+                                                        background: `${apt.specialist_color || apt.service_color || CLINIC.violet}35`,
                                                         fontSize: 10,
                                                         cursor:
                                                             resourceDragKind && onResourceCellDrop ? 'grab' : 'pointer',

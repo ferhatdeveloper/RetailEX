@@ -253,11 +253,22 @@ export function StaffManagement() {
                         </div>
                         <div>
                             <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2 block">{tm('bColorLabel')}</label>
-                            <div className="flex gap-2 flex-wrap">
+                            <div className="flex gap-2 flex-wrap items-center">
                                 {SPECIALIST_COLORS.map(color => (
                                     <button key={color} type="button" onClick={() => setEditing(p => ({ ...p, color }))} className={`w-8 h-8 rounded-full transition-all ${editing.color === color ? 'ring-2 ring-offset-2 ring-slate-400 scale-110' : 'opacity-70 hover:opacity-100'}`} style={{ backgroundColor: color }} />
                                 ))}
+                                <div className="relative ml-2">
+                                    <input
+                                        type="color"
+                                        value={editing.color ?? '#9333ea'}
+                                        onChange={e => setEditing(p => ({ ...p, color: e.target.value }))}
+                                        className="w-10 h-10 rounded-full cursor-pointer border-2 border-dashed border-slate-300 hover:border-slate-400 transition-colors"
+                                        style={{ padding: 0 }}
+                                        title={tm('bCustomColor') || 'Özel renk seç'}
+                                    />
+                                </div>
                             </div>
+                            <p className="text-[10px] text-slate-400 mt-2">{tm('bCustomColorHint') || 'Paletten seçin veya özel renk belirleyin'}</p>
                         </div>
                         {isEdit && (
                             <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-2xl border border-gray-100">

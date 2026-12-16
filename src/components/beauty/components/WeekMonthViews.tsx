@@ -122,7 +122,7 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                             className="p-2 rounded-lg border-l-[10px] shadow-sm cursor-pointer hover:shadow-md transition-all text-[10px]"
                                                             style={{
                                                                 borderLeftColor: done ? '#059669' : '#7c3aed',
-                                                                backgroundColor: `${accent}18`,
+                                                                backgroundColor: `${accent}35`,
                                                             }}
                                                         >
                                                             <div className="text-[8px] font-bold text-gray-400 mb-0.5">#{ord + 1}</div>
@@ -178,7 +178,7 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                             className="p-2 rounded-lg border-l-[10px] shadow-sm cursor-pointer hover:shadow-md transition-all text-[10px]"
                                                             style={{
                                                                 borderLeftColor: done ? '#059669' : '#7c3aed',
-                                                                backgroundColor: `${accent}18`,
+                                                                backgroundColor: `${accent}35`,
                                                             }}
                                                         >
                                                             <div className="font-bold text-gray-900 truncate uppercase">{apt.customer_name ?? '—'}</div>
@@ -419,7 +419,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                             className="px-1.5 py-1 rounded-md text-[9px] font-medium truncate flex items-center gap-1"
                                             style={{
                                                 border: `1px solid ${CLINIC.border}`,
-                                                background: `${apt.specialist_color || apt.service_color || CLINIC.violet}18`,
+                                                background: `${apt.specialist_color || apt.service_color || CLINIC.violet}35`,
                                                 borderLeftWidth: 10,
                                                 borderLeftColor: appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED) ? '#059669' : '#7c3aed',
                                             }}
@@ -508,7 +508,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                     className="w-full text-left px-2 py-1.5 rounded-md text-[10px] font-medium transition-colors"
                                     style={{
                                         border: `1px solid ${CLINIC.border}`,
-                                        background: `${apt.specialist_color || apt.service_color || CLINIC.violet}18`,
+                                        background: `${apt.specialist_color || apt.service_color || CLINIC.violet}35`,
                                         borderLeftWidth: 10,
                                         borderLeftColor: appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED) ? '#059669' : '#7c3aed',
                                     }}
@@ -628,7 +628,7 @@ export function AgendaView({
                                                 type="button"
                                                 onClick={() => onAppointmentClick(apt)}
                                                 className="w-full text-left px-4 py-2.5 flex items-start gap-3 hover:opacity-80 transition-colors border-b border-gray-50 last:border-0"
-                                                style={{ backgroundColor: `${apt.specialist_color || apt.service_color || '#9333ea'}18` }}
+                                                style={{ backgroundColor: `${apt.specialist_color || apt.service_color || '#9333ea'}35` }}
                                             >
                                                 <span className="text-xs font-mono font-bold text-gray-500 tabular-nums shrink-0 pt-0.5">
                                                     {formatTime(aptTimeRaw(apt))}
