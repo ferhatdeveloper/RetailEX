@@ -2535,6 +2535,107 @@ app.get('/api/grafana/dashboards/sync-status', async (c) => {
     }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// SMS Gateway Endpoints — Mobil cihaz üzerinden SMS gönderimi
+// ─────────────────────────────────────────────────────────────────────────────
+import { smsGatewayService } from './messaging/smsGatewayService';
+
+app.get('/api/sms-gateway/pending', async (c) => {
+    const deviceId = c.req.query('device_id') || '';
+    if (!deviceId) return c.json({ error: 'device_id gerekli' }, 400);
+
+    try {
+        await smsGatewayService.updateDeviceHeartbeat(deviceId);
+        const items = await smsGatewayService.getPendingForDevice(deviceId, 20);
+        return c.json({ items });
+    } catch (e: any) {
+        return c.json({ error: e?.message || String(e) }, 500);
+    }
+});
+
+app.post('/api/sms-gateway/mark-sent', async (c) => {
+    try {
+        const body = await c.req.json() as { id?: string; device_id?: string };
+        if (!body.id || !body.device_id) return c.json({ error: 'id ve device_id gerekli' }, 400);
+        await smsGatewayService.markSent(body.id, body.device_id);
+        return c.json({ ok: true });
+    } catch (e: any) {
+        return c.json({ error: e?.message || String(e) }, 500);
+    }
+});
+
+app.post('/api/sms-gateway/mark-failed', async (c) => {
+    try {
+        const body = await c.req.json() as { id?: string; device_id?: string; error_text?: string };
+        if (!body.id || !body.device_id) return c.json({ error: 'id ve device_id gerekli' }, 400);
+        await smsGatewayService.markFailed(body.id, body.device_id, body.error_text || 'Bilinmeyen hata');
+        return c.json({ ok: true });
+    } catch (e: any) {
+        return c.json({ error: e?.message || String(e) }, 500);
+    }
+});
+
+app.post('/api/sms-gateway/register', async (c) => {
+    try {
+        const body = await c.req.json() as { device_id?: string; device_name?: string; platform?: string };
+        if (!body.device_id) return c.json({ error: 'device_id gerekli' }, 400);
+        const result = await smsGatewayService.registerDevice({
+            deviceId: body.device_id,
+            deviceName: body.device_name || 'RetailEX Mobile',
+            platform: (body.platform === 'ios' ? 'ios' : 'android') as 'android' | 'ios',
+        });
+        if (!result.success) return c.json({ error: result.error }, 500);
+        return c.json({ ok: true });
+    } catch (e: any) {
+        return c.json({ error: e?.message || String(e) }, 500);
+    }
+});
+
+app.get('/api/sms-gateway/devices', async (c) => {
+    try {
+        const devices = await smsGatewayService.listDevices();
+        return c.json({ devices });
+    } catch (e: any) {
+        return c.json({ error: e?.message || String(e) }, 500);
+    }
+});
+
+app.get('/api/sms-gateway/stats', async (c) => {
+    try {
+        const stats = await smsGatewayService.getQueueStats();
+        return c.json(stats);
+    } catch (e: any) {
+        return c.json({ error: e?.message || String(e) }, 500);
+    }
+});
+
+app.post('/api/sms-gateway/enqueue', async (c) => {
+    try {
+        const body = await c.req.json() as { phone?: string; message?: string; recipient_name?: string };
+        if (!body.phone || !body.message) return c.json({ error: 'phone ve message gerekli' }, 400);
+        const id = await smsGatewayService.enqueueSms({
+            phone: body.phone,
+            message: body.message,
+            recipientName: body.recipient_name,
+        });
+        if (!id) return c.json({ error: 'Kuyruğa eklenemedi' }, 500);
+        return c.json({ ok: true, id });
+    } catch (e: any) {
+        return c.json({ error: e?.message || String(e) }, 500);
+    }
+});
+
+app.post('/api/sms-gateway/enqueue-bulk', async (c) => {
+    try {
+        const body = await c.req.json() as { items?: Array<{ phone: string; message: string; recipient_name?: string }> };
+        if (!body.items?.length) return c.json({ error: 'items dizisi gerekli' }, 400);
+        const result = await smsGatewayService.enqueueBulkSms(body.items);
+        return c.json({ ok: true, ...result });
+    } catch (e: any) {
+        return c.json({ error: e?.message || String(e) }, 500);
+    }
+});
+
 // Port: BRIDGE_PORT (tercih) veya PORT; varsayılan 3001
 const port = (() => {
     const raw = (process.env.BRIDGE_PORT || process.env.PORT || '3001').trim();
