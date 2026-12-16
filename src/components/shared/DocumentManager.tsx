@@ -2,13 +2,16 @@
 import { Upload, Printer, Eye, Download, Trash2, FileText, Settings, AlertCircle, CheckCircle, Loader } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { toast } from 'sonner';
+import { readExpenseAttachmentDataUrl } from '../../utils/expenseAttachment';
 
-interface Document {
+/** Fatura / gider eki — `header_fields.documents` veya React state. */
+export interface InvoiceAttachedDocument {
   id: string;
   name: string;
   size: number;
   uploadDate: string;
-  dataUrl?: string; // Base64 data for scanned images
+  /** Base64 data URL veya depolama URL. */
+  dataUrl?: string;
 }
 
 interface Scanner {
@@ -27,9 +30,31 @@ interface ScanSettings {
 /** Ücretsiz plan: fatura başına ek belge üst sınırı (lisans sonrası artırılır). */
 const FREE_ATTACHMENT_LIMIT = 10;
 
-export function DocumentManager() {
+/** Tek dosya üst sınırı (MB) — data URL JSONB için. */
+const MAX_ATTACHMENT_MB = 4;
+
+export type DocumentManagerProps = {
+  /** Kontrollü: kayıtlı ekler. Yoksa bileşen kendi state'ini kullanır. */
+  documents?: InvoiceAttachedDocument[];
+  /** Kontrollü: soft-delete / ekleme sonrası üst bileşene yaz. */
+  onDocumentsChange?: (next: InvoiceAttachedDocument[]) => void;
+};
+
+export function DocumentManager({
+  documents: controlledDocs,
+  onDocumentsChange,
+}: DocumentManagerProps = {}) {
   const { tm } = useLanguage();
-  const [documents, setDocuments] = useState<Document[]>([]);
+  const isControlled = controlledDocs !== undefined && typeof onDocumentsChange === 'function';
+  const [internalDocuments, setInternalDocuments] = useState<InvoiceAttachedDocument[]>([]);
+  const documents = isControlled ? controlledDocs! : internalDocuments;
+
+  const setDocuments = (next: InvoiceAttachedDocument[] | ((prev: InvoiceAttachedDocument[]) => InvoiceAttachedDocument[])) => {
+    const resolved = typeof next === 'function' ? next(documents) : next;
+    if (isControlled) onDocumentsChange!(resolved);
+    else setInternalDocuments(resolved);
+  };
+
   const wasConnectedRef = useRef(false);
   const [scanners, setScanners] = useState<Scanner[]>([]);
   const [selectedScanner, setSelectedScanner] = useState<string>('');
@@ -48,7 +73,6 @@ export function DocumentManager() {
   });
 
   const connectToScanService = () => {
-    // Eğer zaten bağlanıyorsa veya bağlıysa, tekrar deneme
     if (wsStatus === 'connecting' || wsStatus === 'connected') {
       return;
     }
@@ -56,14 +80,12 @@ export function DocumentManager() {
     setWsStatus('connecting');
     setConnectionAttempted(true);
     
-    // WebSocket bağlantısını dene
     let websocket: WebSocket;
     let connectionTimeout: NodeJS.Timeout;
     
     try {
       websocket = new WebSocket('ws://localhost:9999/scan');
       
-      // Bağlantı zaman aşımı (3 saniye)
       connectionTimeout = setTimeout(() => {
         console.log('⏱️  Bağlantı zaman aşımına uğradı (localhost:9999 yanıt vermiyor)');
         try {
@@ -82,7 +104,6 @@ export function DocumentManager() {
         setWsStatus('connected');
         wasConnectedRef.current = true;
         
-        // Tarayıcı listesini iste
         try {
           websocket.send(JSON.stringify({
             command: 'list_scanners'
@@ -99,12 +120,12 @@ export function DocumentManager() {
           if (data.type === 'scanners_list') {
             setScanners(data.scanners || []);
           } else if (data.type === 'scan_complete') {
-            setDocuments((prev: Document[]) => {
+            setDocuments((prev: InvoiceAttachedDocument[]) => {
               if (prev.length >= FREE_ATTACHMENT_LIMIT) {
                 toast.error(tm('attachmentLimitReached'));
                 return prev;
               }
-              const newDoc: Document = {
+              const newDoc: InvoiceAttachedDocument = {
                 id: Date.now().toString(),
                 name: String(data.filename ?? 'tarama'),
                 size: Number(data.fileSize || 0) / 1024,
@@ -124,7 +145,6 @@ export function DocumentManager() {
 
       websocket.onerror = () => {
         clearTimeout(connectionTimeout);
-        // Sessizce yakala - UI'da zaten gösteriliyor
         console.log('📡 Tarayıcı servisine bağlanılamıyor (localhost:9999)');
         setWsConnected(false);
         setWsStatus('disconnected');
@@ -133,7 +153,6 @@ export function DocumentManager() {
       websocket.onclose = (event) => {
         clearTimeout(connectionTimeout);
         
-        // Sadece beklenmedik kapanmalarda log bas
         if (event.code !== 1000 && wasConnectedRef.current) {
           console.log(`📡 Bağlantı kesildi (kod: ${event.code})`);
         }
@@ -142,7 +161,6 @@ export function DocumentManager() {
         setWsConnected(false);
         setWsStatus('disconnected');
         
-        // Otomatik yeniden bağlanma - sadece beklenmedik kapanmalarda
         if (event.code !== 1000 && event.code !== 1001) {
           setTimeout(() => {
             if (wsStatus === 'disconnected') {
@@ -162,7 +180,6 @@ export function DocumentManager() {
     }
   };
 
-  // WebSocket bağlantısı kur
   useEffect(() => {
     connectToScanService();
     
@@ -188,21 +205,43 @@ export function DocumentManager() {
       return;
     }
 
-    const newDocuments: Document[] = [];
     const take = Math.min(files.length, remaining);
+    const picked: File[] = [];
     for (let i = 0; i < take; i++) {
       const file = files[i];
-      newDocuments.push({
-        id: Date.now().toString() + i,
-        name: file.name,
-        size: file.size / 1024, // KB
-        uploadDate: new Date().toLocaleDateString('tr-TR')
-      });
+      if (file.size > MAX_ATTACHMENT_MB * 1024 * 1024) {
+        toast.error(`${file.name}: max ${MAX_ATTACHMENT_MB} MB`);
+        continue;
+      }
+      picked.push(file);
     }
     if (files.length > remaining) {
       toast.error(tm('attachmentLimitReached'));
     }
-    setDocuments([...documents, ...newDocuments]);
+
+    void (async () => {
+      const newDocuments: InvoiceAttachedDocument[] = [];
+      for (let i = 0; i < picked.length; i++) {
+        const file = picked[i];
+        let dataUrl = '';
+        try {
+          dataUrl = await readExpenseAttachmentDataUrl(file);
+        } catch {
+          dataUrl = '';
+        }
+        newDocuments.push({
+          id: `${Date.now()}-${i}`,
+          name: file.name,
+          size: file.size / 1024,
+          uploadDate: new Date().toLocaleDateString('tr-TR'),
+          dataUrl: dataUrl || undefined,
+        });
+      }
+      if (newDocuments.length) {
+        setDocuments([...documents, ...newDocuments]);
+      }
+    })();
+
     event.target.value = '';
   };
 
@@ -218,7 +257,6 @@ export function DocumentManager() {
 
     setIsScanning(true);
 
-    // Tarama komutunu gönder
     ws.send(JSON.stringify({
       command: 'scan',
       scannerId: selectedScanner,
@@ -226,8 +264,43 @@ export function DocumentManager() {
     }));
   };
 
+  /** Soft delete: listeden çıkar (kayıtta header_fields.documents güncellenir). */
   const handleDelete = (id: string) => {
     setDocuments(documents.filter(doc => doc.id !== id));
+  };
+
+  const openDocument = (doc: InvoiceAttachedDocument) => {
+    if (!doc.dataUrl) {
+      toast.error(tm('attachmentOpenFailed') || 'Belge içeriği yok');
+      return;
+    }
+    try {
+      const w = window.open();
+      if (w) {
+        w.document.write(
+          `<title>${doc.name}</title><img src="${doc.dataUrl}" style="max-width:100%" alt="${doc.name}" />`,
+        );
+      } else {
+        const a = document.createElement('a');
+        a.href = doc.dataUrl;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.click();
+      }
+    } catch {
+      toast.error(tm('attachmentOpenFailed') || 'Belge açılamadı');
+    }
+  };
+
+  const downloadDocument = (doc: InvoiceAttachedDocument) => {
+    if (!doc.dataUrl) {
+      toast.error(tm('attachmentOpenFailed') || 'Belge içeriği yok');
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = doc.dataUrl;
+    a.download = doc.name || 'attachment';
+    a.click();
   };
 
   return (
@@ -320,14 +393,17 @@ export function DocumentManager() {
               </div>
 
               <div>
-                <label className="block text-xs text-gray-600 mb-1">Renk Modu</label>
+                <label className="block text-xs text-gray-600 mb-1">Renk</label>
                 <select 
                   value={scanSettings.colorMode}
-                  onChange={(e) => setScanSettings({...scanSettings, colorMode: e.target.value as any})}
+                  onChange={(e) => setScanSettings({
+                    ...scanSettings,
+                    colorMode: e.target.value as ScanSettings['colorMode'],
+                  })}
                   className="w-full px-2 py-1.5 border border-gray-300 rounded text-xs"
                 >
                   <option value="color">Renkli</option>
-                  <option value="grayscale">Gri Tonlama</option>
+                  <option value="grayscale">Gri Ton</option>
                   <option value="blackwhite">Siyah-Beyaz</option>
                 </select>
               </div>
@@ -336,7 +412,10 @@ export function DocumentManager() {
                 <label className="block text-xs text-gray-600 mb-1">Format</label>
                 <select 
                   value={scanSettings.format}
-                  onChange={(e) => setScanSettings({...scanSettings, format: e.target.value as any})}
+                  onChange={(e) => setScanSettings({
+                    ...scanSettings,
+                    format: e.target.value as ScanSettings['format'],
+                  })}
                   className="w-full px-2 py-1.5 border border-gray-300 rounded text-xs"
                 >
                   <option value="pdf">PDF</option>
@@ -358,7 +437,7 @@ export function DocumentManager() {
             <div className="text-sm text-gray-600">
               Dosyaları sürükleyin veya <span className="text-blue-600 underline">göz atın</span>
             </div>
-            <div className="text-xs text-gray-500 mt-1">PDF, Word, Excel, Resim</div>
+            <div className="text-xs text-gray-500 mt-1">PDF, Word, Excel, Resim (max {MAX_ATTACHMENT_MB} MB)</div>
             <input
               id="file-upload"
               type="file"
@@ -422,18 +501,23 @@ export function DocumentManager() {
               </div>
               <div className="flex items-center gap-1">
                 <button 
+                  type="button"
+                  onClick={() => openDocument(doc)}
                   className="p-1.5 hover:bg-gray-100 rounded transition-colors"
                   title="Görüntüle"
                 >
                   <Eye className="h-4 w-4 text-gray-600" />
                 </button>
                 <button 
+                  type="button"
+                  onClick={() => downloadDocument(doc)}
                   className="p-1.5 hover:bg-gray-100 rounded transition-colors"
                   title="İndir"
                 >
                   <Download className="h-4 w-4 text-gray-600" />
                 </button>
                 <button 
+                  type="button"
                   onClick={() => handleDelete(doc.id)}
                   className="p-1.5 hover:bg-red-50 rounded transition-colors"
                   title="Sil"
@@ -466,7 +550,7 @@ export function DocumentManager() {
                 <p>3. TWAIN/WIA uyumlu tüm tarayıcılar otomatik algılanacak</p>
                 <p>4. Ağ üzerindeki tarayıcılar TCP/IP ile erişilebilir</p>
               </div>
-              <button className="mt-2 px-3 py-1 bg-blue-600 text-white text-xs rounded hover:bg-blue-700">
+              <button type="button" className="mt-2 px-3 py-1 bg-blue-600 text-white text-xs rounded hover:bg-blue-700">
                 Servis Uygulamasını İndir
               </button>
             </div>

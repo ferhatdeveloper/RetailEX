@@ -15089,6 +15089,23 @@ export const excelModuleTranslations = {
   erpInflow: { tr: 'Giriş', en: 'Inflow', ar: 'دخول', ku: 'چوونەژوورەوە' },
   erpOutflow: { tr: 'Çıkış', en: 'Outflow', ar: 'خروج', ku: 'دەرچوون' },
   erpNetMovement: { tr: 'Net hareket', en: 'Net movement', ar: 'صافي الحركة', ku: 'جووڵەی خالص' },
+  erpInflowIqd: { tr: 'IQD Giriş', en: 'IQD Inflow', ar: 'دخول IQD', ku: 'چوونەژوورەوە IQD' },
+  erpOutflowIqd: { tr: 'IQD Çıkış', en: 'IQD Outflow', ar: 'خروج IQD', ku: 'دەرچوون IQD' },
+  erpNetMovementIqd: {
+    tr: 'Net hareket (IQD)',
+    en: 'Net Movement (IQD)',
+    ar: 'صافي الحركة (IQD)',
+    ku: 'جووڵەی خالص (IQD)',
+  },
+  erpInflowUsd: { tr: 'USD Giriş', en: 'USD Inflow', ar: 'دخول USD', ku: 'چوونەژوورەوە USD' },
+  erpOutflowUsd: { tr: 'USD Çıkış', en: 'USD Outflow', ar: 'خروج USD', ku: 'دەرچوون USD' },
+  erpNetMovementUsd: {
+    tr: 'Net hareket (USD)',
+    en: 'Net Movement (USD)',
+    ar: 'صافي الحركة (USD)',
+    ku: 'جووڵەی خالص (USD)',
+  },
+
   erpInvoiceCount: { tr: 'Fatura adedi', en: 'Invoice count', ar: 'عدد الفواتير', ku: 'ژمارەی پسوولە' },
   erpPurchaseAmount: { tr: 'Alış tutarı', en: 'Purchase amount', ar: 'مبلغ الشراء', ku: 'بڕی کڕین' },
   erpReturnAmount: { tr: 'İade tutarı', en: 'Return amount', ar: 'مبلغ المرتجع', ku: 'بڕی گەڕاندنەوە' },

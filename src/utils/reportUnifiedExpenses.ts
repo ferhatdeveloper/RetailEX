@@ -29,6 +29,21 @@ export const REPORT_CASH_OUT_TYPES = new Set([
   'KASA_CIKIS',
 ]);
 
+/**
+ * Kâr-Zarar (P&L) faaliyet gideri — yalnızca işletme gideri + maaş.
+ *
+ * Bilançoya ait hareketler OpEx'e GİRMEZ:
+ * - CH_ODEME: cari ödeme (borç/alacak düşer; gider değil)
+ * - KASA_CIKIS: genel çıkış (sabit kıymet / owner drawings için kullanılır)
+ * - AVANS_ODEME: personel avansı (bilanço varlık)
+ *
+ * Günlük Rapor `REPORT_CASH_OUT_TYPES` ile ayrı kalır (nakit izleme).
+ */
+export const PROFIT_LOSS_CASH_OUT_TYPES = new Set([
+  'GIDER_PUSULASI',
+  'MAAS_ODEME',
+]);
+
 /** 7-kalem eski davranışı (ORTAK_SERMAYE_ODEME, ORTAK_DAGITIM_KAR dahil).
  * Geriye dönük uyumluluk ve Dönem Özeti (PeriodSummaryReport) tarafından
  * kâr dağıtımı/sermaye ödemesi ayrımı ihtiyaç duyulursa kullanılır. */

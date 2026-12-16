@@ -253,15 +253,17 @@ export function reportAmountInBase(
   baseCurrency: string,
 ): number {
   const summary = summarizeReportFx(lines, baseCurrency);
+  const base = normalizeFxCurrency(baseCurrency);
   if (!summary.splitsCurrencies) {
     const raw = lines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
     return Math.round(raw * 1e6) / 1e6;
   }
-  const base = normalizeFxCurrency(baseCurrency);
   let sum = 0;
   for (const line of lines) {
     const currency = normalizeFxCurrency(line.currency);
-    if (!currency || currency === base) {
+    // Karışık dövizde boş kod → ana para varsayma (IQD şişmesi).
+    if (!currency) continue;
+    if (currency === base) {
       sum += parsePositiveAmount(line.amount);
       continue;
     }

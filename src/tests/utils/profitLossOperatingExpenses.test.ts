@@ -70,4 +70,74 @@ describe('profitLossOperatingExpenses', () => {
     expect(summary.totalOpEx).toBe(0);
     expect(summary.rows).toEqual([]);
   });
+
+  it('CH_ODEME ve KASA_CIKIS OpEx’e girmez; GIDER_PUSULASI ve MAAS_ODEME girer', () => {
+    const expenses: Expense[] = [
+      expense({
+        id: 'e-gider',
+        category: 'KIRA',
+        amount: 100,
+        currency_code: 'USD',
+        exchange_rate: 1,
+        description: 'Gider Yönetimi kira',
+      }),
+    ];
+    const cash: KasaIslemi[] = [
+      {
+        id: 'cl-ch',
+        islem_tipi: 'CH_ODEME',
+        tutar: 500,
+        islem_tarihi: '2026-11-02',
+        islem_aciklamasi: 'Cari ödeme',
+        doviz_kodu: 'USD',
+        exchange_rate: 1,
+      } as KasaIslemi,
+      {
+        id: 'cl-kasa',
+        islem_tipi: 'KASA_CIKIS',
+        tutar: 800,
+        islem_tarihi: '2026-11-02',
+        islem_aciklamasi: 'Sabit kıymet / drawings',
+        doviz_kodu: 'USD',
+        exchange_rate: 1,
+      } as KasaIslemi,
+      {
+        id: 'cl-avans',
+        islem_tipi: 'AVANS_ODEME',
+        tutar: 200,
+        islem_tarihi: '2026-11-02',
+        islem_aciklamasi: 'Personel avansı',
+        doviz_kodu: 'USD',
+        exchange_rate: 1,
+      } as KasaIslemi,
+      {
+        id: 'cl-gider',
+        islem_tipi: 'GIDER_PUSULASI',
+        tutar: 50,
+        islem_tarihi: '2026-11-03',
+        islem_aciklamasi: 'Elektrik pusulası',
+        doviz_kodu: 'USD',
+        exchange_rate: 1,
+      } as KasaIslemi,
+      {
+        id: 'cl-maas',
+        islem_tipi: 'MAAS_ODEME',
+        tutar: 75,
+        islem_tarihi: '2026-11-03',
+        islem_aciklamasi: 'Maaş ödemesi',
+        doviz_kodu: 'USD',
+        exchange_rate: 1,
+      } as KasaIslemi,
+    ];
+    const summary = buildProfitLossOperatingExpenses({
+      expenses,
+      cashLines: cash,
+      baseCurrency: 'USD',
+    });
+    // OpEx = Gider Yönetimi 100 + GIDER_PUSULASI 50 + MAAS_ODEME 75 = 225
+    // CH_ODEME / KASA_CIKIS / AVANS_ODEME hariç
+    expect(summary.totalOpEx).toBeCloseTo(225, 5);
+    const notes = summary.rows.map((r) => r.categoryKey);
+    expect(notes.some((k) => k.includes('CH_ODEME') || k === 'CARİ ÖDEME' || k === 'CARI ODEME')).toBe(false);
+  });
 });

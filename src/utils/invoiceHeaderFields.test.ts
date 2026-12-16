@@ -16,6 +16,7 @@ import {
   buildInvoiceHeaderFieldsFromForm,
   getInvoiceHeaderField,
   isDemoInvoiceHeaderPartyValue,
+  readInvoiceHeaderDocuments,
   sanitizeInvoiceHeaderPartyValue,
   sanitizeInvoiceHeaderFields,
 } from './invoiceHeaderFields';
@@ -56,6 +57,25 @@ describe('demo ambar / işyeri / satış elemanı', () => {
     expect(sanitizeInvoiceHeaderPartyValue('ST_01, Merkez Depo')).toBe('ST_01, Merkez Depo');
     expect(sanitizeInvoiceHeaderPartyValue('001, Şube A')).toBe('001, Şube A');
     expect(isDemoInvoiceHeaderPartyValue('000, Merkez')).toBe(true);
+  });
+
+  it('documents dizisini header_fields’e yazar ve okur', () => {
+    const docs = [
+      {
+        id: 'd1',
+        name: 'fis.pdf',
+        size: 12.5,
+        uploadDate: '15.12.2026',
+        dataUrl: 'data:application/pdf;base64,AAA',
+      },
+    ];
+    const out = buildInvoiceHeaderFieldsFromForm({
+      documentNo: 'DOC-2',
+      documents: docs,
+    });
+    expect(out.documents).toEqual(docs);
+    expect(readInvoiceHeaderDocuments({ documents: docs })).toEqual(docs);
+    expect(readInvoiceHeaderDocuments({})).toEqual([]);
   });
 
   it('detay okumasında demo ambar boş döner', () => {

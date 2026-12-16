@@ -165,8 +165,9 @@ describe('gider giriş alanı sırası', () => {
     expect(order[0]).toBe('category');
     expect(order[1]).toBe('amount');
     expect(order[2]).toBe('paymentMethod');
-    expect(order.indexOf('date')).toBeLessThan(order.indexOf('ficheNo'));
-    expect(order.indexOf('description')).toBeLessThan(order.indexOf('cashRegister'));
+    expect(order.indexOf('cashRegister')).toBeLessThan(order.indexOf('date'));
+    expect(order.indexOf('date')).toBeLessThan(order.indexOf('fxPreview'));
+    expect(order.indexOf('fxPreview')).toBeLessThan(order.indexOf('ficheNo'));
     expect(order.indexOf('ficheNo')).toBeLessThan(order.indexOf('documentNo'));
     expect(order.indexOf('cashRegister')).toBeLessThan(order.indexOf('notes'));
     expect(order.indexOf('notes')).toBeGreaterThan(order.indexOf('documentNo'));
@@ -193,6 +194,12 @@ describe('gider giriş alanı sırası', () => {
     expect(src).toContain('PercentBodyModal');
     expect(src).toContain('fileInputRef.current?.click()');
     expect(src).not.toContain('fixed inset-0 z-[2147483647]');
+    // Native select: PercentBodyModal overlay must not use backdrop-blur
+    const modalSrc = readFileSync(
+      resolve('src/components/shared/PercentBodyModal.tsx'),
+      'utf8',
+    );
+    expect(modalSrc).not.toMatch(/PERCENT_BODY_MODAL_PORTAL_CLASS[\s\S]*?backdrop-blur/);
   });
 
   it('dosya kontrolünün change işleyicisi seçilen dosyayı kaydeder', () => {

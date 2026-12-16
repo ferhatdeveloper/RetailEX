@@ -1228,7 +1228,7 @@ function buildCashBankMovementParts(opts: {
           COALESCE(cl.sign, 1) AS sign,
           COALESCE(cl.target_register_id::text, '') AS target_register_id,
           COALESCE(tgt.name, tgt.code, '') AS target_register_name,
-          COALESCE(cl.currency_code, '') AS currency_code,
+          COALESCE(NULLIF(TRIM(cl.currency_code), ''), cr.currency_code, '') AS currency_code,
           COALESCE(cl.customer_id::text, '') AS customer_id,
           ${partyExpr} AS party_id,
           ${cardExpr} AS expense_card_id,
@@ -1269,7 +1269,7 @@ function buildCashBankMovementParts(opts: {
           COALESCE(bl.sign, 1) AS sign,
           ''::text AS target_register_id,
           ''::text AS target_register_name,
-          ''::text AS currency_code,
+          COALESCE(NULLIF(TRIM(bl.currency_code), ''), br.currency_code, '') AS currency_code,
           COALESCE(bl.customer_id::text, '') AS customer_id,
           ''::text AS party_id,
           ''::text AS expense_card_id,
@@ -1716,14 +1716,18 @@ export const erpReportsAPI = {
           ).catch(() => [] as Record<string, unknown>[]),
           postgrest.get<Record<string, unknown>[]>(
             `/rex_${fn}_cash_registers`,
-            { select: 'id,code,name', limit: 500 },
+            { select: 'id,code,name,currency_code', limit: 500 },
             { schema: 'public' },
           ).catch(() => [] as Record<string, unknown>[]),
         ]);
         const regMap = new Map(
           regs.map((r) => [
             String(r.id),
-            { name: String(r.name || r.code || ''), code: String(r.code || '') },
+            {
+              name: String(r.name || r.code || ''),
+              code: String(r.code || ''),
+              currency: String(r.currency_code || '').trim().toUpperCase(),
+            },
           ]),
         );
         for (const r of lines || []) {
@@ -1734,6 +1738,7 @@ export const erpReportsAPI = {
           const reg = regMap.get(rid);
           const targetId = String(r.target_register_id || '');
           const targetReg = targetId ? regMap.get(targetId) : undefined;
+          const lineCur = String(r.currency_code || '').trim();
           drafts.push(
             cashFlowDraft(
               {
@@ -1750,7 +1755,7 @@ export const erpReportsAPI = {
                 sign: r.sign,
                 target_register_id: r.target_register_id,
                 target_register_name: targetReg?.name || '',
-                currency_code: r.currency_code,
+                currency_code: lineCur || reg?.currency || '',
                 customer_id: r.customer_id,
                 party_id: r.party_id,
                 expense_card_id: r.expense_card_id,
@@ -1770,14 +1775,18 @@ export const erpReportsAPI = {
           ).catch(() => [] as Record<string, unknown>[]),
           postgrest.get<Record<string, unknown>[]>(
             `/rex_${fn}_bank_registers`,
-            { select: 'id,code,name', limit: 500 },
+            { select: 'id,code,name,currency_code', limit: 500 },
             { schema: 'public' },
           ).catch(() => [] as Record<string, unknown>[]),
         ]);
         const regMap = new Map(
           regs.map((r) => [
             String(r.id),
-            { name: String(r.name || r.code || ''), code: String(r.code || '') },
+            {
+              name: String(r.name || r.code || ''),
+              code: String(r.code || ''),
+              currency: String(r.currency_code || '').trim().toUpperCase(),
+            },
           ]),
         );
         for (const r of lines || []) {
@@ -1785,6 +1794,7 @@ export const erpReportsAPI = {
           if (d < start || d > end) continue;
           const rid = String(r.register_id || '');
           const reg = regMap.get(rid);
+          const lineCur = String(r.currency_code || '').trim();
           drafts.push(
             cashFlowDraft(
               {
@@ -1799,6 +1809,7 @@ export const erpReportsAPI = {
                 definition: r.definition,
                 amount: r.amount,
                 sign: r.sign,
+                currency_code: lineCur || reg?.currency || '',
                 customer_id: r.customer_id,
               },
               'bank',
