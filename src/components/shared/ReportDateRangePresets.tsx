@@ -42,6 +42,8 @@ const PRESET_BUTTONS: Array<{ id: ReportDatePreset; labelKey: string }> = [
   { id: 'week', labelKey: 'bCallBoardWeek' },
   { id: 'month', labelKey: 'bCallBoardMonth' },
   { id: 'lastMonth', labelKey: 'reportDatePresetLastMonth' },
+  { id: 'nextWeek', labelKey: 'reportDatePresetNextWeek' },
+  { id: 'nextMonth', labelKey: 'reportDatePresetNextMonth' },
 ];
 
 function presetButtonClass(active: boolean, accented: boolean): string {

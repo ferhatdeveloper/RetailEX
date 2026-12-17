@@ -9,6 +9,7 @@ import {
   Scissors,
   Shield,
   Users,
+  UserX,
   Wallet,
 } from 'lucide-react';
 import { useLanguage } from '../../../contexts/LanguageContext';
@@ -38,6 +39,8 @@ import {
   type ClinicStaffRow,
 } from '../../../utils/clinicReportCenter';
 import type { BeautyAuditLogEntry, BeautySale } from '../../../types/beauty';
+import { AppointmentDetailReport } from './AppointmentDetailReport';
+import { InactiveCustomersReport } from './InactiveCustomersReport';
 
 type Props = {
   onOpenAllReports: () => void;
@@ -52,6 +55,8 @@ const REPORT_COPY: Record<ClinicMirrorReportId, { title: string; lead: string; e
   service: { title: 'bCrcServiceTitle', lead: 'bCrcServiceLead', eyebrow: 'bCrcService' },
   customer: { title: 'bCrcCustomerTitle', lead: 'bCrcCustomerLead', eyebrow: 'bCrcCustomer' },
   appointment: { title: 'bCrcAppointmentTitle', lead: 'bCrcAppointmentLead', eyebrow: 'bCrcAppointment' },
+  appointmentDetail: { title: 'bCrcAppointmentDetailTitle', lead: 'bCrcAppointmentDetailLead', eyebrow: 'bCrcAppointmentDetail' },
+  inactiveCustomers: { title: 'bCrcInactiveCustomersTitle', lead: 'bCrcInactiveCustomersLead', eyebrow: 'bCrcInactiveCustomers' },
   staff: { title: 'bCrcStaffTitle', lead: 'bCrcStaffLead', eyebrow: 'bCrcStaff' },
   audit: { title: 'bCrcAuditTitle', lead: 'bCrcAuditLead', eyebrow: 'bCrcAudit' },
 };
@@ -63,6 +68,8 @@ const REPORT_ICON = {
   service: Scissors,
   customer: Users,
   appointment: CalendarClock,
+  appointmentDetail: CalendarClock,
+  inactiveCustomers: UserX,
   staff: Users,
   audit: Shield,
 } as const;
@@ -1263,6 +1270,8 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
               {reportId === 'service' ? tm('bCrcTableService') : null}
               {reportId === 'customer' ? tm('bCrcTableCustomer') : null}
               {reportId === 'appointment' ? tm('bCrcTableAppointment') : null}
+              {reportId === 'appointmentDetail' ? tm('bCrcAppointmentDetailTitle') : null}
+              {reportId === 'inactiveCustomers' ? tm('bCrcInactiveCustomersTitle') : null}
               {reportId === 'staff' ? tm('bCrcTableStaff') : null}
             </h2>
             <div className="flex flex-wrap items-center gap-2">
@@ -1375,6 +1384,12 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
               storageNamespace="clinic-crc-appointment"
             />
           )
+        ) : null}
+        {reportId === 'appointmentDetail' ? (
+          <AppointmentDetailReport />
+        ) : null}
+        {reportId === 'inactiveCustomers' ? (
+          <InactiveCustomersReport />
         ) : null}
         {reportId === 'staff' ? (
           <>

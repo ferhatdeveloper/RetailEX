@@ -7,7 +7,7 @@ import {
   localTodayDateKey,
 } from './localCalendarDate';
 
-export type ReportDatePreset = 'today' | 'week' | 'month' | 'lastMonth' | 'custom';
+export type ReportDatePreset = 'today' | 'week' | 'month' | 'lastMonth' | 'nextWeek' | 'nextMonth' | 'custom';
 
 /** Kasa Durumu açılışında hiçbir hazır aralık seçili değildir. */
 export type CashStatusDatePreset = 'none' | ReportDatePreset;
@@ -40,6 +40,21 @@ export function resolveReportDateRange(
 
   if (preset === 'lastMonth') {
     const anchor = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const { start, end } = getMonthRangeLocal(anchor);
+    return { from: start, to: end };
+  }
+
+  if (preset === 'nextWeek') {
+    const nextWeekStart = new Date(now);
+    const dayOfWeek = nextWeekStart.getDay();
+    const daysUntilNextMonday = dayOfWeek === 0 ? 1 : 8 - dayOfWeek;
+    nextWeekStart.setDate(nextWeekStart.getDate() + daysUntilNextMonday);
+    const { start, end } = getWeekRangeLocal(nextWeekStart);
+    return { from: start, to: end };
+  }
+
+  if (preset === 'nextMonth') {
+    const anchor = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     const { start, end } = getMonthRangeLocal(anchor);
     return { from: start, to: end };
   }

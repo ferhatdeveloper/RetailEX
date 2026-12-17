@@ -31,6 +31,8 @@ export const CLINIC_MIRROR_REPORTS = [
   { id: 'service', labelKey: 'bCrcService' },
   { id: 'customer', labelKey: 'bCrcCustomer' },
   { id: 'appointment', labelKey: 'bCrcAppointment' },
+  { id: 'appointmentDetail', labelKey: 'bCrcAppointmentDetail' },
+  { id: 'inactiveCustomers', labelKey: 'bCrcInactiveCustomers' },
   { id: 'staff', labelKey: 'bCrcStaff' },
   { id: 'audit', labelKey: 'bCrcAudit' },
 ] as const;
