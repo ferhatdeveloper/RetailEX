@@ -7,7 +7,7 @@ import {
     UserCog, BarChart3, Bell, Search,
     ChevronLeft, ChevronRight, Box, Megaphone,
     Sparkles, Settings2, ClipboardList, Layers, LayoutGrid,
-    Clock, LogOut, Smile, Activity, Baby, Apple, Banknote, Menu, X,
+    Clock, LogOut, Smile, Activity, Baby, Apple, Banknote, Menu, X, Stethoscope,
 } from 'lucide-react';
 import { useBeautyStore } from './store/useBeautyStore';
 import { formatLocalYmd } from '../../utils/dateLocal';
@@ -58,6 +58,7 @@ import {
 import { clinicFontPx, useClinicMenuFont, useClinicMenuPalette } from './clinicMenuPalette';
 import { CLINIC_V2_INBOX_TAB_ID, ClinicV2SideRail } from './components/ClinicV2SideRail';
 import { ClinicReportCenter } from './components/ClinicReportCenter';
+import { DoctorScreen } from './components/DoctorScreen';
 import { CLINIC_REPORT_CENTER_TAB, GENERAL_REPORTS_TAB } from '../../utils/clinicReportCenter';
 import { FirmSelector } from '../system/FirmSelector';
 import { useFirmaDonem } from '../../contexts/FirmaDonemContext';
@@ -201,6 +202,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
                     items: [
                         { id: 'calendar', icon: Calendar, label: tm('bShellNavCalendar') },
                         { id: 'clients', icon: Users, label: tm('bShellNavClients') },
+                        { id: 'doctor_screen', icon: Stethoscope, label: tm('bShellNavDoctorScreen') },
                     ],
                 },
                 {
@@ -258,6 +260,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
                 items: [
                     { id: 'clients', icon: Users, label: tm('bShellNavClients') },
                     { id: 'calendar', icon: Calendar, label: tm('bShellNavCalendar') },
+                    { id: 'doctor_screen', icon: Stethoscope, label: tm('bShellNavDoctorScreen') },
                 ],
             },
         ];
@@ -296,6 +299,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
         [SHARE_OPEN_SLOTS_TAB_ID]: tm(SHARE_OPEN_SLOTS_LABEL_KEY),
         clients: tm('bShellNavClients'),
         calendar: tm('bShellNavCalendar'),
+        doctor_screen: tm('bShellNavDoctorScreen'),
         services: tm('bShellNavServices'),
         product_sales: tm('bShellNavProductSales'),
         service_recipes: tm('bShellNavServiceRecipes'),
@@ -809,6 +813,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
                         </div>
                     )}
                     {activeTab === 'calendar' && <SmartScheduler />}
+                    {activeTab === 'doctor_screen' && <DoctorScreen />}
                     {activeTab === 'clients' && (
                         beautyClientDetailId ? (
                             <ClientCustomerDetailPage
