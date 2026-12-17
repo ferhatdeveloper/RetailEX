@@ -229,7 +229,9 @@ export const getStaticMenuSections = (t: Translations) => [
                     { label: t.menu.cariExtractReport, screen: 'customer-extract', icon: FileText },
                     { label: t.menu.cariDebtorsReport, screen: 'cari-debtors', icon: FileText },
                     { label: t.menu.cariCreditorsReport, screen: 'cari-creditors', icon: FileText },
-                    { label: t.menu.trialBalanceReport, screen: 'mizan', icon: BarChart3 }
+                    { label: t.menu.trialBalanceReport, screen: 'mizan', icon: BarChart3 },
+                    { label: t.menu.incomeStatement, screen: 'income-statement', icon: TrendingUp },
+                    { label: t.menu.balanceSheet, screen: 'balance-sheet', icon: FileSpreadsheet },
                 ]
             },
 
@@ -238,12 +240,10 @@ export const getStaticMenuSections = (t: Translations) => [
                 screen: 'finance-other',
                 icon: MoreVertical,
                 children: [
-                    // { label: t.menu.accountingManagement, screen: 'accounting-mgmt', icon: Banknote, badge: t.menu.newBadge },
+                    { label: t.menu.chartOfAccounts, screen: 'statutory-accounting', icon: FileSpreadsheet },
+                    { label: t.menu.journalAndSlips, screen: 'statutory-accounting', icon: Banknote },
                     { label: t.menu.expenseManagement, screen: 'revenueexpense', icon: Receipt },
-                    // { label: t.menu.checkPromissory, screen: 'checkpromissory', icon: Receipt },
-                    // { label: t.menu.collectionPayment, screen: 'collectionpayment', icon: CreditCard },
                     { label: t.menu.multiCurrency, screen: 'multicurrency', icon: Globe },
-                    // { label: t.menu.accountingVouchers, screen: 'accounting', icon: FileSpreadsheet }
                 ]
             }
         ]
@@ -442,6 +442,7 @@ export const staticMenuSections = getStaticMenuSections({
         currentAccountSlips: 'Cari Hesap Fişleri',
         cashOperations: 'Kasa İşlemleri',
         cashSlips: 'Kasa Fişleri',
+        chartOfAccounts: 'Hesap Planı',
         bankSlips: 'Banka Fişleri',
         creditCardPosSlips: 'Kredi Kartı Pos Fişleri',
         journalAndSlips: 'Yevmiye Defteri & Fişler',

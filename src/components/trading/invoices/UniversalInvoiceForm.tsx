@@ -3438,22 +3438,20 @@ export function UniversalInvoiceForm({
 
     const loadCustomers = async () => {
       if (!wantsCustomers) return;
-      // Eğer customers prop boşsa, veritabanından yükle
-      if (customersProp.length === 0) {
-        setLoadingCustomers(true);
-        try {
-          const data = await customerAPI.getAll();
-          setCustomers(data);
-          console.log('[UniversalInvoiceForm] ✅ Customers loaded from database:', data.length);
-        } catch (error) {
-          console.error('[UniversalInvoiceForm] ❌ Failed to load customers:', error);
-          toast.error(tm('customersNotLoaded'));
-        } finally {
-          setLoadingCustomers(false);
-        }
-      } else {
-        // Prop'tan gelen customers'ı kullan
-        setCustomers(customersProp);
+      setLoadingCustomers(true);
+      try {
+        const base =
+          customersProp.length === 0 ? await customerAPI.getAll() : customersProp;
+        const { mergeEmployeesPartnersIntoCustomers } = await import(
+          '../../../services/ensurePartySalesCustomers'
+        );
+        const merged = await mergeEmployeesPartnersIntoCustomers(base);
+        setCustomers(merged);
+      } catch (error) {
+        console.error('[UniversalInvoiceForm] ❌ Failed to load customers:', error);
+        toast.error(tm('customersNotLoaded'));
+      } finally {
+        setLoadingCustomers(false);
       }
     };
 

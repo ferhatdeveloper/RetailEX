@@ -23,6 +23,8 @@ export interface MenuTranslations {
   cashOperations: string;
   cashReports: string;
   cashSlips: string;
+  /** Finans → Diğer: Tek düzen hesap planı / resmi muhasebe */
+  chartOfAccounts: string;
   checkPromissory: string;
   collectionPayment: string;
   communicationAndNotifications: string;
@@ -1961,6 +1963,7 @@ export const translations: any = {
       cashOperations: 'Kasa İşlemleri',
       cashReports: 'Kasa Raporları',
       cashSlips: 'Kasa Fişleri',
+      chartOfAccounts: 'Hesap Planı',
       checkPromissory: 'Çek/Senet',
       collectionPayment: 'Tahsilat/Ödeme',
       communicationAndNotifications: 'İletişim & Bildirimler',
@@ -3826,6 +3829,7 @@ export const translations: any = {
       cashOperations: 'Cash Operations',
       cashReports: 'Cash Reports',
       cashSlips: 'Cash Slips',
+      chartOfAccounts: 'Chart of Accounts',
       checkPromissory: 'Check/Promissory Note',
       collectionPayment: 'Collection/Payment',
       communicationAndNotifications: 'Comms & Alerts',
@@ -5558,6 +5562,7 @@ export const translations: any = {
       cashOperations: 'عمليات الصندوق',
       cashReports: 'تقارير الصندوق',
       cashSlips: 'سندات الصندوق',
+      chartOfAccounts: 'دليل الحسابات',
       checkPromissory: 'شيكات/كمبيالات',
       collectionPayment: 'تحصيل/دفع',
       communicationAndNotifications: 'الاتصالات والتنبيهات',
@@ -7283,6 +7288,7 @@ export const translations: any = {
       cashOperations: 'کردارەکانی نەقد',
       cashReports: 'ڕاپۆرتەکانی نەقد',
       cashSlips: 'پسوڵەکانی نەقد',
+      chartOfAccounts: 'پلانی هەژمار',
       checkPromissory: 'چەک/بەڵێننامە',
       collectionPayment: 'وەرگرتن/پارەدان',
       communicationAndNotifications: 'پەیوەندی و ئاگادارکردنەوەکان',
@@ -7971,6 +7977,7 @@ export const translations: any = {
       cashOperations: 'کارەکانی سندوق',
       cashReports: 'ڕاپۆرتەکانی سندوق',
       cashSlips: 'پسوڵەکانی سندوق',
+      chartOfAccounts: 'پلانی هەژمار',
       chCollection: 'وەرگرتنی هەژماری جاری',
       chPayment: 'دانی هەژماری جاری',
       bankDeposit: 'دانان لە بانک',

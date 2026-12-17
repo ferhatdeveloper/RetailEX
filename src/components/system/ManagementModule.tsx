@@ -53,6 +53,9 @@ const AccountingModule = lazyWithChunkRecovery(() => import('../accounting/repor
 const MizanReportModule = lazyWithChunkRecovery(() => import('../accounting/reports/MizanReportModule').then(m => ({ default: m.MizanReportModule })));
 const IncomeStatementReport = lazyWithChunkRecovery(() => import('../accounting/reports/IncomeStatementReport').then(m => ({ default: m.IncomeStatementReport })));
 const BalanceSheetReport = lazyWithChunkRecovery(() => import('../accounting/reports/BalanceSheetReport').then(m => ({ default: m.BalanceSheetReport })));
+const StatutoryAccountingModule = lazyWithChunkRecovery(() =>
+  import('../accounting/statutory/StatutoryAccountingModule').then((m) => ({ default: m.StatutoryAccountingModule })),
+);
 const SupplierModule = lazyWithChunkRecovery(() => import('../trading/contacts/SupplierModule').then(m => ({ default: m.SupplierModule })));
 const CariDevirFisiModule = lazyWithChunkRecovery(() => import('../trading/contacts/CariDevirFisiModule').then(m => ({ default: m.CariDevirFisiModule })));
 const CariDevirExcelImportModule = lazyWithChunkRecovery(() => import('../trading/contacts/CariDevirExcelImportModule').then(m => ({ default: m.CariDevirExcelImportModule })));
@@ -254,7 +257,7 @@ type ExtendedScreen = ManagementScreen | 'dashboard' | 'finance' | 'stock' | 'pu
   'product-analytics' | 'profit-dashboard' | 'graphanalysis' | 'reconciliation' | 'wave-picking' | 'ai-stock-prediction' | 'material-extract' | 'cost-centers' |
   'universal-report-hub' | 'customer-extract' | 'cari-debtors' | 'cari-creditors' | 'store-performance' | 'inventory-aging' | 'nebim-migration' |
   'cash-slips' | 'bank-slips' | 'pos-slips' | 'current-slips' | 'cari-devir' | 'cari-devir-excel' | 'stockcounting' | 'stockcounting-mobile' |
-  'salesreports' | 'stockreports' | 'customeranalysis' | 'mizan' | 'income-statement' | 'balance-sheet' | 'advanced-reports' | 'reports' | 'customreports' | 'grafana-report-builder' | 'category-group-profit-report' | 'materials' | 'MYFisleri' |
+  'salesreports' | 'stockreports' | 'customeranalysis' | 'mizan' | 'income-statement' | 'balance-sheet' | 'statutory-accounting' | 'advanced-reports' | 'reports' | 'customreports' | 'grafana-report-builder' | 'category-group-profit-report' | 'materials' | 'MYFisleri' |
   'stockmovements-deficit' | 'stockmovements-surplus' | 'stock-price-change-slips' |
   'stock-devir-slip' | 'stock-opening-invoice-slip' |
   'inventory-count-ops' |
@@ -1493,6 +1496,8 @@ export function ManagementModule({
           return <IncomeStatementReport />;
         case 'balance-sheet':
           return <BalanceSheetReport />;
+        case 'statutory-accounting':
+          return <StatutoryAccountingModule />;
         case 'pricing':
         case 'pricelists':
         case 'promotions':

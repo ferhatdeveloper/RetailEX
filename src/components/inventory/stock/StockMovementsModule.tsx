@@ -100,6 +100,13 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
 
     const [formData, setFormData] = useState<FormState>(() => defaultFormForFilter(defaultFilter));
     const [warehouses, setWarehouses] = useState<any[]>([]);
+    const [productCatalog, setProductCatalog] = useState<
+        { id: string; code: string; name: string; unit?: string; cost?: number; price?: number }[]
+    >([]);
+    const [lineItems, setLineItems] = useState<
+        { product_id: string; product_code: string; product_name: string; quantity: number; unit_name: string; unit_price: number }[]
+    >([]);
+    const [productSearch, setProductSearch] = useState('');
     const [columnVisibility, setColumnVisibility] = useState<Record<string, boolean>>(
         () => loadStockMovementsColumnVisibility(),
     );
@@ -115,6 +122,7 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
     useEffect(() => {
         loadMovements();
         loadWarehouses();
+        loadProductCatalog();
     }, [defaultFilter]);
 
     useRetailexInvalidateRefresh(['products', 'invoices', 'sales'], () => {
@@ -131,6 +139,64 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
         } catch (error) {
             console.error('Error loading warehouses:', error);
         }
+    };
+
+    const loadProductCatalog = async () => {
+        try {
+            const { rows } = await postgres.query(
+                `SELECT id, code, name, unit, cost, price
+                 FROM products
+                 WHERE COALESCE(is_active, true) = true
+                 ORDER BY name
+                 LIMIT 2000`,
+            );
+            setProductCatalog(
+                (rows || []).map((r: Record<string, unknown>) => ({
+                    id: String(r.id),
+                    code: String(r.code || ''),
+                    name: String(r.name || ''),
+                    unit: String(r.unit || 'Adet'),
+                    cost: Number(r.cost || 0),
+                    price: Number(r.price || 0),
+                })),
+            );
+        } catch (error) {
+            console.error('Error loading products for slip:', error);
+        }
+    };
+
+    const filteredCatalog = useMemo(() => {
+        const q = productSearch.trim().toLocaleLowerCase('tr-TR');
+        if (!q) return productCatalog.slice(0, 8);
+        return productCatalog
+            .filter(
+                (p) =>
+                    p.name.toLocaleLowerCase('tr-TR').includes(q) ||
+                    p.code.toLocaleLowerCase('tr-TR').includes(q),
+            )
+            .slice(0, 12);
+    }, [productCatalog, productSearch]);
+
+    const addLineProduct = (p: { id: string; code: string; name: string; unit?: string; cost?: number; price?: number }) => {
+        setLineItems((prev) => {
+            if (prev.some((x) => x.product_id === p.id)) {
+                return prev.map((x) =>
+                    x.product_id === p.id ? { ...x, quantity: Number(x.quantity || 0) + 1 } : x,
+                );
+            }
+            return [
+                ...prev,
+                {
+                    product_id: p.id,
+                    product_code: p.code,
+                    product_name: p.name,
+                    quantity: 1,
+                    unit_name: p.unit || 'Adet',
+                    unit_price: Number(p.cost || p.price || 0),
+                },
+            ];
+        });
+        setProductSearch('');
     };
 
     const loadMovements = async (opts?: { hard?: boolean }) => {
@@ -167,6 +233,8 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
             trcode: item.trcode,
         });
         setSelectedSlipLabel(slipTypeLabel(item));
+        setLineItems([]);
+        setProductSearch('');
         setShowSlipTypeModal(false);
         setShowCreateModal(true);
     };
@@ -174,6 +242,8 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
     const closeCreateModal = () => {
         setShowCreateModal(false);
         setSelectedSlipLabel('');
+        setLineItems([]);
+        setProductSearch('');
     };
 
     const openSlipTypePicker = () => {
@@ -196,6 +266,11 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
                 return;
             }
         }
+        const validLines = lineItems.filter((l) => l.product_id && Number(l.quantity) > 0);
+        if (validLines.length === 0) {
+            alert(tm('addAtLeastOneProduct') || 'En az bir ürün satırı ekleyin');
+            return;
+        }
 
         try {
             setLoading(true);
@@ -210,7 +285,14 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
                     trcode: formData.trcode,
                     status: 'completed',
                 },
-                [],
+                validLines.map((l) => ({
+                    product_id: l.product_id,
+                    quantity: Number(l.quantity),
+                    unit_price: Number(l.unit_price || 0),
+                    cost_price: Number(l.unit_price || 0),
+                    unit_name: l.unit_name || 'Adet',
+                    convert_factor: 1,
+                })),
             );
 
             closeCreateModal();
@@ -714,7 +796,7 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
                                     {tm('description')}
                                 </label>
                                 <textarea
-                                    rows={3}
+                                    rows={2}
                                     value={formData.description}
                                     onChange={(e) =>
                                         setFormData((prev) => ({
@@ -727,6 +809,99 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
                                 />
                             </div>
 
+                            <div className="space-y-2">
+                                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                    {tm('products') || 'Ürünler'} *
+                                </label>
+                                <Input
+                                    value={productSearch}
+                                    onChange={(e) => setProductSearch(e.target.value)}
+                                    placeholder={tm('searchProduct') || 'Ürün ara (kod / ad)...'}
+                                    className="rounded-xl"
+                                />
+                                {productSearch.trim() && (
+                                    <div className="max-h-36 overflow-y-auto border border-slate-200 rounded-xl divide-y bg-white">
+                                        {filteredCatalog.length === 0 ? (
+                                            <div className="px-3 py-2 text-sm text-slate-500">
+                                                {tm('noResults') || 'Sonuç yok'}
+                                            </div>
+                                        ) : (
+                                            filteredCatalog.map((p) => (
+                                                <button
+                                                    key={p.id}
+                                                    type="button"
+                                                    className="w-full text-left px-3 py-2 text-sm hover:bg-blue-50"
+                                                    onClick={() => addLineProduct(p)}
+                                                >
+                                                    <span className="font-medium text-slate-800">{p.code}</span>
+                                                    <span className="text-slate-500"> — {p.name}</span>
+                                                </button>
+                                            ))
+                                        )}
+                                    </div>
+                                )}
+                                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                                    {lineItems.length === 0 ? (
+                                        <div className="px-3 py-4 text-sm text-slate-500 text-center">
+                                            {tm('addAtLeastOneProduct') ||
+                                                'Fire / noksan / çıkış için en az bir ürün ekleyin'}
+                                        </div>
+                                    ) : (
+                                        <table className="w-full text-sm">
+                                            <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
+                                                <tr>
+                                                    <th className="text-left px-3 py-2">Kod</th>
+                                                    <th className="text-left px-3 py-2">Ürün</th>
+                                                    <th className="text-right px-3 py-2 w-28">Miktar</th>
+                                                    <th className="w-10" />
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {lineItems.map((line) => (
+                                                    <tr key={line.product_id} className="border-t border-slate-100">
+                                                        <td className="px-3 py-2 font-mono text-xs">{line.product_code}</td>
+                                                        <td className="px-3 py-2">{line.product_name}</td>
+                                                        <td className="px-3 py-2">
+                                                            <Input
+                                                                type="number"
+                                                                min={0.001}
+                                                                step="any"
+                                                                value={line.quantity}
+                                                                onChange={(e) => {
+                                                                    const q = Number(e.target.value);
+                                                                    setLineItems((prev) =>
+                                                                        prev.map((x) =>
+                                                                            x.product_id === line.product_id
+                                                                                ? { ...x, quantity: q }
+                                                                                : x,
+                                                                        ),
+                                                                    );
+                                                                }}
+                                                                className="h-8 text-right rounded-lg"
+                                                            />
+                                                        </td>
+                                                        <td className="px-1">
+                                                            <button
+                                                                type="button"
+                                                                className="p-1.5 text-slate-400 hover:text-red-600"
+                                                                onClick={() =>
+                                                                    setLineItems((prev) =>
+                                                                        prev.filter((x) => x.product_id !== line.product_id),
+                                                                    )
+                                                                }
+                                                                aria-label={tm('delete') || 'Sil'}
+                                                            >
+                                                                <Trash2 className="w-4 h-4" />
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    )}
+                                </div>
+                            </div>
+
                             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                                 <div className="flex gap-3">
                                     <div className="w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center flex-shrink-0 mt-0.5">
@@ -734,7 +909,14 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
                                     </div>
                                     <div className="text-sm text-blue-800">
                                         <p className="font-semibold mb-1">{tm('information')}</p>
-                                        <p className="text-blue-700">{tm('slipAutoGenerateInfo')}</p>
+                                        <p className="text-blue-700">
+                                            {formData.trcode === STOCK_SLIP_TRCODES.WASTAGE ||
+                                            formData.trcode === STOCK_SLIP_TRCODES.SHORTAGE ||
+                                            formData.trcode === STOCK_SLIP_TRCODES.WAREHOUSE_OUT
+                                                ? tm('slipWastageHint') ||
+                                                  'Hasar / fire / noksan için ürün satırı ekleyin; stok düşümü kaydedilir.'
+                                                : tm('slipAutoGenerateInfo')}
+                                        </p>
                                     </div>
                                 </div>
                             </div>
