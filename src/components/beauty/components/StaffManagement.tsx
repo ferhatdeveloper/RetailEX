@@ -84,6 +84,24 @@ export function StaffManagement() {
             cell: ({ getValue }) => Number(getValue() ?? 0).toLocaleString(locale),
         },
         {
+            id: 'color',
+            accessorFn: (row) => row.color ?? '#9333ea',
+            header: tm('bColor') || 'Renk',
+            cell: ({ row }) => {
+                const color = row.original.color || '#9333ea';
+                return (
+                    <div className="flex items-center gap-2">
+                        <div
+                            className="w-6 h-6 rounded-full border border-slate-200 shadow-sm"
+                            style={{ backgroundColor: color }}
+                            title={color}
+                        />
+                        <span className="text-xs text-slate-500 font-mono">{color}</span>
+                    </div>
+                );
+            },
+        },
+        {
             id: 'is_active',
             accessorFn: (row) => (row.is_active ? tm('active') : tm('inactive')),
             header: tm('status'),

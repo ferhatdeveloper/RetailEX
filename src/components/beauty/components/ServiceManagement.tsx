@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Table,
     Input,
@@ -42,6 +42,13 @@ import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
 import { toast } from 'sonner';
 import type { ColumnDef } from '@tanstack/react-table';
 import { exportDataGridToExcel } from '../../../utils/gridExcelExport';
+import {
+    SERVICE_EXCEL_FILE_ACCEPT,
+    isServiceExcelFileName,
+    importServiceExcelBuffer,
+    formatServiceExcelImportSummary,
+    downloadServiceExcelTemplate,
+} from '../../../utils/beautyServiceExcelImport';
 import { beautyService } from '../../../services/beautyService';
 import { categoryAPI, type Category } from '../../../services/api/masterData';
 import {
@@ -144,6 +151,11 @@ export function ServiceManagement() {
      * oturum içinde gizlenen kategori anahtarları (code / name / value).
      */
     const [purgedCategoryKeys, setPurgedCategoryKeys] = useState<string[]>([]);
+
+    /** Excel içe aktarma */
+    const excelImportInputRef = useRef<HTMLInputElement>(null);
+    const excelImportLockRef = useRef(false);
+    const [excelImportBusy, setExcelImportBusy] = useState(false);
 
     const reloadBackofficeCategories = async () => {
         try {
