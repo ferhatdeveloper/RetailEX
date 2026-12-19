@@ -45,6 +45,7 @@ export type ServiceExcelApi = {
   getByName: (name: string) => Promise<ServiceExcelIdentity | null>;
   create: (payload: Record<string, unknown>) => Promise<unknown>;
   update: (id: string, payload: Record<string, unknown>) => Promise<unknown>;
+  ensureCategory?: (categoryName: string) => Promise<void>;
 };
 
 export type ServiceExcelImportOutcome = {
@@ -219,6 +220,24 @@ export async function importServiceExcelBuffer(
   let updated = 0;
   let failed = 0;
   const errors: ServiceExcelImportError[] = [...parsed.errors];
+
+  // Önce tüm kategorileri topla ve oluştur
+  if (api.ensureCategory) {
+    const categories = new Set<string>();
+    for (const draft of parsed.drafts) {
+      const cat = String(draft.values.category ?? '').trim();
+      if (cat) categories.add(cat);
+      const parentCat = String(draft.values.parent_category ?? '').trim();
+      if (parentCat) categories.add(parentCat);
+    }
+    for (const cat of categories) {
+      try {
+        await api.ensureCategory(cat);
+      } catch {
+        // Kategori zaten varsa veya oluşturulamadıysa devam et
+      }
+    }
+  }
 
   for (const draft of parsed.drafts) {
     try {

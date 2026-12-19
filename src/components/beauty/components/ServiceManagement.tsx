@@ -975,6 +975,59 @@ export function ServiceManagement() {
         );
     };
 
+    const handleServiceExcelFile = useCallback(async (file: File | null) => {
+        if (!file || excelImportLockRef.current) return;
+        if (!isServiceExcelFileName(file.name)) {
+            toast.error('Yalnızca Excel dosyası seçin (.xlsx veya .xls).');
+            return;
+        }
+        excelImportLockRef.current = true;
+        setExcelImportBusy(true);
+        const toastId = 'service-excel-import';
+        toast.loading('Hizmetler içe aktarılıyor…', { id: toastId });
+        try {
+            const outcome = await importServiceExcelBuffer(await file.arrayBuffer(), {
+                getByName: async (name) => {
+                    const found = services.find(s => s.name.toLowerCase() === name.toLowerCase());
+                    return found ? { id: found.id, name: found.name } : null;
+                },
+                create: async (payload) => {
+                    await createService(payload as Partial<BeautyService>);
+                },
+                update: async (id, payload) => {
+                    await updateService(id, payload as Partial<BeautyService>);
+                },
+                ensureCategory: async (categoryName) => {
+                    const existing = backofficeCategories.find(
+                        c => String(c.name ?? '').trim().toLowerCase() === categoryName.toLowerCase() ||
+                             String(c.code ?? '').trim().toLowerCase() === categoryName.toLowerCase()
+                    );
+                    if (!existing) {
+                        await categoryAPI.create({ name: categoryName, code: categoryName });
+                        await reloadBackofficeCategories();
+                    }
+                },
+            });
+            if (outcome.fileError) {
+                toast.error(outcome.fileError, { id: toastId });
+                return;
+            }
+            await loadServices();
+            const summary = formatServiceExcelImportSummary(outcome);
+            if (outcome.created + outcome.updated === 0) {
+                toast.error(outcome.errors[0]?.message || summary, { id: toastId });
+            } else {
+                toast.success(summary, { id: toastId });
+            }
+        } catch (error: unknown) {
+            const message = error instanceof Error ? error.message : 'Excel içe aktarılamadı.';
+            toast.error(message, { id: toastId });
+        } finally {
+            excelImportLockRef.current = false;
+            setExcelImportBusy(false);
+        }
+    }, [services, backofficeCategories, createService, updateService, loadServices, reloadBackofficeCategories]);
+
     const columns: ColumnsType<BeautyService> = useMemo(
         () => [
             {
@@ -1136,7 +1189,7 @@ export function ServiceManagement() {
                                     </Typography.Text>
                                 </div>
                             </Space>
-                            <Space size={8}>
+                            <Space size={8} wrap>
                                 <Button
                                     icon={<FileExcelOutlined />}
                                     onClick={handleExportExcel}
@@ -1144,6 +1197,34 @@ export function ServiceManagement() {
                                     aria-label={tm('exportExcel')}
                                 >
                                     {tm('exportExcel')}
+                                </Button>
+                                <Button
+                                    icon={<FileExcelOutlined />}
+                                    loading={excelImportBusy}
+                                    onClick={() => excelImportInputRef.current?.click()}
+                                    title="Excel'den İçe Aktar"
+                                    aria-label="Excel'den İçe Aktar"
+                                >
+                                    {tm('import') || 'İçe Aktar'}
+                                </Button>
+                                <input
+                                    ref={excelImportInputRef}
+                                    type="file"
+                                    accept={SERVICE_EXCEL_FILE_ACCEPT}
+                                    className="hidden"
+                                    aria-label="Excel dosyası seç"
+                                    onChange={(event) => {
+                                        const file = event.target.files?.[0] ?? null;
+                                        event.target.value = '';
+                                        void handleServiceExcelFile(file);
+                                    }}
+                                />
+                                <Button
+                                    onClick={downloadServiceExcelTemplate}
+                                    title="Excel Şablonu İndir"
+                                    aria-label="Excel Şablonu İndir"
+                                >
+                                    Şablon İndir
                                 </Button>
                                 <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
                                     {tm('bNewServiceAdd')}
