@@ -7447,18 +7447,7 @@ export function ReportsModule({
               >
                 {tm('reportsRefresh')}
               </Button>
-              {businessLineSelectOptions.length > 1 ? (
-                <label className="flex flex-wrap items-center gap-2 text-xs text-slate-600 min-w-0 flex-1 sm:flex-initial">
-                  <span className="font-semibold shrink-0">{tm('reportsBusinessLine')}</span>
-                  <Select<BusinessType>
-                    value={businessType}
-                    onChange={(v) => setBusinessType(v)}
-                    className="min-w-0 flex-1 sm:flex-initial"
-                    style={{ minWidth: isMobile ? 0 : 152 }}
-                    options={businessLineSelectOptions}
-                  />
-                </label>
-              ) : null}
+{/* İş kolu seçici gizlendi */}
             </div>
           </div>
 

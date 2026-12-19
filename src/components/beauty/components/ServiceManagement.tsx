@@ -1300,18 +1300,21 @@ export function ServiceManagement() {
                                     </Button>
                                     {serviceMainKeys.map(mk => {
                                         const catColor = findMasterCategory(mk)?.color || '#9333ea';
+                                        const isSelected = selectedMain === mk;
                                         return (
                                             <Button
                                                 key={mk}
-                                                type={selectedMain === mk ? 'primary' : 'default'}
+                                                type={isSelected ? 'primary' : 'default'}
                                                 size="small"
                                                 onClick={() => {
                                                     setSelectedMain(mk);
                                                     setSelectedSub('all');
                                                 }}
-                                                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                                style={isSelected ? undefined : { 
+                                                    backgroundColor: `${catColor}80`,
+                                                    borderColor: 'transparent'
+                                                }}
                                             >
-                                                <span style={{ width: 10, height: 10, borderRadius: '50%', backgroundColor: catColor, flexShrink: 0 }} />
                                                 {categoryDisplayLabel(mk, masterLabelByKey)}
                                             </Button>
                                         );
@@ -1332,15 +1335,18 @@ export function ServiceManagement() {
                                             </Button>
                                             {serviceSubKeysForMain.map(sk => {
                                                 const subCatColor = findMasterCategory(sk)?.color || '#9333ea';
+                                                const isSubSelected = selectedSub === sk;
                                                 return (
                                                     <Button
                                                         key={sk}
-                                                        type={selectedSub === sk ? 'primary' : 'default'}
+                                                        type={isSubSelected ? 'primary' : 'default'}
                                                         size="small"
                                                         onClick={() => setSelectedSub(sk)}
-                                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                                        style={isSubSelected ? undefined : {
+                                                            backgroundColor: `${subCatColor}80`,
+                                                            borderColor: 'transparent'
+                                                        }}
                                                     >
-                                                        <span style={{ width: 10, height: 10, borderRadius: '50%', backgroundColor: subCatColor, flexShrink: 0 }} />
                                                         {categoryDisplayLabel(sk, masterLabelByKey)}
                                                     </Button>
                                                 );
