@@ -74,6 +74,15 @@ export function isAdminRoleIdentity(name?: string | null, id?: string | null): b
   return n === 'admin' || i === 'admin' || n === 'sistem yöneticisi';
 }
 
+const DOCTOR_NAMES = new Set(['doktor', 'doctor', 'hekim', 'physician', 'dr', 'uzman']);
+
+export function isDoctorRoleIdentity(name?: string | null, id?: string | null): boolean {
+  const n = normalizeRoleToken(name);
+  const i = normalizeRoleToken(id);
+  if (DOCTOR_NAMES.has(n) || DOCTOR_NAMES.has(i)) return true;
+  return n.startsWith('doktor') || n.startsWith('doctor') || n.startsWith('hekim');
+}
+
 export function permissionModuleKey(entry: unknown): string {
   if (typeof entry === 'string') {
     const key = entry.trim();

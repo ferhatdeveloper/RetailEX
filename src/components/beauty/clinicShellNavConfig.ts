@@ -2,6 +2,8 @@ import type { ClinicErpSpecialty } from '../../types/beauty';
 import {
     CASHIER_EXCLUDED_CLINIC_NAV_MODULE_IDS,
     isCashierRoleIdentity,
+    isDoctorRoleIdentity,
+    isAdminRoleIdentity,
 } from '../../services/rbacRolePresets';
 
 /**
@@ -85,8 +87,14 @@ export function canAccessBeautyTab(
     role?: BeautyRoleHint,
 ): boolean {
     const cashier = role ? isCashierRoleIdentity(role.name, role.id) : false;
+    const doctor = role ? isDoctorRoleIdentity(role.name, role.id) : false;
+    const admin = role ? isAdminRoleIdentity(role.name, role.id) : false;
     // Leads & CRM, Klinik operasyon ve Hizmet reçeteleri kasiyer, yönetici ve diğer rollerde kapalıdır.
     if (isCashierExcludedClinicNavTab(tabId)) return false;
+    // Doktor ekranı yalnızca doktor rolü veya admin için görünür
+    if (tabId === 'doctor_screen') {
+        return doctor || admin;
+    }
     const module = getBeautyTabRbacModule(tabId);
     if (module === 'beauty.surveys') {
         return hasPermission('beauty.surveys', 'READ') || hasPermission('beauty.surveys', 'EXECUTE');
