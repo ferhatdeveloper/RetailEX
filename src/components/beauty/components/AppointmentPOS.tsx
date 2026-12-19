@@ -4183,6 +4183,7 @@ export function AppointmentPOS({
                                         </button>
                                         {activeSpecialists.map((s) => {
                                             const sel = defaultSpecialistId === s.id;
+                                            const staffColor = s.color || '#9333ea';
                                             return (
                                                 <button
                                                     key={s.id}
@@ -4205,8 +4206,19 @@ export function AppointmentPOS({
                                                         whiteSpace: 'nowrap',
                                                         overflow: 'hidden',
                                                         textOverflow: 'ellipsis',
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        gap: 8,
                                                     }}
                                                 >
+                                                    <span style={{
+                                                        width: 14,
+                                                        height: 14,
+                                                        borderRadius: '50%',
+                                                        backgroundColor: staffColor,
+                                                        flexShrink: 0,
+                                                        border: sel ? '2px solid rgba(255,255,255,0.5)' : '1px solid rgba(0,0,0,0.1)',
+                                                    }} />
                                                     {s.name}
                                                 </button>
                                             );
@@ -4253,6 +4265,7 @@ export function AppointmentPOS({
                                         </button>
                                         {activeSpecialists.map(s => {
                                             const sel = defaultSpecialistId === s.id;
+                                            const staffColor = s.color || '#9333ea';
                                             return (
                                                 <button
                                                     key={s.id}
@@ -4267,16 +4280,28 @@ export function AppointmentPOS({
                                                         padding: sel ? '8px 12px' : '0 10px',
                                                         justifyContent: sel ? 'flex-start' : 'center',
                                                         textAlign: sel ? 'left' : 'center',
-                                                        border: sel ? 'none' : '1px solid #e5e7eb',
-                                                        background: sel ? '#7c3aed' : '#f3f4f6',
+                                                        border: sel ? 'none' : `2px solid ${staffColor}`,
+                                                        background: sel ? staffColor : '#f3f4f6',
                                                         color: sel ? '#fff' : '#374151',
                                                         letterSpacing: sel ? 'normal' : '0.02em',
                                                         fontSize: sel ? 13 : 12,
                                                         fontWeight: sel ? 700 : 800,
                                                         whiteSpace: sel ? 'normal' : 'nowrap',
                                                         lineHeight: sel ? 1.25 : 1,
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        gap: sel ? 8 : 0,
                                                     }}
                                                 >
+                                                    {sel && (
+                                                        <span style={{
+                                                            width: 12,
+                                                            height: 12,
+                                                            borderRadius: '50%',
+                                                            backgroundColor: '#fff',
+                                                            flexShrink: 0,
+                                                        }} />
+                                                    )}
                                                     {sel ? s.name : specInitials(s.name)}
                                                 </button>
                                             );
@@ -6052,6 +6077,7 @@ export function AppointmentPOS({
                                 </button>
                                 {activeSpecialists.map(s => {
                                     const sel = pickLine.staff_id === s.id;
+                                    const staffColor = s.color || '#9333ea';
                                     return (
                                         <button
                                             key={s.id}
@@ -6066,8 +6092,8 @@ export function AppointmentPOS({
                                                 marginBottom: 6,
                                                 padding: '0 14px',
                                                 borderRadius: 10,
-                                                border: sel ? 'none' : '1px solid #e5e7eb',
-                                                background: sel ? '#7c3aed' : '#f9fafb',
+                                                border: sel ? `2px solid ${staffColor}` : '1px solid #e5e7eb',
+                                                background: sel ? staffColor : '#f9fafb',
                                                 color: sel ? '#fff' : '#111827',
                                                 fontSize: 14,
                                                 fontWeight: 700,
@@ -6082,14 +6108,15 @@ export function AppointmentPOS({
                                                 width: 36,
                                                 height: 36,
                                                 borderRadius: 8,
-                                                background: sel ? 'rgba(255,255,255,0.2)' : '#ede9fe',
-                                                color: sel ? '#fff' : '#7c3aed',
+                                                background: sel ? 'rgba(255,255,255,0.25)' : `${staffColor}20`,
+                                                color: sel ? '#fff' : staffColor,
                                                 display: 'flex',
                                                 alignItems: 'center',
                                                 justifyContent: 'center',
                                                 fontSize: 12,
                                                 fontWeight: 800,
                                                 flexShrink: 0,
+                                                border: `2px solid ${staffColor}`,
                                             }}>
                                                 {specInitials(s.name)}
                                             </span>
