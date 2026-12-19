@@ -598,6 +598,7 @@ export interface Category {
     parent_id?: string;
     description?: string;
     is_active: boolean;
+    color?: string;
 }
 
 export interface Brand {
@@ -751,6 +752,7 @@ export const categoryAPI = {
         parent_id?: string | null;
         description?: string;
         is_active?: boolean;
+        color?: string;
     }): Promise<Category | null> {
         try {
             const code = String(input.code || '').trim();
@@ -767,16 +769,17 @@ export const categoryAPI = {
                         parent_id: input.parent_id || null,
                         description: input.description ?? null,
                         is_active: input.is_active ?? true,
+                        color: input.color || null,
                     },
                     { schema: 'public', prefer: 'return=representation' }
                 );
                 return Array.isArray(rows) ? rows[0] : (rows as unknown as Category);
             }
             const { rows } = await postgres.query(
-                `INSERT INTO categories (code, name, parent_id, description, is_active)
-                 VALUES ($1, $2, $3, $4, $5)
+                `INSERT INTO categories (code, name, parent_id, description, is_active, color)
+                 VALUES ($1, $2, $3, $4, $5, $6)
                  RETURNING *`,
-                [code, name, input.parent_id || null, input.description ?? null, input.is_active ?? true]
+                [code, name, input.parent_id || null, input.description ?? null, input.is_active ?? true, input.color || null]
             );
             return rows[0] ?? null;
         } catch (error) {
@@ -785,7 +788,7 @@ export const categoryAPI = {
         }
     },
 
-    async update(id: string, patch: Partial<Pick<Category, 'code' | 'name' | 'parent_id' | 'description' | 'is_active'>>): Promise<Category | null> {
+    async update(id: string, patch: Partial<Pick<Category, 'code' | 'name' | 'parent_id' | 'description' | 'is_active' | 'color'>>): Promise<Category | null> {
         try {
             const cid = String(id || '').trim();
             if (!cid) return null;
@@ -798,6 +801,7 @@ export const categoryAPI = {
                 if (patch.parent_id !== undefined) body.parent_id = patch.parent_id;
                 if (patch.description !== undefined) body.description = patch.description;
                 if (patch.is_active !== undefined) body.is_active = patch.is_active;
+                if (patch.color !== undefined) body.color = patch.color;
                 const rows = await postgrest.patch<Category[]>(
                     `/rex_${fn}_categories?id=eq.${encodeURIComponent(cid)}`,
                     body,
@@ -811,8 +815,9 @@ export const categoryAPI = {
                      name = COALESCE($2, name),
                      parent_id = CASE WHEN $3::boolean THEN $4::uuid ELSE parent_id END,
                      description = COALESCE($5, description),
-                     is_active = COALESCE($6, is_active)
-                 WHERE id = $7
+                     is_active = COALESCE($6, is_active),
+                     color = COALESCE($7, color)
+                 WHERE id = $8
                  RETURNING *`,
                 [
                     patch.code ?? null,
@@ -821,6 +826,7 @@ export const categoryAPI = {
                     patch.parent_id ?? null,
                     patch.description ?? null,
                     patch.is_active ?? null,
+                    patch.color ?? null,
                     cid,
                 ]
             );

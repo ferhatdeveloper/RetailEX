@@ -135,6 +135,7 @@ export function ServiceManagement() {
     const [categoryModalMode, setCategoryModalMode] = useState<'create' | 'edit'>('create');
     const [categoryModalName, setCategoryModalName] = useState('');
     const [categoryModalKey, setCategoryModalKey] = useState('');
+    const [categoryModalColor, setCategoryModalColor] = useState('#9333ea');
     const [categoryModalSaving, setCategoryModalSaving] = useState(false);
     /** Yeni kategori hangi alana yazılsın: hizmet formu ana/alt veya liste filtresi */
     const [categoryCreateTarget, setCategoryCreateTarget] = useState<'parent' | 'sub' | 'filter'>('filter');
@@ -387,16 +388,19 @@ export function ServiceManagement() {
         setCategoryModalMode('create');
         setCategoryModalName('');
         setCategoryModalKey('');
+        setCategoryModalColor('#9333ea');
         setCategoryModalOpen(true);
     };
 
     const openEditCategory = (key: string) => {
         const k = String(key || '').trim();
         if (!k || k === 'all') return;
+        const master = findMasterCategory(k);
         setCategoryCreateTarget('filter');
         setCategoryModalMode('edit');
         setCategoryModalKey(k);
         setCategoryModalName(categoryDisplayLabel(k, masterLabelByKey));
+        setCategoryModalColor(master?.color || '#9333ea');
         setCategoryModalOpen(true);
     };
 
@@ -515,6 +519,7 @@ export function ServiceManagement() {
                     code: record.code,
                     name: record.name,
                     parent_id: parentId,
+                    color: categoryModalColor,
                 });
                 if (!created) {
                     toast.error(tm('error') || 'Kategori oluşturulamadı');
@@ -555,7 +560,7 @@ export function ServiceManagement() {
                 let keepKey = oldKey;
                 const record = createBeautyCategoryRecord(name);
                 if (master?.id) {
-                    const updated = await categoryAPI.update(master.id, { name: record.name, code: master.code || record.code });
+                    const updated = await categoryAPI.update(master.id, { name: record.name, code: master.code || record.code, color: categoryModalColor });
                     if (!updated) {
                         toast.error(tm('error') || 'Kategori güncellenemedi');
                         throw new Error('update failed');
@@ -566,6 +571,7 @@ export function ServiceManagement() {
                     const created = await categoryAPI.create({
                         code: record.code,
                         name: record.name,
+                        color: categoryModalColor,
                     });
                     if (!created) {
                         toast.error(tm('error') || 'Kategori güncellenemedi');
@@ -1035,21 +1041,29 @@ export function ServiceManagement() {
                 key: 'name',
                 ellipsis: true,
                 render: (_, s) => {
-                    const catPath = String(s.parent_category ?? '').trim()
-                        ? `${categoryDisplayLabel(String(s.parent_category), masterLabelByKey)} › ${categoryDisplayLabel(s.category, masterLabelByKey)}`
-                        : categoryDisplayLabel(s.category, masterLabelByKey);
+                    const parentKey = String(s.parent_category ?? '').trim();
+                    const catKey = s.category;
+                    const catColor = parentKey
+                        ? (findMasterCategory(parentKey)?.color || '#9333ea')
+                        : (findMasterCategory(catKey)?.color || '#9333ea');
+                    const catPath = parentKey
+                        ? `${categoryDisplayLabel(parentKey, masterLabelByKey)} › ${categoryDisplayLabel(catKey, masterLabelByKey)}`
+                        : categoryDisplayLabel(catKey, masterLabelByKey);
                     return (
                     <Space direction="vertical" size={0}>
                         <Typography.Text strong className={!s.is_active ? 'text-[#bfbfbf]' : 'text-[#262626]'}>
                             {s.name}
                         </Typography.Text>
-                        <Typography.Text
-                            type="secondary"
-                            className="text-xs break-words [overflow-wrap:anywhere] line-clamp-2"
-                            title={catPath}
-                        >
-                            {catPath}
-                        </Typography.Text>
+                        <div className="flex items-center gap-1.5">
+                            <span style={{ width: 10, height: 10, borderRadius: '50%', backgroundColor: catColor, flexShrink: 0 }} />
+                            <Typography.Text
+                                type="secondary"
+                                className="text-xs break-words [overflow-wrap:anywhere] line-clamp-2"
+                                title={catPath}
+                            >
+                                {catPath}
+                            </Typography.Text>
+                        </div>
                     </Space>
                     );
                 },
@@ -1284,19 +1298,24 @@ export function ServiceManagement() {
                                     >
                                         {tm('all')}
                                     </Button>
-                                    {serviceMainKeys.map(mk => (
-                                        <Button
-                                            key={mk}
-                                            type={selectedMain === mk ? 'primary' : 'default'}
-                                            size="small"
-                                            onClick={() => {
-                                                setSelectedMain(mk);
-                                                setSelectedSub('all');
-                                            }}
-                                        >
-                                            {categoryDisplayLabel(mk, masterLabelByKey)}
-                                        </Button>
-                                    ))}
+                                    {serviceMainKeys.map(mk => {
+                                        const catColor = findMasterCategory(mk)?.color || '#9333ea';
+                                        return (
+                                            <Button
+                                                key={mk}
+                                                type={selectedMain === mk ? 'primary' : 'default'}
+                                                size="small"
+                                                onClick={() => {
+                                                    setSelectedMain(mk);
+                                                    setSelectedSub('all');
+                                                }}
+                                                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                            >
+                                                <span style={{ width: 10, height: 10, borderRadius: '50%', backgroundColor: catColor, flexShrink: 0 }} />
+                                                {categoryDisplayLabel(mk, masterLabelByKey)}
+                                            </Button>
+                                        );
+                                    })}
                                 </Space>
                                 {selectedMain !== 'all' && serviceSubKeysForMain.length > 1 && (
                                     <>
@@ -1311,16 +1330,21 @@ export function ServiceManagement() {
                                             >
                                                 {tm('all')}
                                             </Button>
-                                            {serviceSubKeysForMain.map(sk => (
-                                                <Button
-                                                    key={sk}
-                                                    type={selectedSub === sk ? 'primary' : 'default'}
-                                                    size="small"
-                                                    onClick={() => setSelectedSub(sk)}
-                                                >
-                                                    {categoryDisplayLabel(sk, masterLabelByKey)}
-                                                </Button>
-                                            ))}
+                                            {serviceSubKeysForMain.map(sk => {
+                                                const subCatColor = findMasterCategory(sk)?.color || '#9333ea';
+                                                return (
+                                                    <Button
+                                                        key={sk}
+                                                        type={selectedSub === sk ? 'primary' : 'default'}
+                                                        size="small"
+                                                        onClick={() => setSelectedSub(sk)}
+                                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                                    >
+                                                        <span style={{ width: 10, height: 10, borderRadius: '50%', backgroundColor: subCatColor, flexShrink: 0 }} />
+                                                        {categoryDisplayLabel(sk, masterLabelByKey)}
+                                                    </Button>
+                                                );
+                                            })}
                                         </Space>
                                     </>
                                 )}
@@ -1441,6 +1465,27 @@ export function ServiceManagement() {
                                 placeholder="Lazer"
                                 autoFocus
                             />
+                        </div>
+                        <div>
+                            <RetailExFlatFieldLabel>{tm('bColor') || 'Renk'}</RetailExFlatFieldLabel>
+                            <div className="flex flex-wrap gap-2 mt-2">
+                                {['#9333ea', '#6366f1', '#ec4899', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#14b8a6', '#8b5cf6', '#f43f5e', '#06b6d4', '#84cc16'].map(clr => (
+                                    <button
+                                        key={clr}
+                                        type="button"
+                                        onClick={() => setCategoryModalColor(clr)}
+                                        className="rounded-full transition-transform hover:scale-110"
+                                        style={{
+                                            width: 28,
+                                            height: 28,
+                                            backgroundColor: clr,
+                                            border: categoryModalColor === clr ? '3px solid #1f2937' : '2px solid #e5e7eb',
+                                            boxShadow: categoryModalColor === clr ? '0 0 0 2px #fff inset' : 'none',
+                                        }}
+                                        title={clr}
+                                    />
+                                ))}
+                            </div>
                         </div>
                     </div>
                 </RetailExFlatModal>
