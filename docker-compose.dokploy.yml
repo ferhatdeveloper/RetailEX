@@ -98,7 +98,7 @@ services:
     # Caddy eski dosyayı bellekte tutar; /rania catch-all not_found (404) kalır.
     # Bu değişken değişince sonraki `up` api_gateway'i yeniden başlatır ve dosyayı okur.
     environment:
-      RETAILEX_CADDYFILE_REV: "rania-1"
+      RETAILEX_CADDYFILE_REV: "aqua_new-1"
     depends_on:
       - postgrest_merkez
       - postgrest_aqua_beauty
@@ -115,6 +115,7 @@ services:
       - postgrest_guzel
       - postgrest_ameerat_house
       - postgrest_rania
+      - postgrest_aqua_new
       - sync_lovan
       - sync_zetem
       - sync_ferhat
@@ -123,6 +124,7 @@ services:
       - sync_guzel
       - sync_ameerat_house
       - sync_rania
+      - sync_aqua_new
     volumes:
       - ./database/docker/Caddyfile.api-gateway:/etc/caddy/Caddyfile:ro
     networks:
@@ -608,6 +610,22 @@ services:
     networks:
       - berqenas_net
 
+  # Zorunlu servis: veritabanı aqua_new; güzellik merkezi, Caddy /aqua_new/* bu konteynere gider.
+  postgrest_aqua_new:
+    image: postgrest/postgrest:v12.2.0
+    container_name: saas_postgrest_aqua_new
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *postgrest-env
+      PGRST_DB_URI: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/aqua_new
+    ports:
+      - "${POSTGREST_PORT_AQUA_NEW:-3026}:3000"
+    networks:
+      - berqenas_net
+
   sync_aqua:
     <<: *sync-service
     container_name: saas_sync_aqua
@@ -691,6 +709,13 @@ services:
     environment:
       <<: *sync-env
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/rania
+
+  sync_aqua_new:
+    <<: *sync-service
+    container_name: saas_sync_aqua_new
+    environment:
+      <<: *sync-env
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/aqua_new
 
   sync_mettu:
     <<: *sync-service

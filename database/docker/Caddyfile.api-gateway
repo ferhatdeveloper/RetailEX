@@ -13,7 +13,7 @@
     @health path / /health /status
     handle @health {
         header Content-Type "application/json; charset=utf-8"
-        header X-RetailEX-Gateway-Rev "rania-1"
+        header X-RetailEX-Gateway-Rev "aqua_new-1"
         respond "{\"ok\":true,\"service\":\"retailex-api-gateway\"}" 200
     }
 
@@ -326,6 +326,24 @@
     handle_path /rania/* {
         header Access-Control-Allow-Origin "https://retailex.app"
         reverse_proxy postgrest_rania:3000 {
+            header_down -Access-Control-Allow-Origin
+            header_down Access-Control-Allow-Origin "https://retailex.app"
+        }
+    }
+
+    handle /aqua_new/ws* {
+        uri strip_prefix /aqua_new
+        header Access-Control-Allow-Origin "https://retailex.app"
+        reverse_proxy sync_aqua_new:8080
+    }
+    handle /aqua_new/sync/* {
+        uri strip_prefix /aqua_new/sync
+        header Access-Control-Allow-Origin "https://retailex.app"
+        reverse_proxy sync_aqua_new:8080
+    }
+    handle_path /aqua_new/* {
+        header Access-Control-Allow-Origin "https://retailex.app"
+        reverse_proxy postgrest_aqua_new:3000 {
             header_down -Access-Control-Allow-Origin
             header_down Access-Control-Allow-Origin "https://retailex.app"
         }
