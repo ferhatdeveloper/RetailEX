@@ -998,17 +998,7 @@ async function getServicesPostgrestBranch(): Promise<BeautyService[] | null> {
             console.warn('[beautyService] PostgREST beauty_services:', e);
         }
 
-        // Ana beauty kartı okunduysa ERP/ürün yedeğine düşme — yanlış firmada boş liste
-        // ile ERP services (item_type) hatalarını karıştırmamak için early return.
-        if (beautyTableOk) {
-            out.sort((a, b) => {
-                const c = String(a.category ?? '').localeCompare(String(b.category ?? ''), 'tr');
-                if (c !== 0) return c;
-                return String(a.name ?? '').localeCompare(String(b.name ?? ''), 'tr');
-            });
-            return out;
-        }
-
+        // Backoffice'teki hizmetleri de oku (services tablosu) — beauty_services ile birleştir
         try {
             const erpRows = await postgrest.get<Record<string, unknown>[]>(
                 `/rex_${fn}_services`,
