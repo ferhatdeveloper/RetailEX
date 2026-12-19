@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CalendarClock, Download, Filter, Loader2, RefreshCw, Calendar, CheckCircle2, Clock, XCircle, Wallet, Banknote } from 'lucide-react';
 import { beautyService } from '../../../services/beautyService';
 import { useLanguage } from '../../../contexts/LanguageContext';
@@ -8,8 +8,38 @@ import { formatNumber } from '../../../utils/formatNumber';
 import { defaultReportDateRange } from '../../../utils/reportDatePresets';
 import { ReportDateRangePresets } from '../../shared/ReportDateRangePresets';
 import { ReportColumnTable, type ReportColumnTableCol } from '../../reports/shared/ReportDataGrid';
-import { ClinicDashboardKpiCard } from './ClinicDashboardKpiCard';
 import { cn } from '../../ui/utils';
+
+const BLUE = '#2563eb';
+const TEAL = '#14b8a6';
+const ORANGE = '#f59e0b';
+const RED = '#ef4444';
+const PINK = '#ec4899';
+const EMERALD = '#10b981';
+const VIOLET = '#8b5cf6';
+
+function MetricCard({
+  tint,
+  title,
+  value,
+  footer,
+  icon,
+}: {
+  tint: string;
+  title: string;
+  value: string | number;
+  footer?: string;
+  icon: ReactNode;
+}) {
+  return (
+    <article className="relative overflow-hidden px-3 py-3 text-white" style={{ borderRadius: 12, background: tint, minHeight: 90 }}>
+      <div className="pr-8 text-[11px] font-bold uppercase tracking-wide text-white/90">{title}</div>
+      <div className="mt-1 text-[26px] font-extrabold leading-none">{value}</div>
+      {footer && <div className="mt-1.5 text-[10px] font-semibold text-white/80">{footer}</div>}
+      <span className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/20">{icon}</span>
+    </article>
+  );
+}
 
 type AppointmentDetailRow = {
   id: string;
@@ -328,48 +358,48 @@ export function AppointmentDetailReport() {
         <div className="flex items-center justify-center py-20 text-red-600">{error}</div>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-            <ClinicDashboardKpiCard
-              label={tm('bTotalAppointments') || 'Toplam'}
+          <div className="grid grid-cols-7 gap-3">
+            <MetricCard
+              tint={BLUE}
+              title={tm('bTotalAppointments') || 'TOPLAM RANDEVU'}
               value={formatNumber(kpiStats.total, 0)}
-              toneKey="appointments"
-              icon={Calendar}
+              icon={<Calendar size={16} />}
             />
-            <ClinicDashboardKpiCard
-              label={tm('bStatusCompleted') || 'Tamamlandı'}
+            <MetricCard
+              tint={EMERALD}
+              title={tm('bStatusCompleted') || 'TAMAMLANDI'}
               value={formatNumber(kpiStats.completed, 0)}
-              toneKey="completed"
-              icon={CheckCircle2}
+              icon={<CheckCircle2 size={16} />}
             />
-            <ClinicDashboardKpiCard
-              label={tm('bPendingAppointments') || 'Bekleyen'}
+            <MetricCard
+              tint={TEAL}
+              title={tm('bPendingAppointments') || 'BEKLEYEN'}
               value={formatNumber(kpiStats.scheduled, 0)}
-              toneKey="pending"
-              icon={Clock}
+              icon={<Clock size={16} />}
             />
-            <ClinicDashboardKpiCard
-              label={tm('bStatusCancelled') || 'İptal'}
+            <MetricCard
+              tint={RED}
+              title={tm('bStatusCancelled') || 'İPTAL'}
               value={formatNumber(kpiStats.cancelled, 0)}
-              toneKey="cancelled"
-              icon={XCircle}
+              icon={<XCircle size={16} />}
             />
-            <ClinicDashboardKpiCard
-              label={tm('bStatusNoShow') || 'Gelmedi'}
+            <MetricCard
+              tint={PINK}
+              title={tm('bStatusNoShow') || 'GELMEDİ'}
               value={formatNumber(kpiStats.noShow, 0)}
-              toneKey="noShow"
-              icon={XCircle}
+              icon={<XCircle size={16} />}
             />
-            <ClinicDashboardKpiCard
-              label={tm('bTotalRevenue') || 'Toplam Gelir'}
+            <MetricCard
+              tint={VIOLET}
+              title={tm('bTotalRevenue') || 'TOPLAM GELİR'}
               value={formatNumber(kpiStats.totalRevenue, 0)}
-              toneKey="revenue"
-              icon={Wallet}
+              icon={<Wallet size={16} />}
             />
-            <ClinicDashboardKpiCard
-              label={tm('bTotalDeposit') || 'Avans'}
+            <MetricCard
+              tint={ORANGE}
+              title={tm('bTotalDeposit') || 'AVANS'}
               value={formatNumber(kpiStats.totalDeposit, 0)}
-              toneKey="deposit"
-              icon={Banknote}
+              icon={<Banknote size={16} />}
             />
           </div>
 

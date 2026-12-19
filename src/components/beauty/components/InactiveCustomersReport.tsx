@@ -1,11 +1,39 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Loader2, RefreshCw, UserX, Calendar, AlertTriangle, Users, Clock } from 'lucide-react';
 import { beautyService } from '../../../services/beautyService';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { ReportColumnTable, type ReportColumnTableCol } from '../../reports/shared/ReportDataGrid';
-import { ClinicDashboardKpiCard } from './ClinicDashboardKpiCard';
 import { cn } from '../../ui/utils';
+
+const TEAL = '#14b8a6';
+const ORANGE = '#f59e0b';
+const RED = '#ef4444';
+const PINK = '#ec4899';
+const SLATE = '#64748b';
+
+function MetricCard({
+  tint,
+  title,
+  value,
+  footer,
+  icon,
+}: {
+  tint: string;
+  title: string;
+  value: string | number;
+  footer?: string;
+  icon: ReactNode;
+}) {
+  return (
+    <article className="relative overflow-hidden px-3 py-3 text-white" style={{ borderRadius: 12, background: tint, minHeight: 90 }}>
+      <div className="pr-8 text-[11px] font-bold uppercase tracking-wide text-white/90">{title}</div>
+      <div className="mt-1 text-[26px] font-extrabold leading-none">{value}</div>
+      {footer && <div className="mt-1.5 text-[10px] font-semibold text-white/80">{footer}</div>}
+      <span className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/20">{icon}</span>
+    </article>
+  );
+}
 
 type InactiveCustomerRow = {
   id: string;
@@ -213,39 +241,38 @@ export function InactiveCustomersReport() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            <ClinicDashboardKpiCard
-              label={tm('bInactiveTotal') || 'Toplam'}
+          <div className="grid grid-cols-5 gap-3">
+            <MetricCard
+              tint={TEAL}
+              title={tm('bInactiveTotal') || 'TOPLAM'}
               value={kpiStats.total}
-              toneKey="customers"
-              icon={Users}
+              icon={<Users size={16} />}
             />
-            <ClinicDashboardKpiCard
-              label={tm('bInactiveOver60') || '60+ Gün'}
+            <MetricCard
+              tint={ORANGE}
+              title={tm('bInactiveOver60') || '60+ GÜN'}
               value={kpiStats.over60}
-              toneKey="pending"
-              icon={AlertTriangle}
+              icon={<AlertTriangle size={16} />}
             />
-            <ClinicDashboardKpiCard
-              label={tm('bInactiveOver90') || '90+ Gün'}
+            <MetricCard
+              tint={PINK}
+              title={tm('bInactiveOver90') || '90+ GÜN'}
               value={kpiStats.over90}
-              sub={kpiStats.over90 > 0 ? 'Dikkat!' : undefined}
-              toneKey="cancelled"
-              icon={AlertTriangle}
+              footer={kpiStats.over90 > 0 ? 'Dikkat!' : undefined}
+              icon={<AlertTriangle size={16} />}
             />
-            <ClinicDashboardKpiCard
-              label={tm('bInactiveOver180') || '180+ Gün'}
+            <MetricCard
+              tint={RED}
+              title={tm('bInactiveOver180') || '180+ GÜN'}
               value={kpiStats.over180}
-              sub={kpiStats.over180 > 0 ? 'Kritik!' : undefined}
-              toneKey="cancelled"
-              icon={UserX}
+              footer={kpiStats.over180 > 0 ? 'Kritik!' : undefined}
+              icon={<UserX size={16} />}
             />
-            <ClinicDashboardKpiCard
-              label={tm('bInactiveAvgDays') || 'Ort. Gün'}
-              value={`${kpiStats.avgDays}`}
-              sub={tm('bDays') || 'gün'}
-              toneKey="duration"
-              icon={Clock}
+            <MetricCard
+              tint={SLATE}
+              title={tm('bInactiveAvgDays') || 'ORTALAMA'}
+              value={`${kpiStats.avgDays} ${tm('bDays') || 'gün'}`}
+              icon={<Clock size={16} />}
             />
           </div>
 
