@@ -100,13 +100,13 @@ export type ReportMenuParams = Record<ReportMenuParamKey, boolean>;
 const LS_KEY = 'retailex_report_menu_params';
 
 const DEFAULT_PARAMS: ReportMenuParams = {
-  'beauty-overdue-uncalled-report': false,
-  'beauty-survey-report': false,
-  'beauty-survey-trend-report': false,
-  'beauty-survey-staff-report': false,
-  'beauty-survey-service-report': false,
-  'beauty-survey-nps-report': false,
-  'beauty-survey-comments-report': false,
+  'beauty-overdue-uncalled-report': true,
+  'beauty-survey-report': true,
+  'beauty-survey-trend-report': true,
+  'beauty-survey-staff-report': true,
+  'beauty-survey-service-report': true,
+  'beauty-survey-nps-report': true,
+  'beauty-survey-comments-report': true,
   'debt-aging': false,
   'collection-due': false,
   'stock-aging': false,
