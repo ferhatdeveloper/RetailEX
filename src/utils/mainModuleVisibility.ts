@@ -37,8 +37,9 @@ function getExplicitShellEnabledList(): string[] | null {
  */
 export function isMainModuleVisible(moduleId: string): boolean {
   if (moduleId === 'management') return true;
-  // Kabukta pasif — üst sekme asla gösterilmez
-  if (moduleId === 'wms' || moduleId === 'mobile-pos') return false;
+  if (moduleId === 'beauty') return true;
+  // Kabukta pasif — üst sekme asla gösterilmez (sadece güzellik ve yönetim kalacak)
+  if (moduleId === 'wms' || moduleId === 'mobile-pos' || moduleId === 'pos' || moduleId === 'restaurant') return false;
   if (typeof localStorage === 'undefined') return true;
   const bayiSeti = localStorage.getItem('retailex_bayi_seti') === 'true';
   try {
