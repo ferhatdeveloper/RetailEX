@@ -40,10 +40,13 @@ export const CLINIC_CLASSIC_SHELL = {
 
 export function readClinicShellV2(): boolean {
     try {
-        if (typeof localStorage === 'undefined') return false;
-        return localStorage.getItem(CLINIC_V2_STORAGE_KEY) === '1';
+        if (typeof localStorage === 'undefined') return true;
+        const val = localStorage.getItem(CLINIC_V2_STORAGE_KEY);
+        // Varsayılan V2 açık — sadece '0' ise kapalı
+        if (val === '0') return false;
+        return true;
     } catch {
-        return false;
+        return true;
     }
 }
 

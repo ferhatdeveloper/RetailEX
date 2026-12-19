@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, RefreshCw, UserX, Calendar, AlertTriangle } from 'lucide-react';
+import { Loader2, RefreshCw, UserX, Calendar, AlertTriangle, Users, Clock } from 'lucide-react';
 import { beautyService } from '../../../services/beautyService';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { ReportColumnTable, type ReportColumnTableCol } from '../../reports/shared/ReportDataGrid';
-import { ReportKpiStrip, type ReportKpiItem } from '../../reports/shared/ReportKpiStrip';
+import { ClinicDashboardKpiCard } from './ClinicDashboardKpiCard';
 import { cn } from '../../ui/utils';
 
 type InactiveCustomerRow = {
@@ -99,21 +99,14 @@ export function InactiveCustomersReport() {
     return () => { cancel = true; };
   }, [minDays, reloadKey]);
 
-  const kpis = useMemo((): ReportKpiItem[] => {
+  const kpiStats = useMemo(() => {
     const total = rows.length;
     const over60 = rows.filter((r) => r.lostDays >= 60).length;
     const over90 = rows.filter((r) => r.lostDays >= 90).length;
     const over180 = rows.filter((r) => r.lostDays >= 180).length;
     const avgDays = total > 0 ? Math.round(rows.reduce((s, r) => s + r.lostDays, 0) / total) : 0;
-
-    return [
-      { label: tm('bInactiveTotal'), value: String(total), icon: UserX },
-      { label: tm('bInactiveOver60'), value: String(over60), icon: AlertTriangle },
-      { label: tm('bInactiveOver90'), value: String(over90), icon: AlertTriangle, accent: over90 > 0 ? 'warning' : undefined },
-      { label: tm('bInactiveOver180'), value: String(over180), icon: AlertTriangle, accent: over180 > 0 ? 'danger' : undefined },
-      { label: tm('bInactiveAvgDays'), value: `${avgDays} ${tm('bDays')}`, icon: Calendar },
-    ];
-  }, [rows, tm]);
+    return { total, over60, over90, over180, avgDays };
+  }, [rows]);
 
   const columns: ReportColumnTableCol<InactiveCustomerRow>[] = useMemo(() => [
     { key: 'customerName', header: tm('bCustomerName'), sortable: true },
@@ -220,7 +213,41 @@ export function InactiveCustomersReport() {
         </div>
       ) : (
         <>
-          <ReportKpiStrip items={kpis} />
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <ClinicDashboardKpiCard
+              label={tm('bInactiveTotal') || 'Toplam'}
+              value={kpiStats.total}
+              toneKey="customers"
+              icon={Users}
+            />
+            <ClinicDashboardKpiCard
+              label={tm('bInactiveOver60') || '60+ Gün'}
+              value={kpiStats.over60}
+              toneKey="pending"
+              icon={AlertTriangle}
+            />
+            <ClinicDashboardKpiCard
+              label={tm('bInactiveOver90') || '90+ Gün'}
+              value={kpiStats.over90}
+              sub={kpiStats.over90 > 0 ? 'Dikkat!' : undefined}
+              toneKey="cancelled"
+              icon={AlertTriangle}
+            />
+            <ClinicDashboardKpiCard
+              label={tm('bInactiveOver180') || '180+ Gün'}
+              value={kpiStats.over180}
+              sub={kpiStats.over180 > 0 ? 'Kritik!' : undefined}
+              toneKey="cancelled"
+              icon={UserX}
+            />
+            <ClinicDashboardKpiCard
+              label={tm('bInactiveAvgDays') || 'Ort. Gün'}
+              value={`${kpiStats.avgDays}`}
+              sub={tm('bDays') || 'gün'}
+              toneKey="duration"
+              icon={Clock}
+            />
+          </div>
 
           {rows.length === 0 ? (
             <div className={cn(

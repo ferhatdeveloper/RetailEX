@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Download, Filter, Loader2, RefreshCw } from 'lucide-react';
+import { CalendarClock, Download, Filter, Loader2, RefreshCw, Calendar, CheckCircle2, Clock, XCircle, Wallet, Banknote } from 'lucide-react';
 import { beautyService } from '../../../services/beautyService';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useTheme } from '../../../contexts/ThemeContext';
@@ -8,7 +8,7 @@ import { formatNumber } from '../../../utils/formatNumber';
 import { defaultReportDateRange } from '../../../utils/reportDatePresets';
 import { ReportDateRangePresets } from '../../shared/ReportDateRangePresets';
 import { ReportColumnTable, type ReportColumnTableCol } from '../../reports/shared/ReportDataGrid';
-import { ReportKpiStrip, type ReportKpiItem } from '../../reports/shared/ReportKpiStrip';
+import { ClinicDashboardKpiCard } from './ClinicDashboardKpiCard';
 import { cn } from '../../ui/utils';
 
 type AppointmentDetailRow = {
@@ -152,7 +152,7 @@ export function AppointmentDetailReport() {
     });
   }, [filteredRows]);
 
-  const kpis = useMemo((): ReportKpiItem[] => {
+  const kpiStats = useMemo(() => {
     const total = detailRows.length;
     const completed = detailRows.filter((r) => r.status === 'completed').length;
     const scheduled = detailRows.filter((r) => r.status === 'scheduled' || r.status === 'confirmed' || r.status === 'pre_paid').length;
@@ -160,17 +160,8 @@ export function AppointmentDetailReport() {
     const noShow = detailRows.filter((r) => r.status === 'no_show').length;
     const totalRevenue = detailRows.reduce((s, r) => s + r.totalPrice, 0);
     const totalDeposit = detailRows.reduce((s, r) => s + r.depositAmount, 0);
-
-    return [
-      { label: tm('bTotalAppointments'), value: formatNumber(total, 0) },
-      { label: tm('bStatusCompleted'), value: formatNumber(completed, 0) },
-      { label: tm('bPendingAppointments'), value: formatNumber(scheduled, 0) },
-      { label: tm('bStatusCancelled'), value: formatNumber(cancelled, 0) },
-      { label: tm('bStatusNoShow'), value: formatNumber(noShow, 0) },
-      { label: tm('bTotalRevenue'), value: formatNumber(totalRevenue, 0) },
-      { label: tm('bTotalDeposit'), value: formatNumber(totalDeposit, 0) },
-    ];
-  }, [detailRows, tm]);
+    return { total, completed, scheduled, cancelled, noShow, totalRevenue, totalDeposit };
+  }, [detailRows]);
 
   const columns: ReportColumnTableCol<AppointmentDetailRow>[] = useMemo(() => [
     {
@@ -337,7 +328,50 @@ export function AppointmentDetailReport() {
         <div className="flex items-center justify-center py-20 text-red-600">{error}</div>
       ) : (
         <>
-          <ReportKpiStrip items={kpis} />
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+            <ClinicDashboardKpiCard
+              label={tm('bTotalAppointments') || 'Toplam'}
+              value={formatNumber(kpiStats.total, 0)}
+              toneKey="appointments"
+              icon={Calendar}
+            />
+            <ClinicDashboardKpiCard
+              label={tm('bStatusCompleted') || 'Tamamlandı'}
+              value={formatNumber(kpiStats.completed, 0)}
+              toneKey="completed"
+              icon={CheckCircle2}
+            />
+            <ClinicDashboardKpiCard
+              label={tm('bPendingAppointments') || 'Bekleyen'}
+              value={formatNumber(kpiStats.scheduled, 0)}
+              toneKey="pending"
+              icon={Clock}
+            />
+            <ClinicDashboardKpiCard
+              label={tm('bStatusCancelled') || 'İptal'}
+              value={formatNumber(kpiStats.cancelled, 0)}
+              toneKey="cancelled"
+              icon={XCircle}
+            />
+            <ClinicDashboardKpiCard
+              label={tm('bStatusNoShow') || 'Gelmedi'}
+              value={formatNumber(kpiStats.noShow, 0)}
+              toneKey="noShow"
+              icon={XCircle}
+            />
+            <ClinicDashboardKpiCard
+              label={tm('bTotalRevenue') || 'Toplam Gelir'}
+              value={formatNumber(kpiStats.totalRevenue, 0)}
+              toneKey="revenue"
+              icon={Wallet}
+            />
+            <ClinicDashboardKpiCard
+              label={tm('bTotalDeposit') || 'Avans'}
+              value={formatNumber(kpiStats.totalDeposit, 0)}
+              toneKey="deposit"
+              icon={Banknote}
+            />
+          </div>
 
           {detailRows.length === 0 ? (
             <div className={cn(
