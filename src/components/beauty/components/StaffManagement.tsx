@@ -55,33 +55,37 @@ export function StaffManagement() {
             id: 'name',
             accessorKey: 'name',
             header: tm('bFullNameLabel'),
+            cell: ({ getValue }) => <span className="text-sm font-medium text-gray-900">{String(getValue() ?? '')}</span>,
         },
         {
             id: 'specialty',
             accessorFn: (row) => row.specialty ?? '',
             header: tm('bSpecialtyLabel'),
+            cell: ({ getValue }) => <span className="text-sm text-gray-700">{String(getValue() ?? '')}</span>,
         },
         {
             id: 'phone',
             accessorFn: (row) => row.phone ?? '',
             header: tm('bPhone'),
+            cell: ({ getValue }) => <span className="text-sm text-gray-700">{String(getValue() ?? '')}</span>,
         },
         {
             id: 'email',
             accessorFn: (row) => row.email ?? '',
             header: tm('bEmail'),
+            cell: ({ getValue }) => <span className="text-sm text-gray-700">{String(getValue() ?? '')}</span>,
         },
         {
             id: 'commission_rate',
             accessorFn: (row) => Number(row.commission_rate ?? 0),
             header: tm('bCommissionPercentShort'),
-            cell: ({ getValue }) => `%${Number(getValue() ?? 0)}`,
+            cell: ({ getValue }) => <span className="text-sm font-semibold text-gray-800">%{Number(getValue() ?? 0)}</span>,
         },
         {
             id: 'product_unit_commission',
             accessorFn: (row) => Number(row.product_unit_commission ?? 0),
             header: tm('bProductUnitCommissionLabel'),
-            cell: ({ getValue }) => Number(getValue() ?? 0).toLocaleString(locale),
+            cell: ({ getValue }) => <span className="text-sm text-gray-700">{Number(getValue() ?? 0).toLocaleString(locale)}</span>,
         },
         {
             id: 'color',
@@ -92,11 +96,11 @@ export function StaffManagement() {
                 return (
                     <div className="flex items-center gap-2">
                         <div
-                            className="w-6 h-6 rounded-full border border-slate-200 shadow-sm"
+                            className="w-7 h-7 rounded-full border-2 border-slate-300 shadow-sm"
                             style={{ backgroundColor: color }}
                             title={color}
                         />
-                        <span className="text-xs text-slate-500 font-mono">{color}</span>
+                        <span className="text-sm text-slate-600 font-mono">{color}</span>
                     </div>
                 );
             },
@@ -105,6 +109,7 @@ export function StaffManagement() {
             id: 'is_active',
             accessorFn: (row) => (row.is_active ? tm('active') : tm('inactive')),
             header: tm('status'),
+            cell: ({ getValue }) => <span className="text-sm font-medium text-gray-700">{String(getValue() ?? '')}</span>,
         },
         {
             id: 'actions',
@@ -209,6 +214,7 @@ export function StaffManagement() {
                     refreshing={isLoading}
                     onRowDoubleClick={(row) => openEdit(row)}
                     getRowClassName={(row) => (row.is_active ? undefined : 'opacity-70')}
+                    className="[&_th]:text-sm [&_th]:font-semibold [&_td]:py-3"
                 />
             </div>
 
