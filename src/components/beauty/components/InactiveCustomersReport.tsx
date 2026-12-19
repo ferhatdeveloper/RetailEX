@@ -60,7 +60,7 @@ export function InactiveCustomersReport() {
     setLoading(true);
     setError('');
 
-    beautyService.getClientsWithStats()
+    beautyService.getCustomers()
       .then((customers) => {
         if (cancel) return;
         const today = todayYmd();
