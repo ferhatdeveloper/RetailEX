@@ -13,7 +13,7 @@
     @health path / /health /status
     handle @health {
         header Content-Type "application/json; charset=utf-8"
-        header X-RetailEX-Gateway-Rev "ameerat_house-1"
+        header X-RetailEX-Gateway-Rev "rania-1"
         respond "{\"ok\":true,\"service\":\"retailex-api-gateway\"}" 200
     }
 
