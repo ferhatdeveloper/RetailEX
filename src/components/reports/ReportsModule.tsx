@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { BarChart3, TrendingUp, Banknote, ShoppingCart, Calendar, Download, FileText, Clock, User, Package, TrendingDown, Award, PieChart as PieChartIcon, CreditCard, AlertCircle, Percent, AlertTriangle, ClipboardList, MessageSquare, LineChart as LineChartLucide, Users, Scissors, ThumbsUp, PhoneMissed, X, Trash2 } from 'lucide-react';
+import { BarChart3, TrendingUp, Banknote, ShoppingCart, Calendar, Download, FileText, Clock, User, Package, TrendingDown, Award, PieChart as PieChartIcon, CreditCard, AlertCircle, Percent, AlertTriangle, ClipboardList, MessageSquare, LineChart as LineChartLucide, Users, Scissors, ThumbsUp, PhoneMissed, X, Trash2, UserX, CalendarClock } from 'lucide-react';
 import type { Sale, Product } from '../../App';
 import { MaterialMovementReport } from './MaterialMovementReport';
 import { ProfitLossReport } from './ProfitLossReport';
@@ -257,6 +257,8 @@ import {
   SurveyCommentsReport,
 } from '../beauty/components/SurveyExtraReports';
 import { OverdueUncalledFollowUpReport } from '../beauty/components/OverdueUncalledFollowUpReport';
+import { InactiveCustomersReport } from '../beauty/components/InactiveCustomersReport';
+import { AppointmentDetailReport } from '../beauty/components/AppointmentDetailReport';
 import { AppointmentReport } from '../beauty/components/AppointmentReport';
 import {
   getRuntimeReportMenuParams,
@@ -1093,7 +1095,7 @@ type ReportTab =
   // Ödeme & İşlem — Ödeme Dağılımı sekmesi kalktı
   'discount-report' | 'cash-status' | 'commission' |
   // Güzellik özel
-  'beauty-service-report' | 'beauty-appointment-report' | 'beauty-cancelled-report' | 'beauty-appointment-product-report' | 'beauty-commission-report' | 'beauty-staff-treatment-report' | 'beauty-survey-report' | 'beauty-survey-trend-report' | 'beauty-survey-staff-report' | 'beauty-survey-service-report' | 'beauty-survey-nps-report' | 'beauty-survey-comments-report' | 'beauty-overdue-uncalled-report' | 'beauty-deposit-prepayment-report';
+  'beauty-service-report' | 'beauty-appointment-report' | 'beauty-cancelled-report' | 'beauty-appointment-product-report' | 'beauty-commission-report' | 'beauty-staff-treatment-report' | 'beauty-survey-report' | 'beauty-survey-trend-report' | 'beauty-survey-staff-report' | 'beauty-survey-service-report' | 'beauty-survey-nps-report' | 'beauty-survey-comments-report' | 'beauty-overdue-uncalled-report' | 'beauty-deposit-prepayment-report' | 'beauty-inactive-customers-report' | 'beauty-appointment-detail-report';
 
 /** Sol menüde gösterilmez: ekranı yok, gizlenen rapor veya yalnızca “yakında” placeholder idi. */
 const REPORT_TABS_HIDDEN_FROM_MENU = new Set<string>([
@@ -1148,12 +1150,16 @@ const BEAUTY_ONLY_REPORT_KEYS = new Set<string>([
   'beauty-survey-comments-report',
   'beauty-overdue-uncalled-report',
   'beauty-deposit-prepayment-report',
+  'beauty-inactive-customers-report',
+  'beauty-appointment-detail-report',
 ]);
 
 const ALWAYS_VISIBLE_BEAUTY_REPORTS = new Set([
   'beauty-overdue-uncalled-report',
   'beauty-survey-report',
   'beauty-survey-trend-report',
+  'beauty-inactive-customers-report',
+  'beauty-appointment-detail-report',
   'beauty-survey-staff-report',
   'beauty-survey-service-report',
   'beauty-survey-nps-report',
@@ -1164,11 +1170,13 @@ function beautyReportMenuItems(tm: (key: string) => string, reportMenuParams: Re
   return [
     { key: 'beauty-service-report', label: tm('beautyServiceBreakdownReport'), icon: <DeploymentUnitOutlined /> },
     { key: 'beauty-appointment-report', label: tm('beautyAppointmentReport'), icon: <Calendar className="w-4 h-4" /> },
+    { key: 'beauty-appointment-detail-report', label: tm('bCrcAppointmentDetailTitle'), icon: <CalendarClock className="w-4 h-4" /> },
     { key: 'beauty-cancelled-report', label: tm('beautyCancelledOnlyReport'), icon: <AlertTriangle /> },
     { key: 'beauty-appointment-product-report', label: tm('beautyAppointmentProductSalesReport'), icon: <ShoppingCart className="w-4 h-4" /> },
     { key: 'beauty-commission-report', label: tm('bShellNavCommissionReport'), icon: <SafetyCertificateOutlined /> },
     { key: 'beauty-deposit-prepayment-report', label: tm('bDepositPrePaymentReport'), icon: <Banknote className="w-4 h-4" /> },
     { key: 'beauty-staff-treatment-report', label: tm('beautyStaffTreatmentReport'), icon: <Users className="w-4 h-4" /> },
+    { key: 'beauty-inactive-customers-report', label: tm('bInactiveCustomersReport'), icon: <UserX className="w-4 h-4" /> },
     { key: 'beauty-overdue-uncalled-report', label: tm('bOverdueUncalledReportMenu'), icon: <PhoneMissed className="w-4 h-4" /> },
     { key: 'beauty-survey-report', label: tm('bShellNavSurveyReport'), icon: <ClipboardList className="w-4 h-4" /> },
     { key: 'beauty-survey-trend-report', label: tm('bSurveyTrendReportMenu'), icon: <LineChartLucide className="w-4 h-4" /> },
@@ -7241,6 +7249,8 @@ export function ReportsModule({
   const isBeautySurveyNpsReportTab = selectedTab === 'beauty-survey-nps-report';
   const isBeautySurveyCommentsReportTab = selectedTab === 'beauty-survey-comments-report';
   const isBeautyOverdueUncalledReportTab = selectedTab === 'beauty-overdue-uncalled-report';
+  const isBeautyInactiveCustomersReportTab = selectedTab === 'beauty-inactive-customers-report';
+  const isBeautyAppointmentDetailReportTab = selectedTab === 'beauty-appointment-detail-report';
   const isAnyBeautySurveyReportTab =
     isBeautySurveyReportTab ||
     isBeautySurveyTrendReportTab ||
@@ -10754,6 +10764,14 @@ export function ReportsModule({
 
             {isBeautyOverdueUncalledReportTab && (
               <OverdueUncalledFollowUpReport />
+            )}
+
+            {isBeautyInactiveCustomersReportTab && (
+              <InactiveCustomersReport />
+            )}
+
+            {isBeautyAppointmentDetailReportTab && (
+              <AppointmentDetailReport />
             )}
 
             {isBeautySurveyReportTab && (
