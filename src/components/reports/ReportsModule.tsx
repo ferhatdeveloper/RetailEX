@@ -2083,13 +2083,17 @@ export function ReportsModule({
   }, []);
 
   useEffect(() => {
+    // initialReportTab ile açılan sekmeleri koruyoruz (örn. anket sonuç raporu butonu)
+    if (initialReportTab && selectedTab === initialReportTab) {
+      return;
+    }
     if (
       REPORT_TABS_HIDDEN_FROM_MENU.has(selectedTab) ||
       isReportTabHiddenByParams(selectedTab, reportMenuParams)
     ) {
       setSelectedTab(businessType === 'beauty' ? 'beauty-service-report' : 'daily');
     }
-  }, [selectedTab, reportMenuParams, businessType]);
+  }, [selectedTab, reportMenuParams, businessType, initialReportTab]);
 
   const reloadBeautyServiceReport = useCallback((): Promise<void> => {
     const isServiceReportTab = selectedTab === 'beauty-service-report';
