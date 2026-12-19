@@ -1150,6 +1150,16 @@ const BEAUTY_ONLY_REPORT_KEYS = new Set<string>([
   'beauty-deposit-prepayment-report',
 ]);
 
+const ALWAYS_VISIBLE_BEAUTY_REPORTS = new Set([
+  'beauty-overdue-uncalled-report',
+  'beauty-survey-report',
+  'beauty-survey-trend-report',
+  'beauty-survey-staff-report',
+  'beauty-survey-service-report',
+  'beauty-survey-nps-report',
+  'beauty-survey-comments-report',
+]);
+
 function beautyReportMenuItems(tm: (key: string) => string, reportMenuParams: ReportMenuParams) {
   return [
     { key: 'beauty-service-report', label: tm('beautyServiceBreakdownReport'), icon: <DeploymentUnitOutlined /> },
@@ -1166,7 +1176,7 @@ function beautyReportMenuItems(tm: (key: string) => string, reportMenuParams: Re
     { key: 'beauty-survey-service-report', label: tm('bSurveyServiceReportMenu'), icon: <Scissors className="w-4 h-4" /> },
     { key: 'beauty-survey-nps-report', label: tm('bSurveyNpsReportMenu'), icon: <ThumbsUp className="w-4 h-4" /> },
     { key: 'beauty-survey-comments-report', label: tm('bSurveyCommentsReportMenu'), icon: <MessageSquare className="w-4 h-4" /> },
-  ].filter((item) => !isReportTabHiddenByParams(item.key, reportMenuParams));
+  ].filter((item) => ALWAYS_VISIBLE_BEAUTY_REPORTS.has(item.key) || !isReportTabHiddenByParams(item.key, reportMenuParams));
 }
 
 function resolveInitialReportTab(
@@ -2085,6 +2095,10 @@ export function ReportsModule({
   useEffect(() => {
     // initialReportTab ile açılan sekmeleri koruyoruz (örn. anket sonuç raporu butonu)
     if (initialReportTab && selectedTab === initialReportTab) {
+      return;
+    }
+    // Her zaman görünür güzellik raporları için yönlendirme yapma
+    if (ALWAYS_VISIBLE_BEAUTY_REPORTS.has(selectedTab)) {
       return;
     }
     if (
