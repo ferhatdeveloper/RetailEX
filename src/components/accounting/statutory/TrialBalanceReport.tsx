@@ -4,10 +4,10 @@ import { useTheme } from '../../../contexts/ThemeContext';
 import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../ui/table';
 import { Button } from '../../ui/button';
-import { Download, RefreshCw, Filter } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { projectId, publicAnonKey } from '../../../utils/supabase/info';
-import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';
+import { Card } from '../../ui/card';
 import { cn } from '../../../lib/utils';
 
 interface TrialBalanceItem {
@@ -21,7 +21,7 @@ interface TrialBalanceItem {
 }
 
 export function TrialBalanceReport() {
-    const { t } = useLanguage();
+    const { tm } = useLanguage();
     const { darkMode } = useTheme();
     const { selectedFirm, selectedPeriod } = useFirmaDonem();
 
@@ -39,7 +39,6 @@ export function TrialBalanceReport() {
 
         setLoading(true);
         try {
-            // Call the RPC function
             const { data: result, error } = await fetch(`https://${projectId}.supabase.co/rest/v1/rpc/get_trial_balance`, {
                 method: 'POST',
                 headers: {
@@ -59,13 +58,12 @@ export function TrialBalanceReport() {
 
         } catch (error: any) {
             console.error('Mizan yüklenirken hata:', error);
-            toast.error('Mizan raporu alınamadı: ' + (error.message || 'Bilinmeyen hata'));
+            toast.error(`${tm('accReportLoadFailed')}: ${error?.message || String(error)}`);
         } finally {
             setLoading(false);
         }
     };
 
-    // Calculate Grand Totals
     const totals = data.reduce((acc, item) => ({
         debit: acc.debit + item.total_debit,
         credit: acc.credit + item.total_credit,
@@ -77,19 +75,23 @@ export function TrialBalanceReport() {
         return new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
     };
 
+    const subtitle = tm('accTrialBalanceSubtitle')
+        .replace('{firm}', selectedFirm?.name || '')
+        .replace('{period}', selectedPeriod?.name || '');
+
     return (
-        <div className="h-full flex flex-col p-4 gap-4">
+        <div className={`h-full flex flex-col p-4 gap-4 ${darkMode ? 'text-gray-100' : ''}`}>
             <div className="flex items-center justify-between">
                 <div>
-                    <h2 className="text-2xl font-bold tracking-tight">Mizan Raporu</h2>
+                    <h2 className="text-2xl font-bold tracking-tight">{tm('accTrialBalanceTitle')}</h2>
                     <p className="text-sm text-gray-500">
-                        {selectedFirm?.name} - {selectedPeriod?.name} Dönemi Genel Mizanı
+                        {subtitle}
                     </p>
                 </div>
                 <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
                         <RefreshCw className={cn("w-4 h-4 mr-2", loading && "animate-spin")} />
-                        Yenile
+                        {tm('refresh')}
                     </Button>
                     <Button variant="outline" size="sm">
                         <Download className="w-4 h-4 mr-2" />
@@ -103,22 +105,22 @@ export function TrialBalanceReport() {
                     <Table>
                         <TableHeader className="sticky top-0 bg-white z-10 shadow-sm">
                             <TableRow>
-                                <TableHead className="w-[150px]">Hesap Kodu</TableHead>
-                                <TableHead>Hesap Adı</TableHead>
-                                <TableHead className="text-right bg-blue-50/50">Toplam Borç</TableHead>
-                                <TableHead className="text-right bg-blue-50/50">Toplam Alacak</TableHead>
-                                <TableHead className="text-right bg-green-50/50">Borç Bakiye</TableHead>
-                                <TableHead className="text-right bg-green-50/50">Alacak Bakiye</TableHead>
+                                <TableHead className="w-[150px]">{tm('accAccountCode')}</TableHead>
+                                <TableHead>{tm('accAccountName')}</TableHead>
+                                <TableHead className="text-right bg-blue-50/50">{tm('accTotalDebit')}</TableHead>
+                                <TableHead className="text-right bg-blue-50/50">{tm('accTotalCredit')}</TableHead>
+                                <TableHead className="text-right bg-green-50/50">{tm('accDebitBalance')}</TableHead>
+                                <TableHead className="text-right bg-green-50/50">{tm('accCreditBalance')}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {loading && data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={6} className="text-center py-8">Yükleniyor...</TableCell>
+                                    <TableCell colSpan={6} className="text-center py-8">{tm('loading')}</TableCell>
                                 </TableRow>
                             ) : data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={6} className="text-center py-8 text-gray-500">Kayıt bulunamadı.</TableCell>
+                                    <TableCell colSpan={6} className="text-center py-8 text-gray-500">{tm('noDataFound')}</TableCell>
                                 </TableRow>
                             ) : (
                                 data.map((item) => (
@@ -140,12 +142,11 @@ export function TrialBalanceReport() {
                     </Table>
                 </div>
 
-                {/* Footer Totals */}
                 <div className="bg-gray-100 border-t p-2">
                     <Table>
                         <TableBody>
                             <TableRow className="hover:bg-transparent">
-                                <TableCell className="font-bold w-[300px]">GENEL TOPLAM</TableCell>
+                                <TableCell className="font-bold w-[300px]">{tm('accGrandTotal')}</TableCell>
                                 <TableCell className="text-right font-bold w-[150px]">{formatMoney(totals.debit)}</TableCell>
                                 <TableCell className="text-right font-bold w-[150px]">{formatMoney(totals.credit)}</TableCell>
                                 <TableCell className="text-right font-bold w-[150px] text-blue-700">{formatMoney(totals.balDebit)}</TableCell>
@@ -158,4 +159,3 @@ export function TrialBalanceReport() {
         </div>
     );
 }
-

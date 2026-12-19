@@ -9,11 +9,13 @@
 import { useState, useEffect } from 'react';
 import { Scale, Download, Printer, RefreshCw, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import { FinancialReportsService, type BalanceSheetData, formatMoney, formatPercent } from '../../../services/financialReportsService';
 import { toast } from 'sonner';
 
 export function BalanceSheetReport() {
   const { selectedFirma, selectedDonem } = useFirmaDonem();
+  const { tm } = useLanguage();
   
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<BalanceSheetData | null>(null);
@@ -24,7 +26,7 @@ export function BalanceSheetReport() {
    */
   const loadReport = async () => {
     if (!selectedFirma || !selectedDonem) {
-      toast.error('❌ Firma ve dönem seçilmeli!');
+      toast.error(tm('accSelectFirmPeriod'));
       return;
     }
     
@@ -40,18 +42,18 @@ export function BalanceSheetReport() {
       setData(result);
       
       if (result.dengeli) {
-        toast.success('✅ Bilanço hazırlandı!', {
+        toast.success(tm('accReportReady'), {
           description: `Aktif = Pasif: ${formatMoney(result.toplam_aktif)} IQD`
         });
       } else {
-        toast.warning('⚠️ Bilanço dengesiz!', {
+        toast.warning(tm('accUnbalancedWarn'), {
           description: `Fark: ${formatMoney(Math.abs(result.fark))} IQD`
         });
       }
       
     } catch (error: any) {
       console.error('[BalanceSheet] Load error:', error);
-      toast.error('❌ Rapor yüklenemedi!', {
+      toast.error(tm('accReportLoadFailed'), {
         description: error.message
       });
     } finally {
@@ -88,7 +90,7 @@ export function BalanceSheetReport() {
         <div className="flex items-center gap-3">
           <Scale className="w-8 h-8 text-blue-600" />
           <div>
-            <h2 className="text-2xl">Bilanço</h2>
+            <h2 className="text-2xl">{tm('accBalanceSheet')}</h2>
             <p className="text-sm text-gray-500">
               {selectedFirma?.firma_adi} - {selectedDonem?.donem_adi}
             </p>
@@ -102,7 +104,7 @@ export function BalanceSheetReport() {
             className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Yenile
+            {tm('refresh')}
           </button>
           
           <button
@@ -110,7 +112,7 @@ export function BalanceSheetReport() {
             className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded hover:bg-gray-50 transition-colors"
           >
             <Printer className="w-4 h-4" />
-            Yazdır
+            {tm('print')}
           </button>
           
           <button
@@ -127,7 +129,7 @@ export function BalanceSheetReport() {
       <div className="bg-white rounded-lg border p-4">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-sm text-gray-600 mb-1">Bilanço Tarihi</label>
+            <label className="block text-sm text-gray-600 mb-1">{tm('accBalanceSheetDate')}</label>
             <input
               type="date"
               value={bitisTarihi}
@@ -142,7 +144,7 @@ export function BalanceSheetReport() {
               disabled={loading}
               className="w-full px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 transition-colors"
             >
-              Raporu Hazırla
+              {tm('accPrepareReport')}
             </button>
           </div>
         </div>
@@ -152,17 +154,17 @@ export function BalanceSheetReport() {
       {data && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <div className="text-sm text-blue-700 mb-1">Toplam Aktif</div>
+            <div className="text-sm text-blue-700 mb-1">{tm('accTotalAssets')}</div>
             <div className="text-2xl text-blue-900">{formatMoney(data.toplam_aktif)} IQD</div>
           </div>
           
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-            <div className="text-sm text-red-700 mb-1">Toplam Pasif</div>
+            <div className="text-sm text-red-700 mb-1">{tm('accTotalLiabilitiesEquity')}</div>
             <div className="text-2xl text-red-900">{formatMoney(data.toplam_pasif)} IQD</div>
           </div>
           
           <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
-            <div className="text-sm text-purple-700 mb-1">Özkaynaklar</div>
+            <div className="text-sm text-purple-700 mb-1">{tm('accEquity')}</div>
             <div className="text-2xl text-purple-900">{formatMoney(data.ozkaynaklar.toplam)} IQD</div>
             <div className="text-xs text-purple-600 mt-1">
               {data.toplam_pasif > 0 ? formatPercent((data.ozkaynaklar.toplam / data.toplam_pasif) * 100) : '0%'}
@@ -179,11 +181,11 @@ export function BalanceSheetReport() {
                 <AlertCircle className="w-5 h-5 text-red-600" />
               )}
               <div className={`text-sm ${data.dengeli ? 'text-green-700' : 'text-red-700'}`}>
-                Durum
+                {tm('status') || 'Status'}
               </div>
             </div>
             <div className={`text-lg ${data.dengeli ? 'text-green-900' : 'text-red-900'}`}>
-              {data.dengeli ? 'Dengeli ✓' : `Fark: ${formatMoney(Math.abs(data.fark))} IQD`}
+              {data.dengeli ? tm('accBalancedOk') : `${tm('difference') || 'Diff'}: ${formatMoney(Math.abs(data.fark))} IQD`}
             </div>
           </div>
         </div>
@@ -194,26 +196,26 @@ export function BalanceSheetReport() {
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <RefreshCw className="w-8 h-8 animate-spin text-blue-600" />
-            <span className="ml-3 text-gray-600">Bilanço hesaplanıyor...</span>
+            <span className="ml-3 text-gray-600">{tm('loading')}</span>
           </div>
         ) : !data ? (
           <div className="text-center py-12 text-gray-500">
             <Scale className="w-12 h-12 mx-auto mb-3 opacity-50" />
-            <p>Bilanço henüz hazırlanmadı</p>
+            <p>{tm('noDataFound') || tm('accBalanceSheet')}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2">
             {/* AKTİF (Sol Taraf) */}
             <div className="border-r border-gray-200">
               <div className="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-4 py-3">
-                <h3 className="font-semibold">AKTİF (Varlıklar)</h3>
+                <h3 className="font-semibold">{tm('accAssets')}</h3>
               </div>
               
               <div className="divide-y divide-gray-200">
                 {/* Dönen Varlıklar */}
                 <div className="p-4 bg-blue-50">
                   <div className="flex justify-between font-semibold text-blue-900">
-                    <span>DÖNEN VARLIKLAR</span>
+                    <span>{tm('accCurrentAssets')}</span>
                     <span>{formatMoney(data.donen_varliklar.toplam)} IQD</span>
                   </div>
                 </div>
@@ -242,7 +244,7 @@ export function BalanceSheetReport() {
                   <div className="px-4 py-2 pl-8 flex justify-between hover:bg-gray-50">
                     <span className="text-sm">
                       <span className="text-gray-500 font-mono text-xs mr-2">120</span>
-                      Alıcılar
+                      {tm('accReceivables')}
                     </span>
                     <span className="text-sm">{formatMoney(data.donen_varliklar.alicilar)}</span>
                   </div>
@@ -263,7 +265,7 @@ export function BalanceSheetReport() {
                   <>
                     <div className="p-4 bg-blue-50">
                       <div className="flex justify-between font-semibold text-blue-900">
-                        <span>DURAN VARLIKLAR</span>
+                        <span>{tm('accNonCurrentAssets')}</span>
                         <span>{formatMoney(data.duran_varliklar.toplam)} IQD</span>
                       </div>
                     </div>
@@ -272,7 +274,7 @@ export function BalanceSheetReport() {
                       <div className="px-4 py-2 pl-8 flex justify-between hover:bg-gray-50">
                         <span className="text-sm">
                           <span className="text-gray-500 font-mono text-xs mr-2">253</span>
-                          Demirbaşlar
+                          {tm('accFixedAssets')}
                         </span>
                         <span className="text-sm">{formatMoney(data.duran_varliklar.demirbaslar)}</span>
                       </div>
@@ -293,7 +295,7 @@ export function BalanceSheetReport() {
                 {/* Toplam Aktif */}
                 <div className="p-4 bg-gradient-to-r from-blue-700 to-blue-800 text-white">
                   <div className="flex justify-between font-bold">
-                    <span>TOPLAM AKTİF</span>
+                    <span>{tm('accTotalAssets')}</span>
                     <span>{formatMoney(data.toplam_aktif)} IQD</span>
                   </div>
                 </div>
@@ -303,7 +305,7 @@ export function BalanceSheetReport() {
             {/* PASİF (Sağ Taraf) */}
             <div>
               <div className="bg-gradient-to-r from-red-600 to-red-700 text-white px-4 py-3">
-                <h3 className="font-semibold">PASİF (Kaynaklar)</h3>
+                <h3 className="font-semibold">{tm('accLiabilitiesEquity')}</h3>
               </div>
               
               <div className="divide-y divide-gray-200">
@@ -312,7 +314,7 @@ export function BalanceSheetReport() {
                   <>
                     <div className="p-4 bg-red-50">
                       <div className="flex justify-between font-semibold text-red-900">
-                        <span>KISA VADELİ BORÇLAR</span>
+                        <span>{tm('accShortTermLiabilities')}</span>
                         <span>{formatMoney(data.kisa_vadeli_borclar.toplam)} IQD</span>
                       </div>
                     </div>
@@ -331,7 +333,7 @@ export function BalanceSheetReport() {
                       <div className="px-4 py-2 pl-8 flex justify-between hover:bg-gray-50">
                         <span className="text-sm">
                           <span className="text-gray-500 font-mono text-xs mr-2">320</span>
-                          Satıcılar
+                          {tm('accPayables')}
                         </span>
                         <span className="text-sm">{formatMoney(data.kisa_vadeli_borclar.saticilar)}</span>
                       </div>
@@ -354,7 +356,7 @@ export function BalanceSheetReport() {
                   <>
                     <div className="p-4 bg-red-50">
                       <div className="flex justify-between font-semibold text-red-900">
-                        <span>UZUN VADELİ BORÇLAR</span>
+                        <span>{tm('accLongTermLiabilities')}</span>
                         <span>{formatMoney(data.uzun_vadeli_borclar.toplam)} IQD</span>
                       </div>
                     </div>
@@ -374,7 +376,7 @@ export function BalanceSheetReport() {
                 {/* Özkaynaklar */}
                 <div className="p-4 bg-purple-50">
                   <div className="flex justify-between font-semibold text-purple-900">
-                    <span>ÖZKAYNAKLAR</span>
+                    <span>{tm('accEquity')}</span>
                     <span>{formatMoney(data.ozkaynaklar.toplam)} IQD</span>
                   </div>
                 </div>
@@ -405,7 +407,7 @@ export function BalanceSheetReport() {
                       <span className="text-gray-500 font-mono text-xs mr-2">
                         {data.ozkaynaklar.donem_net_kari >= 0 ? '590' : '591'}
                       </span>
-                      Dönem Net {data.ozkaynaklar.donem_net_kari >= 0 ? 'Karı' : 'Zararı'}
+                      {data.ozkaynaklar.donem_net_kari >= 0 ? tm('accPeriodNetProfitLabel') : tm('accPeriodNetLossLabel')}
                     </span>
                     <span className={`text-sm ${
                       data.ozkaynaklar.donem_net_kari >= 0 ? 'text-green-700' : 'text-red-700'
@@ -418,7 +420,7 @@ export function BalanceSheetReport() {
                 {/* Toplam Pasif */}
                 <div className="p-4 bg-gradient-to-r from-red-700 to-red-800 text-white">
                   <div className="flex justify-between font-bold">
-                    <span>TOPLAM PASİF</span>
+                    <span>{tm('accTotalLiabilitiesEquity')}</span>
                     <span>{formatMoney(data.toplam_pasif)} IQD</span>
                   </div>
                 </div>
@@ -441,7 +443,7 @@ export function BalanceSheetReport() {
             )}
             <div>
               <div className={`font-semibold ${data.dengeli ? 'text-green-900' : 'text-red-900'}`}>
-                {data.dengeli ? '✓ Bilanço Dengeli' : '✗ Bilanço Dengesiz!'}
+                {data.dengeli ? tm('accBalancedOk') : tm('accUnbalancedWarn')}
               </div>
               <div className={`text-sm ${data.dengeli ? 'text-green-700' : 'text-red-700'}`}>
                 {data.dengeli 
@@ -460,7 +462,7 @@ export function BalanceSheetReport() {
           <Scale className="w-5 h-5 text-blue-600 mt-0.5" />
           <div className="text-sm text-blue-900">
             <p className="mb-2">
-              <strong>Bilanço Nedir?</strong> İşletmenin belirli tarihteki varlıklarını (AKTİF) ve kaynaklarını (PASİF) gösteren tablodur.
+              <strong>{tm('accBalanceSheet')}</strong>
             </p>
             <ul className="space-y-1 text-xs">
               <li>• <strong>AKTİF:</strong> İşletmenin sahip olduğu varlıklar (kasa, bankalar, stoklar, demirbaşlar)</li>

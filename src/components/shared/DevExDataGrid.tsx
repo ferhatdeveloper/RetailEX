@@ -1382,8 +1382,11 @@ function DateRangeFilterMenu({ column, onClose }: FilterMenuProps) {
 
   return (
     <div
+      data-devex-filter-menu
       className="bg-white border border-gray-300 rounded shadow-xl w-[300px] flex flex-col overflow-hidden"
       onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
     >
       <div className="shrink-0 px-2 py-1.5 border-b border-gray-200 bg-[#E3F2FD]">
         <span className="text-[10px] font-semibold text-gray-700">{tm('gridFilterDateFilter')}</span>
@@ -1713,9 +1716,12 @@ function ValueListFilterMenu({ column, onClose }: FilterMenuProps) {
 
   return (
     <div
+      data-devex-filter-menu
       className="bg-white border border-gray-300 rounded shadow-xl w-[300px] flex flex-col overflow-hidden"
       style={{ height: Math.min(FILTER_MENU_HEIGHT, window.innerHeight - 16) }}
       onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
     >
       <div className="shrink-0 px-2 py-1.5 border-b border-gray-200 bg-[#E3F2FD]">
         <span className="text-[10px] font-semibold text-gray-700">{tm('filterType')}</span>
@@ -1747,8 +1753,11 @@ function ValueListFilterMenu({ column, onClose }: FilterMenuProps) {
       </div>
 
       <div
-        className="panel-menu-scroll shrink-0 border-b border-gray-200 bg-white"
+        className="panel-menu-scroll shrink-0 border-b border-gray-200 bg-white overflow-y-auto"
         style={{ height: filterListHeight }}
+        onWheel={(e) => e.stopPropagation()}
+        onScroll={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
       >
         {filteredEntries.length === 0 ? (
           <div className="p-4 text-[10px] text-gray-400 text-center">{tm('noDataFound')}</div>
@@ -2463,7 +2472,21 @@ export function DevExDataGrid<T>({
 
   useEffect(() => {
     if (!openFilterColumn) return;
-    const onScrollOrResize = () => closeFilterMenu();
+    /** Capture scroll: filtre listesi kaydırınca menüyü kapatma (wheel/scrollbar). */
+    const onScrollOrResize = (e: Event) => {
+      if (e.type === 'scroll') {
+        const t = e.target;
+        if (
+          t instanceof Element &&
+          (t.closest?.('[data-devex-filter-menu]') ||
+            t.classList?.contains('panel-menu-scroll') ||
+            t.closest?.('.panel-menu-scroll'))
+        ) {
+          return;
+        }
+      }
+      closeFilterMenu();
+    };
     window.addEventListener('scroll', onScrollOrResize, true);
     window.addEventListener('resize', onScrollOrResize);
     return () => {
@@ -3616,9 +3639,11 @@ export function DevExDataGrid<T>({
             onMouseDown={closeFilterMenu}
           >
             <div
+              data-devex-filter-menu
               className="absolute"
               style={{ top: filterMenuAnchor.top, left: filterMenuAnchor.left }}
               onMouseDown={(e) => e.stopPropagation()}
+              onWheel={(e) => e.stopPropagation()}
             >
               <FilterMenu key={openFilterColumn} column={portalFilterColumn} onClose={closeFilterMenu} />
             </div>

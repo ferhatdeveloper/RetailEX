@@ -133,14 +133,14 @@ export function GeneralLedgerMizan() {
             <div className="flex-1 overflow-auto p-6">
                 <div className="border border-gray-300 rounded-xl overflow-hidden shadow-sm p-3">
                     {loading ? (
-                        <p className="text-sm text-gray-500 py-12 text-center">Yükleniyor…</p>
+                        <p className="text-sm text-gray-500 py-12 text-center">{tm('loading')}</p>
                     ) : (
                         <ReportColumnTable
                             data={data}
                             columns={columns}
                             height={560}
                             storageNamespace="accounting-general-ledger-mizan"
-                            footerLabel="GENEL TOPLAM"
+                            footerLabel={tm('accGrandTotal')}
                         />
                     )}
                 </div>

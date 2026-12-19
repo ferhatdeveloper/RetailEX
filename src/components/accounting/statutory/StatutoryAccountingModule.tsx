@@ -1,5 +1,6 @@
 ﻿import React, { useState } from 'react';
 import { useTheme } from '../../../contexts/ThemeContext';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs';
 import { Button } from '../../ui/button';
 import { Plus } from 'lucide-react';
@@ -12,6 +13,7 @@ import { TrialBalanceReport } from './TrialBalanceReport';
 
 export function StatutoryAccountingModule() {
   const { darkMode } = useTheme();
+  const { tm } = useLanguage();
 
   const [activeTab, setActiveTab] = useState('chart');
   const [showNewFicheModal, setShowNewFicheModal] = useState(false);
@@ -32,16 +34,16 @@ export function StatutoryAccountingModule() {
         }`}
       >
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Resmi Muhasebe</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{tm('accStatutoryTitle')}</h1>
           <p className={`text-sm mt-1 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-            Tek Düzen Hesap Planı ve Yevmiye Fişleri
+            {tm('accStatutorySubtitle')}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {activeTab === 'fiches' && (
             <Button onClick={() => setShowNewFicheModal(true)} className="bg-blue-600 hover:bg-blue-700">
               <Plus className="w-4 h-4 mr-2" />
-              Yeni Fiş
+              {tm('accNewFiche')}
             </Button>
           )}
         </div>
@@ -55,19 +57,19 @@ export function StatutoryAccountingModule() {
             }`}
           >
             <TabsTrigger value="chart" className={tabTriggerClass}>
-              Hesap Planı
+              {tm('accTabChart')}
             </TabsTrigger>
             <TabsTrigger value="fiches" className={tabTriggerClass}>
-              Fiş İşlemleri
+              {tm('accTabVouchers')}
             </TabsTrigger>
             <TabsTrigger value="ledger" className={tabTriggerClass}>
-              Muavin Defter
+              {tm('accTabLedger')}
             </TabsTrigger>
             <TabsTrigger value="trial_balance" className={tabTriggerClass}>
-              Mizan
+              {tm('accTabTrialBalance')}
             </TabsTrigger>
             <TabsTrigger value="declarations" className={tabTriggerClass}>
-              Beyannameler
+              {tm('accTabDeclarations')}
             </TabsTrigger>
           </TabsList>
 
@@ -85,7 +87,7 @@ export function StatutoryAccountingModule() {
               <TrialBalanceReport />
             </TabsContent>
             <TabsContent value="declarations" className="h-full m-0 p-0">
-              <div className="p-8 text-center text-gray-500">Beyannameler modülü hazırlanıyor...</div>
+              <div className="p-8 text-center text-gray-500">{tm('accDeclarationsSoon')}</div>
             </TabsContent>
           </div>
         </Tabs>

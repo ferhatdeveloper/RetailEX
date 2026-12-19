@@ -67,6 +67,7 @@ const AccountItem = ({
     onEditAccount: (account: Account) => void,
     darkMode: boolean
 }) => {
+    const { tm } = useLanguage();
     const isExpanded = expanded.has(account.code);
     const hasChildren = account.children && account.children.length > 0;
 
@@ -129,16 +130,16 @@ const AccountItem = ({
                     <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => onAddSubAccount(account)}>
                             <Plus className="w-4 h-4 mr-2" />
-                            Alt Hesap Ekle
+                            {tm('accAddSubAccount')}
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => onEditAccount(account)}>
                             <Edit2 className="w-4 h-4 mr-2" />
-                            Düzenle
+                            {tm('edit')}
                         </DropdownMenuItem>
                         {!hasChildren && (
                             <DropdownMenuItem className="text-red-600">
                                 <Trash2 className="w-4 h-4 mr-2" />
-                                Sil
+                                {tm('delete')}
                             </DropdownMenuItem>
                         )}
                     </DropdownMenuContent>
@@ -167,7 +168,7 @@ const AccountItem = ({
 };
 
 export function ChartOfAccounts() {
-    const { t } = useLanguage();
+    const { tm } = useLanguage();
     const { darkMode } = useTheme();
 
     // Enterprise Context
@@ -290,7 +291,7 @@ export function ChartOfAccounts() {
                 is_detail: true,
             });
 
-            toast.success('Hesap oluşturuldu');
+            toast.success(tm('accAccountCreated'));
             setShowAddModal(false);
             loadAccounts();
         } catch (error: any) {
@@ -299,8 +300,7 @@ export function ChartOfAccounts() {
     };
 
     const handleEditAccount = (account: Account) => {
-        // Implement edit logic
-        toast.info(`${account.name} düzenlenecek`);
+        toast.info(`${account.name} — ${tm('edit')}`);
     };
 
     return (
@@ -311,7 +311,7 @@ export function ChartOfAccounts() {
                     <div className="relative flex-1">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                         <Input
-                            placeholder={(t as any).searchAccount || "Hesap kodu veya adı ara..."}
+                            placeholder={tm('accSearchAccount')}
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="pl-9"
@@ -325,11 +325,11 @@ export function ChartOfAccounts() {
                 <div className="flex items-center gap-2">
                     <Button variant="outline" className="gap-2">
                         <Download className="w-4 h-4" />
-                        {(t as any).exportExcel || "Excel"}
+                        Excel
                     </Button>
                     <Button className="gap-2 bg-blue-600 hover:bg-blue-700 text-white" disabled={loading}>
                         <Plus className="w-4 h-4" />
-                        {(t as any).newAccount || "Yeni Ana Hesap"}
+                        {tm('accNewMainAccount')}
                     </Button>
                 </div>
             </div>
@@ -341,17 +341,17 @@ export function ChartOfAccounts() {
                     <div className={`flex items-center px-4 py-2 text-xs font-semibold uppercase tracking-wider ${darkMode ? 'bg-gray-800 text-gray-400' : 'bg-gray-100 text-gray-500'}`}>
                         <div className="w-8"></div> {/* Spacer for toggle/icon */}
                         <div className="w-8"></div> {/* Spacer for folder icon */}
-                        <div className="flex-1">Hesap Kodu / Adı</div>
-                        <div className="w-32 text-right mr-12">Bakiye</div>
+                        <div className="flex-1">{tm('accAccountCodeName')}</div>
+                        <div className="w-32 text-right mr-12">{tm('balance')}</div>
                     </div>
 
                     {/* List */}
                     <div className="pb-4">
                         {loading ? (
-                            <div className="p-8 text-center text-gray-500">Hesap planı yükleniyor...</div>
+                            <div className="p-8 text-center text-gray-500">{tm('accChartLoading')}</div>
                         ) : accounts.length === 0 ? (
                             <div className="p-8 text-center text-gray-500">
-                                {selectedFirm ? 'Hesap bulunamadı veya henüz oluşturulmadı.' : 'Lütfen Firma ve Dönem seçiniz.'}
+                                {selectedFirm ? tm('accChartEmpty') : tm('accSelectFirmPeriod')}
                             </div>
                         ) : (
                             accounts.map(account => (
@@ -374,18 +374,18 @@ export function ChartOfAccounts() {
             <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Yeni Alt Hesap Ekle</DialogTitle>
+                        <DialogTitle>{tm('accNewSubAccount')}</DialogTitle>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <div className="grid gap-2">
-                            <Label>Üst Hesap</Label>
+                            <Label>{tm('accParentAccount')}</Label>
                             <div className={`p-2 rounded border ${darkMode ? 'bg-gray-800 border-gray-700' : 'bg-gray-100 border-gray-200'}`}>
                                 <span className="font-mono font-bold mr-2">{selectedParent?.code}</span>
                                 <span>{selectedParent?.name}</span>
                             </div>
                         </div>
                         <div className="grid gap-2">
-                            <Label>Hesap Kodu</Label>
+                            <Label>{tm('accAccountCode')}</Label>
                             <Input
                                 value={newAccountCode}
                                 onChange={(e) => setNewAccountCode(e.target.value)}
@@ -393,17 +393,17 @@ export function ChartOfAccounts() {
                             />
                         </div>
                         <div className="grid gap-2">
-                            <Label>Hesap Adı</Label>
+                            <Label>{tm('accAccountName')}</Label>
                             <Input
                                 value={newAccountName}
                                 onChange={(e) => setNewAccountName(e.target.value)}
-                                placeholder="Örn: AKBANK hesabı"
+                                placeholder={tm('accAccountName')}
                             />
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setShowAddModal(false)}>İptal</Button>
-                        <Button onClick={createAccount}>Kaydet</Button>
+                        <Button variant="outline" onClick={() => setShowAddModal(false)}>{tm('cancel')}</Button>
+                        <Button onClick={createAccount}>{tm('save')}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

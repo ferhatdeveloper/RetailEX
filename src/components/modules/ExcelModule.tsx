@@ -10,7 +10,7 @@ import {
   FileSpreadsheet, Download, Upload, CheckCircle, XCircle,
   AlertCircle, Loader2, Package, Users, Layers, Wrench,
   Truck, Tag, BarChart3, ChevronRight, RefreshCw, Info, Calendar, CreditCard,
-  TrendingUp, ArrowRightLeft
+  TrendingUp, ArrowRightLeft, ClipboardList
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { usePermission } from '../../shared/hooks/usePermission';
@@ -30,6 +30,7 @@ import { beautyService } from '../../services/beautyService';
 import type { BeautyService } from '../../types/beauty';
 import type { Product } from '../../core/types';
 import { stockMovementAPI } from '../../services/stockMovementAPI';
+import { applyStockCountFromExcelRows } from '../../services/stockCountExcelApply';
 import { CariDevirExcelImportModule } from '../trading/contacts/CariDevirExcelImportModule';
 
 // ─── Tip tanımları ────────────────────────────────────────────────────────────
@@ -37,6 +38,7 @@ import { CariDevirExcelImportModule } from '../trading/contacts/CariDevirExcelIm
 type EntityType =
   | 'products'
   | 'price-updates'
+  | 'stock-count'
   | 'current-accounts'
   | 'variants'
   | 'services'
@@ -174,6 +176,26 @@ const TEMPLATES: Record<EntityType, { label: string; sheetName: string; sample: 
         'Mevcut Satış': '(sistem)',
         'Yeni Alış': 10,
         'Yeni Satış': '',
+      },
+    ],
+  },
+  'stock-count': {
+    label: 'Yıl Sonu Sayım',
+    sheetName: 'Yıl Sonu Sayım',
+    sample: [
+      {
+        'Ürün Kodu': 'URN-001',
+        'Barkod': '8690000000001',
+        'Ürün Adı': '(sistem)',
+        'Mevcut Stok': '(sistem)',
+        'Sayılan Miktar*': 10,
+      },
+      {
+        'Ürün Kodu': '',
+        'Barkod': '8690000000999',
+        'Ürün Adı': '(yalnızca barkod)',
+        'Mevcut Stok': '(sistem)',
+        'Sayılan Miktar*': 0,
       },
     ],
   },
@@ -414,6 +436,13 @@ function normalizeRowKeys(row: Record<string, any>, entityType: EntityType): Rec
     keyMap['image_url'] = 'Görsel URL';
     keyMap['Image URL'] = 'Görsel URL';
     keyMap['Mevcut stok'] = 'Mevcut Stok';
+    keyMap['Current Stock'] = 'Mevcut Stok';
+  } else if (entityType === 'stock-count') {
+    keyMap['Product Code'] = 'Ürün Kodu';
+    keyMap['Barcode'] = 'Barkod';
+    keyMap['Counted Qty'] = 'Sayılan Miktar*';
+    keyMap['Counted Qty*'] = 'Sayılan Miktar*';
+    keyMap['Sayılan miktar'] = 'Sayılan Miktar*';
     keyMap['Current Stock'] = 'Mevcut Stok';
   } else if (entityType === 'price-updates') {
     /** Alternatif sütun başlıkları — kullanıcı dışa aktarımdaki satış/alış yıldızlı kolonları getirebilir */
@@ -855,6 +884,24 @@ async function exportPriceUpdates(): Promise<void> {
     'Fiyat Güncelleme',
     data,
     `Fiyat_Guncelleme_${new Date().toISOString().split('T')[0]}.xlsx`
+  );
+}
+
+/** Yıl sonu sayım şablonu: mevcut stok bilgi amaçlı; Sayılan Miktar* doldurulur. */
+async function exportStockCount(): Promise<void> {
+  const products = await productAPI.getAll();
+  if (products.length === 0) throw new Error('Dışa aktarılacak ürün bulunamadı.');
+  const data = products.map(p => ({
+    'Ürün Kodu': p.code || '',
+    'Barkod': p.barcode || '',
+    'Ürün Adı': p.name || '',
+    'Mevcut Stok': p.stock ?? 0,
+    'Sayılan Miktar*': '',
+  }));
+  await saveExcelOrThrow(
+    'Yıl Sonu Sayım',
+    data,
+    `Yil_Sonu_Sayim_${new Date().toISOString().split('T')[0]}.xlsx`
   );
 }
 
@@ -1378,6 +1425,35 @@ async function importPriceUpdates(rows: any[], options?: ImportRunOptions): Prom
 
   log?.(`[END] Fiyat güncelleme bitti. Başarılı: ${result.success}, Hatalı: ${result.failed}`);
   return result;
+}
+
+/**
+ * Yıl sonu sayım: Excel miktarı = sayılan stok.
+ * Fark 26/50 fişi ile yazılır; mevcut stoğun üzerine eklemez.
+ */
+async function importStockCount(rows: any[], options?: ImportRunOptions): Promise<ImportResult> {
+  const log = options?.onLog;
+  log?.(`[START] Yıl sonu sayım aktarımı. Satır: ${rows.length}`);
+  const applied = await applyStockCountFromExcelRows(rows as Record<string, unknown>[], { onLog: log });
+  const errors = applied.errors.map((e) => ({
+    row: e.row,
+    message:
+      e.message === 'NO_STORE'
+        ? 'Aktif mağaza/depo yok'
+        : e.message === 'PRODUCT_NOT_FOUND'
+          ? 'Ürün bulunamadı'
+          : e.message,
+  }));
+  log?.(
+    `[END] Sayım bitti. Başarılı: ${applied.success}, Hatalı: ${applied.failed}, fazla: ${applied.surplus}, eksi: ${applied.shortage}` +
+      (applied.ficheNo ? ` | Fiş: ${applied.ficheNo}` : '')
+  );
+  return {
+    total: applied.total,
+    success: applied.success,
+    failed: applied.failed,
+    errors,
+  };
 }
 
 async function importProducts(rows: any[], options?: ImportRunOptions): Promise<ImportResult> {
@@ -1939,6 +2015,18 @@ const TABS: TabConfig[] = [
       'Yalnızca alış ve satış fiyatlarını günceller; diğer ürün alanlarına dokunmaz. Eşleştirme barkod veya ürün kodu ile yapılır. Boş bırakılan "Yeni Alış" / "Yeni Satış" hücresi atlanır (silmez). Bulunamayan ürünler hata listesine yazılır — yeni ürün eklenmez. Sayfa adı "Fiyat Güncelleme" olmalı.',
   },
   {
+    id: 'stock-count',
+    label: 'stockCountExcelEntities',
+    icon: ClipboardList,
+    color: 'text-teal-600',
+    bgColor: 'bg-teal-50',
+    borderColor: 'border-teal-200',
+    exportFn: exportStockCount,
+    importFn: importStockCount,
+    importNote:
+      'Excel’deki «Sayılan Miktar*» = fiziksel sayım. Sistem farkı Sayım Fazlası (26) / Eksiği (50) fişi ile yazar; stoğu üzerine eklemez, sayılana ayarlar. Sayfa adı «Yıl Sonu Sayım» olmalı. Ürün kartı oluşturmaz.',
+  },
+  {
     id: 'current-accounts',
     label: 'currentAccountsEntities',
     icon: Users,
@@ -2135,7 +2223,7 @@ export function ExcelModule() {
       }
       // Aktarılan varlığa göre listeyi yenile — Ürün Yönetimi / Cari vb. güncel veriyi göstersin
       if (result.success > 0) {
-        if (tab.id === 'products' || tab.id === 'price-updates') loadProducts(true);
+        if (tab.id === 'products' || tab.id === 'price-updates' || tab.id === 'stock-count') loadProducts(true);
         else if (tab.id === 'current-accounts') loadCustomers();
       }
     } catch (err: any) {
@@ -2280,7 +2368,7 @@ export function ExcelModule() {
 
       if (retryResult.failed === 0) {
         showNotification({ type: 'success', message: `Satır ${originalRow} başarıyla aktarıldı.` });
-        if (tab.id === 'products' || tab.id === 'price-updates') loadProducts(true);
+        if (tab.id === 'products' || tab.id === 'price-updates' || tab.id === 'stock-count') loadProducts(true);
         else if (tab.id === 'current-accounts') loadCustomers();
       } else {
         showNotification({ type: 'error', message: `Satır ${originalRow} için hata devam ediyor.` });

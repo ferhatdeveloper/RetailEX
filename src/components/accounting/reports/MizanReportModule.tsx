@@ -35,7 +35,7 @@ export function MizanReportModule() {
    */
   const loadMizan = async () => {
     if (!selectedFirma || !selectedDonem) {
-      toast.error('❌ Firma ve dönem seçilmeli!');
+      toast.error(tm('accSelectFirmPeriod'));
       return;
     }
     
@@ -55,19 +55,19 @@ export function MizanReportModule() {
       setSummary(result.summary);
       
       if (result.summary.dengeli) {
-        toast.success('✅ Mizan dengeli!', {
-          description: `${result.lines.length} hesap, Toplam: ${formatMoney(result.summary.toplam_borc)} IQD`
+        toast.success(tm('accMizanBalanced'), {
+          description: `${result.lines.length} — ${formatMoney(result.summary.toplam_borc)} IQD`
         });
       } else {
-        toast.warning('⚠️ Mizan dengesiz!', {
-          description: `Fark: ${formatMoney(result.summary.fark)} IQD`
+        toast.warning(tm('accMizanUnbalanced'), {
+          description: `${formatMoney(result.summary.fark)} IQD`
         });
       }
       
     } catch (error: any) {
       console.error('[Mizan] Load error:', error);
-      toast.error('❌ Mizan yüklenemedi!', {
-        description: error.message
+      toast.error(tm('accReportLoadFailed'), {
+        description: error?.message || String(error)
       });
     } finally {
       setLoading(false);

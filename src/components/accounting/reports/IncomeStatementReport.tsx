@@ -9,6 +9,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { TrendingUp, Download, Printer, Calendar, RefreshCw, Banknote, TrendingDown } from 'lucide-react';
 import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import {
   FinancialReportsService,
   type IncomeStatementData,
@@ -21,6 +22,7 @@ import { ReportColumnTable, type ReportColumnTableCol } from '../../reports/shar
 
 export function IncomeStatementReport() {
   const { selectedFirma, selectedDonem } = useFirmaDonem();
+  const { tm } = useLanguage();
 
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<IncomeStatementData | null>(null);
@@ -32,7 +34,7 @@ export function IncomeStatementReport() {
    */
   const loadReport = async () => {
     if (!selectedFirma || !selectedDonem) {
-      toast.error('❌ Firma ve dönem seçilmeli!');
+      toast.error(tm('accSelectFirmPeriod'));
       return;
     }
 
@@ -48,13 +50,13 @@ export function IncomeStatementReport() {
 
       setData(result);
 
-      toast.success('✅ Gelir tablosu hazırlandı!', {
+      toast.success(tm('accReportReady'), {
         description: `Net ${result.donem_net_kari >= 0 ? 'Kar' : 'Zarar'}: ${formatMoney(Math.abs(result.donem_net_kari))} IQD`
       });
 
     } catch (error: any) {
       console.error('[IncomeStatement] Load error:', error);
-      toast.error('❌ Rapor yüklenemedi!', {
+      toast.error(tm('accReportLoadFailed'), {
         description: error.message
       });
     } finally {
@@ -97,21 +99,21 @@ export function IncomeStatementReport() {
     }));
     rows.push({
       hesap_kodu: '59',
-      hesap_adi: `DÖNEM NET ${data.donem_net_kari >= 0 ? 'KARI' : 'ZARARI'}`,
+      hesap_adi: data.donem_net_kari >= 0 ? tm('accPeriodNetProfitLabel') : tm('accPeriodNetLossLabel'),
       tutar: data.donem_net_kari,
       yuzde: data.donem_net_kari_yuzdesi,
       seviye: 1,
       grup: 'SONUC',
-      account_label: `DÖNEM NET ${data.donem_net_kari >= 0 ? 'KARI' : 'ZARARI'}`,
+      account_label: data.donem_net_kari >= 0 ? tm('accPeriodNetProfitLabel') : tm('accPeriodNetLossLabel'),
     });
     return rows;
-  }, [data]);
+  }, [data, tm]);
 
   const incomeColumns = useMemo<ReportColumnTableCol<IncomeGridRow>[]>(
     () => [
       {
         key: 'account_label',
-        header: 'Hesap',
+        header: tm('accAccount'),
         size: 280,
         cell: (line) => (
           <span className={line.seviye === 1 ? 'font-semibold' : 'pl-4 text-sm'}>
@@ -154,7 +156,7 @@ export function IncomeStatementReport() {
         <div className="flex items-center gap-3">
           <TrendingUp className="w-8 h-8 text-green-600" />
           <div>
-            <h2 className="text-2xl">Gelir Tablosu</h2>
+            <h2 className="text-2xl">{tm('accIncomeStatement')}</h2>
             <p className="text-sm text-gray-500">
               {selectedFirma?.firma_adi} - {selectedDonem?.donem_adi}
             </p>
@@ -168,7 +170,7 @@ export function IncomeStatementReport() {
             className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Yenile
+            {tm('refresh')}
           </button>
 
           <button
@@ -176,7 +178,7 @@ export function IncomeStatementReport() {
             className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded hover:bg-gray-50 transition-colors"
           >
             <Printer className="w-4 h-4" />
-            Yazdır
+            {tm('print')}
           </button>
 
           <button
@@ -193,7 +195,7 @@ export function IncomeStatementReport() {
       <div className="bg-white rounded-lg border p-4">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div>
-            <label className="block text-sm text-gray-600 mb-1">Başlangıç</label>
+            <label className="block text-sm text-gray-600 mb-1">{tm('startDate') || 'Start'}</label>
             <input
               type="date"
               value={baslangicTarihi}
@@ -203,7 +205,7 @@ export function IncomeStatementReport() {
           </div>
 
           <div>
-            <label className="block text-sm text-gray-600 mb-1">Bitiş</label>
+            <label className="block text-sm text-gray-600 mb-1">{tm('endDate') || 'End'}</label>
             <input
               type="date"
               value={bitisTarihi}
@@ -218,7 +220,7 @@ export function IncomeStatementReport() {
               disabled={loading}
               className="w-full px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 transition-colors"
             >
-              Raporu Hazırla
+              {tm('accPrepareReport')}
             </button>
           </div>
         </div>
@@ -230,7 +232,7 @@ export function IncomeStatementReport() {
           <div className="bg-white rounded-lg border p-4">
             <div className="flex items-center gap-2 mb-2">
               <Banknote className="w-5 h-5 text-blue-600" />
-              <div className="text-sm text-gray-600">Net Satışlar</div>
+              <div className="text-sm text-gray-600">{tm('accNetSales')}</div>
             </div>
             <div className="text-2xl">{formatMoney(data.net_satislar)} IQD</div>
             <div className="text-xs text-gray-500 mt-1">100%</div>
@@ -239,7 +241,7 @@ export function IncomeStatementReport() {
           <div className="bg-white rounded-lg border p-4">
             <div className="flex items-center gap-2 mb-2">
               <TrendingUp className="w-5 h-5 text-green-600" />
-              <div className="text-sm text-gray-600">Brüt Kar</div>
+              <div className="text-sm text-gray-600">{tm('accGrossProfit')}</div>
             </div>
             <div className="text-2xl text-green-600">{formatMoney(data.brut_kar)} IQD</div>
             <div className="text-xs text-gray-500 mt-1">{formatPercent(data.brut_kar_yuzdesi)}</div>
@@ -248,7 +250,7 @@ export function IncomeStatementReport() {
           <div className="bg-white rounded-lg border p-4">
             <div className="flex items-center gap-2 mb-2">
               <TrendingDown className="w-5 h-5 text-orange-600" />
-              <div className="text-sm text-gray-600">Toplam Giderler</div>
+              <div className="text-sm text-gray-600">{tm('accTotalExpenses')}</div>
             </div>
             <div className="text-2xl text-orange-600">{formatMoney(data.toplam_giderler)} IQD</div>
             <div className="text-xs text-gray-500 mt-1">
@@ -265,7 +267,7 @@ export function IncomeStatementReport() {
                 <TrendingDown className="w-5 h-5 text-red-600" />
               )}
               <div className={`text-sm ${data.donem_net_kari >= 0 ? 'text-green-700' : 'text-red-700'}`}>
-                Dönem Net {data.donem_net_kari >= 0 ? 'Karı' : 'Zararı'}
+                {data.donem_net_kari >= 0 ? tm('accPeriodNetProfitLabel') : tm('accPeriodNetLossLabel')}
               </div>
             </div>
             <div className={`text-2xl ${data.donem_net_kari >= 0 ? 'text-green-700' : 'text-red-700'}`}>
@@ -283,12 +285,12 @@ export function IncomeStatementReport() {
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <RefreshCw className="w-8 h-8 animate-spin text-blue-600" />
-            <span className="ml-3 text-gray-600">Gelir tablosu hesaplanıyor...</span>
+            <span className="ml-3 text-gray-600">{tm('loading')}</span>
           </div>
         ) : !data ? (
           <div className="text-center py-12 text-gray-500">
             <TrendingUp className="w-12 h-12 mx-auto mb-3 opacity-50" />
-            <p>Gelir tablosu henüz hazırlanmadı</p>
+            <p>{tm('noDataFound') || tm('accIncomeStatement')}</p>
           </div>
         ) : (
           <div className="p-4">
@@ -308,14 +310,13 @@ export function IncomeStatementReport() {
           <TrendingUp className="w-5 h-5 text-green-600 mt-0.5" />
           <div className="text-sm text-green-900">
             <p className="mb-2">
-              <strong>Gelir Tablosu Nedir?</strong> İşletmenin belirli dönemdeki gelir ve giderlerini, kar/zarar durumunu gösteren rapordur.
+              <strong>{tm('accIncomeStatement')}</strong>
             </p>
             <ul className="space-y-1 text-xs">
-              <li>• <strong>Net Satışlar:</strong> Brüt satışlar - İadeler</li>
-              <li>• <strong>Satılan Mal Maliyeti:</strong> Malların alış bedeli</li>
-              <li>• <strong>Brüt Kar:</strong> Net Satışlar - Maliyet (Kârlılık göstergesi)</li>
-              <li>• <strong>Faaliyet Giderleri:</strong> Personel, kira, pazarlama vs.</li>
-              <li>• <strong>Net Kar/Zarar:</strong> Tüm gelir ve giderler sonrası nihai sonuç</li>
+              <li>• <strong>{tm('accNetSales')}</strong></li>
+              <li>• <strong>{tm('accGrossProfit')}</strong></li>
+              <li>• <strong>{tm('accTotalExpenses')}</strong></li>
+              <li>• <strong>{tm('accPeriodNetProfit')}</strong></li>
             </ul>
           </div>
         </div>
