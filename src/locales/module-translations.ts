@@ -13606,6 +13606,8 @@ export const excelModuleTranslations = {
   bAvgTransaction: { tr: 'Ortalama İşlem', en: 'Avg Transaction', ar: 'متوسط العملية', ku: 'کرداری ناوەند' },
   bCategoryCount: { tr: 'Kategori Sayısı', en: 'Category Count', ar: 'عدد الفئات', ku: 'ژمارەی پۆل' },
   bDistribution: { tr: 'Dağılım', en: 'Distribution', ar: 'التوزيع', ku: 'دابەشکردن' },
+  bTransactionDistribution: { tr: 'İşlem Dağılımı', en: 'Transaction Distribution', ar: 'توزيع العمليات', ku: 'دابەشکردنی کردار' },
+  bRevenueByCategory: { tr: 'Kategori Geliri', en: 'Revenue by Category', ar: 'الإيرادات حسب الفئة', ku: 'داهات بەپێی پۆل' },
   bNoDataForPeriod: { tr: 'Bu dönem için veri yok', en: 'No data for this period', ar: 'لا توجد بيانات لهذه الفترة', ku: 'داتا بۆ ئەم ماوەیە نییە' },
 
   bCrcLoadFailed: { tr: 'Rapor alınamadı. Bağlantı zaman aşımına uğradı veya sorgu hata verdi.', en: 'The report could not be loaded. The connection timed out or the query failed.', ar: 'تعذر تحميل التقرير. انتهت المهلة أو فشل الاستعلام.', ku: 'ڕاپۆرت نەهات. کات تەواو بوو یان داواکاری شکستی هێنا.' },
