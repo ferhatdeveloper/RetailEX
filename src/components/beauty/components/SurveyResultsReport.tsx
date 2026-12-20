@@ -411,7 +411,10 @@ export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
                                                         <span className="w-6 font-bold text-gray-500">{star}★</span>
                                                         <div className="flex-1 h-1.5 rounded-full bg-gray-100 overflow-hidden">
                                                             <div
-                                                                className="h-full bg-violet-400 rounded-full"
+                                                                className={cn(
+                                                                    'h-full rounded-full',
+                                                                    star >= 4 ? 'bg-emerald-400' : star === 3 ? 'bg-amber-400' : 'bg-red-400',
+                                                                )}
                                                                 style={{ width: `${pct}%` }}
                                                             />
                                                         </div>
