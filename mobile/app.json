@@ -3,12 +3,7 @@
     "name": "RetailEX",
     "slug": "retailex-mobile",
     "version": "0.1.311",
-    "orientation": [
-      "portrait",
-      "landscape",
-      "landscape-left",
-      "landscape-right"
-    ],
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "retailex",
@@ -152,7 +147,8 @@
             "deploymentTarget": "16.4"
           }
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "owner": "ferhatnas"
   }
