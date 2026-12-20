@@ -30,12 +30,6 @@ function starBadgeClass(star: number): string {
     return 'bg-red-100 text-red-800 border-red-200';
 }
 
-function starBarColor(star: number): string {
-    if (star >= 4) return 'bg-emerald-400';
-    if (star === 3) return 'bg-amber-400';
-    if (star === 2) return 'bg-blue-400';
-    return 'bg-red-400';
-}
 
 export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
     const { tm, language } = useLanguage();
@@ -341,7 +335,7 @@ export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
                                     <div
                                         className={cn(
                                             'h-full rounded-full transition-all',
-                                            starBarColor(star),
+                                            star >= 4 ? 'bg-emerald-400' : star === 3 ? 'bg-amber-400' : star === 2 ? 'bg-blue-400' : 'bg-red-400',
                                         )}
                                         style={{ width: `${pct}%` }}
                                     />
@@ -421,7 +415,7 @@ export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
                                                             <div
                                                                 className={cn(
                                                                     'h-full rounded-full',
-                                                                    starBarColor(star),
+                                                                    star >= 4 ? 'bg-emerald-400' : star === 3 ? 'bg-amber-400' : star === 2 ? 'bg-blue-400' : 'bg-red-400',
                                                                 )}
                                                                 style={{ width: `${pct}%` }}
                                                             />
