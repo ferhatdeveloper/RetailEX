@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Loader2, RefreshCw, UserX, Calendar, AlertTriangle, Users, Clock } from 'lucide-react';
+import { Loader2, RefreshCw, UserX, Calendar, AlertTriangle, Users, Clock, X, CheckCircle, XCircle, Ban } from 'lucide-react';
 import { beautyService } from '../../../services/beautyService';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { ReportColumnTable, type ReportColumnTableCol } from '../../reports/shared/ReportDataGrid';
 import { cn } from '../../ui/utils';
+import { PercentBodyModal, PercentBodyModalScrollBody } from '../../shared/PercentBodyModal';
 
 const TEAL = '#14b8a6';
 const ORANGE = '#f59e0b';
@@ -74,6 +75,16 @@ function todayYmd(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
+type CustomerHistoryItem = {
+  id: string;
+  date: string;
+  time?: string;
+  service?: string;
+  staff?: string;
+  status?: string;
+  total?: number;
+};
+
 export function InactiveCustomersReport() {
   const { tm, language } = useLanguage();
   const { darkMode } = useTheme();
@@ -82,6 +93,10 @@ export function InactiveCustomersReport() {
   const [error, setError] = useState('');
   const [minDays, setMinDays] = useState(30);
   const [reloadKey, setReloadKey] = useState(0);
+
+  const [selectedCustomer, setSelectedCustomer] = useState<InactiveCustomerRow | null>(null);
+  const [customerHistory, setCustomerHistory] = useState<CustomerHistoryItem[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   useEffect(() => {
     let cancel = false;
@@ -126,6 +141,30 @@ export function InactiveCustomersReport() {
 
     return () => { cancel = true; };
   }, [minDays, reloadKey]);
+
+  const handleOpenCustomer = async (row: InactiveCustomerRow) => {
+    setSelectedCustomer(row);
+    setLoadingHistory(true);
+    setCustomerHistory([]);
+    try {
+      const appointments = await beautyService.getAppointmentsByCustomer(row.id);
+      const history: CustomerHistoryItem[] = (appointments || []).map((apt: Record<string, unknown>) => ({
+        id: String(apt.id || ''),
+        date: ymd(apt.appointment_date || apt.date || ''),
+        time: String(apt.appointment_time || apt.time || '').slice(0, 5),
+        service: String(apt.service_name || apt.service || ''),
+        staff: String(apt.staff_name || apt.staff || ''),
+        status: String(apt.status || ''),
+        total: Number(apt.total || apt.amount || 0),
+      }));
+      history.sort((a, b) => (b.date > a.date ? 1 : -1));
+      setCustomerHistory(history);
+    } catch (err) {
+      console.error('Failed to load customer history:', err);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
 
   const kpiStats = useMemo(() => {
     const total = rows.length;
@@ -296,9 +335,95 @@ export function InactiveCustomersReport() {
               pageSize={25}
               enableFiltering
               enablePagination
+              onRowClick={handleOpenCustomer}
             />
           )}
         </>
+      )}
+
+      {selectedCustomer && (
+        <PercentBodyModal onClose={() => setSelectedCustomer(null)} size="list" ariaLabel={tm('bCustomerHistory')}>
+          <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-gray-700 shrink-0">
+            <div className="flex items-center gap-3">
+              <Calendar className="w-5 h-5 text-blue-600" />
+              <div>
+                <h3 className="text-lg font-bold text-slate-800 dark:text-white">{selectedCustomer.customerName}</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{selectedCustomer.phone}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedCustomer(null)}
+              className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-gray-700 transition-colors"
+            >
+              <X className="w-5 h-5 text-slate-500" />
+            </button>
+          </div>
+
+          <PercentBodyModalScrollBody className="p-4">
+            {loadingHistory ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+              </div>
+            ) : customerHistory.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-slate-500 dark:text-slate-400">
+                <Calendar className="w-10 h-10 mb-2 opacity-50" />
+                <p>{tm('bNoAppointments')}</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {customerHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className={cn(
+                      'flex items-center justify-between p-3 rounded-lg border',
+                      darkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-slate-200'
+                    )}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={cn(
+                        'w-10 h-10 rounded-full flex items-center justify-center',
+                        item.status === 'completed' ? 'bg-emerald-100 text-emerald-600' :
+                        item.status === 'no-show' ? 'bg-red-100 text-red-600' :
+                        item.status === 'cancelled' ? 'bg-slate-100 text-slate-500' :
+                        'bg-blue-100 text-blue-600'
+                      )}>
+                        {item.status === 'completed' ? <CheckCircle size={18} /> :
+                         item.status === 'no-show' ? <XCircle size={18} /> :
+                         item.status === 'cancelled' ? <Ban size={18} /> :
+                         <Calendar size={18} />}
+                      </div>
+                      <div>
+                        <p className={cn('font-medium', darkMode ? 'text-white' : 'text-slate-800')}>
+                          {item.service || '—'}
+                        </p>
+                        <p className="text-sm text-slate-500 dark:text-slate-400">
+                          {formatDate(item.date, language)} {item.time && `• ${item.time}`}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className={cn('font-semibold', darkMode ? 'text-white' : 'text-slate-800')}>
+                        {item.total?.toLocaleString('tr-TR')} IQD
+                      </p>
+                      <p className="text-sm text-slate-500 dark:text-slate-400">{item.staff || '—'}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </PercentBodyModalScrollBody>
+
+          <div className="flex justify-end p-4 border-t border-slate-200 dark:border-gray-700 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSelectedCustomer(null)}
+              className="px-4 py-2 rounded-lg bg-slate-100 dark:bg-gray-700 text-slate-700 dark:text-white hover:bg-slate-200 dark:hover:bg-gray-600 transition-colors font-medium"
+            >
+              {tm('bClose')}
+            </button>
+          </div>
+        </PercentBodyModal>
       )}
     </div>
   );
