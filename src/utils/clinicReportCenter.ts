@@ -29,6 +29,7 @@ export const CLINIC_MIRROR_REPORTS = [
   { id: 'income', labelKey: 'bCrcIncome' },
   { id: 'receivable', labelKey: 'bCrcReceivable' },
   { id: 'service', labelKey: 'bCrcService' },
+  { id: 'categoryBreakdown', labelKey: 'bCrcCategoryBreakdown' },
   { id: 'customer', labelKey: 'bCrcCustomer' },
   { id: 'appointment', labelKey: 'bCrcAppointment' },
   { id: 'appointmentDetail', labelKey: 'bCrcAppointmentDetail' },

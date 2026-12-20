@@ -41,6 +41,7 @@ import {
 import type { BeautyAppointment, BeautyAuditLogEntry, BeautySale } from '../../../types/beauty';
 import { AppointmentDetailReport } from './AppointmentDetailReport';
 import { InactiveCustomersReport } from './InactiveCustomersReport';
+import { CategoryBreakdownReport } from './CategoryBreakdownReport';
 
 type Props = {
   onOpenAllReports: () => void;
@@ -1160,6 +1161,10 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
         </div>
       ) : null}
 
+      {reportId === 'categoryBreakdown' ? (
+        <CategoryBreakdownReport />
+      ) : null}
+
       {reportId === 'customer' ? (
         <div className="grid gap-3 lg:grid-cols-2">
           <Panel title={tm('bCrcPanelGender')} empty={tm('bCrcNoGender')}>
@@ -1287,6 +1292,7 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
               {reportId === 'income' ? tm('bCrcTableMovements') : null}
               {reportId === 'receivable' ? tm('bCrcTableReceivable') : null}
               {reportId === 'service' ? tm('bCrcTableService') : null}
+              {reportId === 'categoryBreakdown' ? tm('bCrcCategoryBreakdownTitle') : null}
               {reportId === 'customer' ? tm('bCrcTableCustomer') : null}
               {reportId === 'appointment' ? tm('bCrcTableAppointment') : null}
               {reportId === 'appointmentDetail' ? tm('bCrcAppointmentDetailTitle') : null}
