@@ -6694,7 +6694,6 @@ export const moduleTranslations: Record<string, Record<Language, string>> = {
   orderItems: { tr: 'Sipariş Kalemleri', en: 'Order Items', ar: 'عناصر الطلب', ku: 'بڕگەکانی داواکاری' },
   amount: { tr: 'Tutar', en: 'Amount', ar: 'المبلغ', ku: 'بڕ' },
   clickToAddRow: { tr: 'Satır eklemek için tıklayın', en: 'Click to add row', ar: 'انقر لإضافة صف', ku: 'کلیک بکە بۆ زیادکردنی ڕیز' },
-  grandTotal: { tr: 'Genel Toplam', en: 'Grand Total', ar: 'المجموع الكلي', ku: 'کۆی گشتی' },
   invoiceListDipTotal: { tr: 'Dip Toplam', en: 'Footer Total', ar: 'المجموع النهائي', ku: 'کۆی خوارەوە' },
   invoiceListNetAmount: { tr: 'Net tutar', en: 'Net amount', ar: 'المبلغ الصافي', ku: 'بڕی نێت' },
   additionalNotes: { tr: 'Ek Notlar', en: 'Additional Notes', ar: 'ملاحظات إضافية', ku: 'تێبینی زیادە' },
@@ -7069,7 +7068,7 @@ export const moduleTranslations: Record<string, Record<Language, string>> = {
   // Purchase Invoice Messages
 
   newPurchaseInvoice: { tr: 'Yeni Fatura', en: 'New Invoice', ar: 'فاتورة جديدة', ku: 'وەسڵی نوێ' },
-  noInvoicesFound: { tr: 'Listelenecek alış faturası bulunamadı', en: 'No purchase invoices found to list', ar: 'لم يتم العثور على فواتير شراء للعرض', ku: 'هیچ وەسڵێکی کڕین نەدۆزرایەوە بۆ نیشاندان' },
+  noPurchaseInvoicesFound: { tr: 'Listelenecek alış faturası bulunamadı', en: 'No purchase invoices found to list', ar: 'لم يتم العثور على فواتير شراء للعرض', ku: 'هیچ وەسڵێکی کڕین نەدۆزرایەوە بۆ نیشاندان' },
   errorLoadingInvoices: { tr: 'Faturalar yüklenirken hata oluştu', en: 'Error loading invoices', ar: 'حدث خطأ أثناء تحميل الفواتير', ku: 'هەڵەیەک ڕوویدا لە کاتی بارکردنی وەسڵەکان' },
   deleteInvoiceConfirm: { tr: 'Bu faturayı silmek istediğinizden emin misiniz?', en: 'Are you sure you want to delete this invoice?', ar: 'هل أنت متأكد أنك تريد حذف هذه الفاتورة؟', ku: 'ئایا دڵنیایت دەتەوێت ئەم وەسڵە بسڕیتەوە؟' },
   invoiceCancelled: { tr: 'Fatura iptal edildi', en: 'Invoice cancelled', ar: 'تم إلغاء الفاتورة', ku: 'وەسڵ هەڵوەشایەوە' },
@@ -9414,31 +9413,6 @@ export const moduleTranslations: Record<string, Record<Language, string>> = {
     en: 'Aqua — Eid al-Adha',
     ar: 'أكوا — عيد الأضحى',
     ku: 'ئەکوا — جەژنی قوربان',
-  },
-  msgNotifyDraft: { tr: 'Taslak', en: 'Draft', ar: 'مسودة', ku: 'ڕەشنووس' },
-  msgNotifyBirthdayGift: {
-    tr: 'Doğum günü hediyesi / hizmet',
-    en: 'Birthday gift / service',
-    ar: 'هدية / خدمة عيد الميلاد',
-    ku: 'دیاری / خزمەتگوزاریی ڕۆژی لەدایکبوون',
-  },
-  msgNotifyBirthdayGiftPh: {
-    tr: 'Örn. seçilen hizmet adı ({gift})',
-    en: 'e.g. selected service name ({gift})',
-    ar: 'مثال: اسم الخدمة ({gift})',
-    ku: 'نموونە: ناوی خزمەت ({gift})',
-  },
-  msgNotifyBirthdayGiftHint: {
-    tr: 'Şablonda {gift} veya {service} yerine yazılır. Hydrafacial sabit değildir.',
-    en: 'Replaces {gift} / {service} in the template. Not hardcoded.',
-    ar: 'يستبدل {gift} / {service} في القالب. ليس ثابتاً.',
-    ku: 'لە قاڵبدا {gift} / {service} جێی دەگرێت. جێگیر نییە.',
-  },
-  msgNotifyBirthdayExactDays: {
-    tr: 'Yalnızca tam N gün önce gönder (aralık değil)',
-    en: 'Send only exactly N days before (not a range)',
-    ar: 'أرسل قبل N يوماً بالضبط فقط',
-    ku: 'تەنها تەواو N ڕۆژ پێشتر بنێرە',
   },
   msgNotifyFollowUpTplHint: {
     tr: 'Takip hatırlatması şablonu seçilen dile göre uygulanır.',
@@ -13599,7 +13573,6 @@ export const excelModuleTranslations = {
   bCategoryBreakdownReport: { tr: 'Kategori Bazlı İşlem Raporu', en: 'Category Breakdown Report', ar: 'تقرير تفصيلي حسب الفئة', ku: 'ڕاپۆرتی جیاوازی بەپێی پۆل' },
   bCategory: { tr: 'Kategori', en: 'Category', ar: 'الفئة', ku: 'پۆل' },
   bTransactionCount: { tr: 'İşlem Sayısı', en: 'Transaction Count', ar: 'عدد العمليات', ku: 'ژمارەی کردار' },
-  bTotalRevenue: { tr: 'Toplam Gelir', en: 'Total Revenue', ar: 'إجمالي الإيرادات', ku: 'کۆی داهات' },
   bAvgPrice: { tr: 'Ortalama Fiyat', en: 'Avg Price', ar: 'متوسط السعر', ku: 'نرخی ناوەند' },
   bTotalTransactions: { tr: 'Toplam İşlem', en: 'Total Transactions', ar: 'إجمالي العمليات', ku: 'کۆی کردارەکان' },
   bTopCategory: { tr: 'En Popüler', en: 'Top Category', ar: 'الأكثر شعبية', ku: 'باشترین پۆل' },
