@@ -24,9 +24,17 @@ function ratingStar(value: number): number {
 
 function starBadgeClass(star: number): string {
     if (star >= 5) return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-    if (star >= 4) return 'bg-amber-100 text-amber-800 border-amber-200';
-    if (star >= 3) return 'bg-orange-100 text-orange-800 border-orange-200';
+    if (star >= 4) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    if (star === 3) return 'bg-amber-100 text-amber-800 border-amber-200';
+    if (star === 2) return 'bg-blue-100 text-blue-800 border-blue-200';
     return 'bg-red-100 text-red-800 border-red-200';
+}
+
+function starBarColor(star: number): string {
+    if (star >= 4) return 'bg-emerald-400';
+    if (star === 3) return 'bg-amber-400';
+    if (star === 2) return 'bg-blue-400';
+    return 'bg-red-400';
 }
 
 export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
@@ -309,8 +317,8 @@ export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
                     </div>
                 </div>
                 <div className="space-y-2">
-                    {ratingDistribution.map((count, idx) => {
-                        const star = idx + 1;
+                    {[...ratingDistribution].reverse().map((count, revIdx) => {
+                        const star = 5 - revIdx;
                         const pct = responses.length > 0 ? Math.round((count / responses.length) * 100) : 0;
                         const active = ratingFilter === String(star);
                         return (
@@ -333,7 +341,7 @@ export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
                                     <div
                                         className={cn(
                                             'h-full rounded-full transition-all',
-                                            star >= 4 ? 'bg-emerald-400' : star === 3 ? 'bg-amber-400' : 'bg-red-400',
+                                            starBarColor(star),
                                         )}
                                         style={{ width: `${pct}%` }}
                                     />
@@ -413,7 +421,7 @@ export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
                                                             <div
                                                                 className={cn(
                                                                     'h-full rounded-full',
-                                                                    star >= 4 ? 'bg-emerald-400' : star === 3 ? 'bg-amber-400' : 'bg-red-400',
+                                                                    starBarColor(star),
                                                                 )}
                                                                 style={{ width: `${pct}%` }}
                                                             />
