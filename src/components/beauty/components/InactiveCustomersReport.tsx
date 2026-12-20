@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Loader2, RefreshCw, UserX, Calendar, AlertTriangle, Users, Clock, X, CheckCircle, XCircle, Ban } from 'lucide-react';
+import { Loader2, RefreshCw, UserX, Calendar, AlertTriangle, Users, Clock, X, CheckCircle, XCircle, Ban, MessageCircle } from 'lucide-react';
 import { beautyService } from '../../../services/beautyService';
 import type { BeautyAppointment } from '../../../types/beauty';
 import { useLanguage } from '../../../contexts/LanguageContext';
@@ -356,13 +356,26 @@ export function InactiveCustomersReport() {
                 <p className="text-sm text-slate-500 dark:text-slate-400">{selectedCustomer.phone}</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setSelectedCustomer(null)}
-              className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-gray-700 transition-colors"
-            >
-              <X className="w-5 h-5 text-slate-500" />
-            </button>
+            <div className="flex items-center gap-2">
+              {selectedCustomer.phone && selectedCustomer.phone !== '—' && (
+                <a
+                  href={`https://wa.me/${selectedCustomer.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(tm('bInactiveCustomerWhatsappMessage') || `Merhaba ${selectedCustomer.customerName}, sizi özledik! Yeni randevunuz için bizi arayabilirsiniz.`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-green-500 hover:bg-green-600 text-white font-medium transition-colors"
+                >
+                  <MessageCircle size={18} />
+                  WhatsApp
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedCustomer(null)}
+                className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-gray-700 transition-colors"
+              >
+                <X className="w-5 h-5 text-slate-500" />
+              </button>
+            </div>
           </div>
 
           <PercentBodyModalScrollBody className="p-4">

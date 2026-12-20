@@ -13591,6 +13591,7 @@ export const excelModuleTranslations = {
   bInactiveDays: { tr: 'Gelmedi', en: 'Inactive Days', ar: 'أيام عدم الحضور', ku: 'ڕۆژی نەهاتن' },
   bNoInactiveCustomers: { tr: 'Uzun zamandır gelmeyen müşteri yok', en: 'No inactive customers found', ar: 'لا يوجد عملاء غير نشطين', ku: 'کڕیاری نەچالاک نییە' },
   bNoInactiveCustomersHint: { tr: 'Seçili eşik değerine göre kayıp müşteri bulunmadı', en: 'No customers found for the selected threshold', ar: 'لا عملاء للحد المحدد', ku: 'بۆ ئەم بڕە کڕیار نییە' },
+  bInactiveCustomerWhatsappMessage: { tr: 'Merhaba, sizi özledik! Yeni randevunuz için bizi arayabilirsiniz.', en: 'Hello, we miss you! You can call us for your new appointment.', ar: 'مرحبا، نفتقدك! يمكنك الاتصال بنا لموعدك الجديد.', ku: 'سڵاو، بیرمان لێت دەکەیتەوە! دەتوانیت پەیوەندیمان پێوە بکەیت بۆ چاوپێکەوتنی نوێت.' },
 
   bCrcLoadFailed: { tr: 'Rapor alınamadı. Bağlantı zaman aşımına uğradı veya sorgu hata verdi.', en: 'The report could not be loaded. The connection timed out or the query failed.', ar: 'تعذر تحميل التقرير. انتهت المهلة أو فشل الاستعلام.', ku: 'ڕاپۆرت نەهات. کات تەواو بوو یان داواکاری شکستی هێنا.' },
   bCrcLoadPartial: { tr: 'Bazı kaynaklar alınamadı. Görünen tutarlar gelen kayıtlardandır.', en: 'Some sources failed. Amounts shown come from the records that arrived.', ar: 'تعذر بعض المصادر. المبالغ المعروضة من السجلات التي وصلت.', ku: 'هەندێک سەرچاوە نەهات. بڕەکان لە تۆماری گەیشتوون.' },
