@@ -18,6 +18,7 @@ import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import { PercentBodyModal, PercentBodyModalScrollBody } from '../../shared/PercentBodyModal';
 import { MalzemeAcilisFisiModule } from './MalzemeAcilisFisiModule';
+import { StockSlipEditorModal } from './StockSlipEditorModal';
 import { DevExDataGrid, DEVEX_GRID_ROW_ID } from '../../shared/DevExDataGrid';
 import {
     STOCK_MOVEMENTS_COLUMN_ORDER_KEY,
@@ -97,6 +98,7 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
     const [showSlipTypeModal, setShowSlipTypeModal] = useState(false);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [selectedSlipLabel, setSelectedSlipLabel] = useState('');
+    const [selectedSlipConfig, setSelectedSlipConfig] = useState<MaterialSlipAddMenuItem | null>(null);
 
     const [formData, setFormData] = useState<FormState>(() => defaultFormForFilter(defaultFilter));
     const [warehouses, setWarehouses] = useState<any[]>([]);
@@ -167,6 +169,7 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
             trcode: item.trcode,
         });
         setSelectedSlipLabel(slipTypeLabel(item));
+        setSelectedSlipConfig(item);
         setShowSlipTypeModal(false);
         setShowCreateModal(true);
     };
@@ -174,6 +177,7 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
     const closeCreateModal = () => {
         setShowCreateModal(false);
         setSelectedSlipLabel('');
+        setSelectedSlipConfig(null);
     };
 
     const openSlipTypePicker = () => {
@@ -568,196 +572,30 @@ export function StockMovementsModule({ defaultFilter = 'all' }: StockMovementsMo
                 </PercentBodyModal>
             )}
 
-            {/* Create Modal — PercentBodyModal */}
-            {showCreateModal && (
+            {/* Create Modal — Açılış Faturası için MalzemeAcilisFisiModule, diğerleri için StockSlipEditorModal */}
+            {showCreateModal && selectedSlipLabel === (tm('stockOpeningInvoiceTitle') || 'Malzeme Açılış Faturası') && (
                 <PercentBodyModal
                     onClose={closeCreateModal}
-                    size="form"
-                    ariaLabel={`${tm('add')} - ${selectedSlipLabel || tm('materialTransactionSlips')}`}
+                    size="wide"
+                    ariaLabel={`${tm('add')} - ${selectedSlipLabel}`}
                 >
-                    {/* Açılış Faturası (slip_kind='invoice') — kendi modülünü render et.
-                       PurchaseInvoiceModule seviyesinde UX, absolute replace + UNIQUE kısıt. */}
-                    {selectedSlipLabel === (tm('stockOpeningInvoiceTitle') || 'Malzeme Açılış Faturası') ? (
-                        <MalzemeAcilisFisiModule
-                            onClose={closeCreateModal}
-                            warehouses={warehouses}
-                            headerLabel={`${tm('add')} — ${selectedSlipLabel}`}
-                        />
-                    ) : (
-                    <>
-                    <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-4 flex items-center justify-between shrink-0 text-white">
-                        <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center backdrop-blur-sm shrink-0">
-                                <Plus className="w-6 h-6 text-white" />
-                            </div>
-                            <div className="min-w-0">
-                                <h2 className="text-lg font-bold truncate">
-                                    {tm('add')} — {selectedSlipLabel || tm('materialTransactionSlips')}
-                                </h2>
-                                <p className="text-blue-100 text-sm">
-                                    {tm('new')} {tm('slipNo')}
-                                </p>
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={closeCreateModal}
-                            className="w-8 h-8 rounded-lg hover:bg-white/20 flex items-center justify-center transition-colors shrink-0"
-                        >
-                            <X className="w-5 h-5 text-white" />
-                        </button>
-                    </div>
-
-                    <PercentBodyModalScrollBody className="p-6">
-                        <div className="space-y-5">
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                                        {tm('slipNo')} *
-                                    </label>
-                                    <Input
-                                        placeholder="AUTO-GENERATED"
-                                        disabled
-                                        className="bg-gray-50 font-mono"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                                        {tm('date')} *
-                                    </label>
-                                    <Input
-                                        type="date"
-                                        value={formData.movement_date}
-                                        onChange={(e) =>
-                                            setFormData((prev) => ({
-                                                ...prev,
-                                                movement_date: e.target.value,
-                                            }))
-                                        }
-                                        className="font-medium"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                                    {tm('documentType') || 'Belge Türü'} *
-                                </label>
-                                <Input
-                                    value={selectedSlipLabel || labelStockSlipDocumentType(tm, formData.trcode, formData.movement_type)}
-                                    disabled
-                                    className="bg-slate-50 font-medium"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                                    {formData.movement_type === 'transfer'
-                                        ? `${tm('warehouse')} *`
-                                        : `${tm('warehouse')} *`}
-                                </label>
-                                <div className="relative">
-                                    <select
-                                        value={formData.warehouse_id}
-                                        onChange={(e) =>
-                                            setFormData((prev) => ({
-                                                ...prev,
-                                                warehouse_id: e.target.value,
-                                            }))
-                                        }
-                                        className="w-full px-3 py-2.5 pr-11 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white font-medium text-sm appearance-none"
-                                    >
-                                        {warehouses.map((w) => (
-                                            <option key={w.id} value={w.id}>
-                                                {w.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                                </div>
-                            </div>
-
-                            {formData.movement_type === 'transfer' && (
-                                <div>
-                                    <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                                        {tm('targetWarehouse') || 'Hedef Depo'} *
-                                    </label>
-                                    <div className="relative">
-                                        <select
-                                            value={formData.target_warehouse_id}
-                                            onChange={(e) =>
-                                                setFormData((prev) => ({
-                                                    ...prev,
-                                                    target_warehouse_id: e.target.value,
-                                                }))
-                                            }
-                                            className="w-full px-3 py-2.5 pr-11 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white font-medium text-sm appearance-none"
-                                        >
-                                            <option value="">
-                                                {tm('selectTargetWarehouse') || 'Hedef depo seçiniz'}
-                                            </option>
-                                            {warehouses
-                                                .filter((w) => w.id !== formData.warehouse_id)
-                                                .map((w) => (
-                                                    <option key={w.id} value={w.id}>
-                                                        {w.name}
-                                                    </option>
-                                                ))}
-                                        </select>
-                                        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                                    </div>
-                                </div>
-                            )}
-
-                            <div>
-                                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                                    {tm('description')}
-                                </label>
-                                <textarea
-                                    rows={3}
-                                    value={formData.description}
-                                    onChange={(e) =>
-                                        setFormData((prev) => ({
-                                            ...prev,
-                                            description: e.target.value,
-                                        }))
-                                    }
-                                    placeholder={`${tm('enterValue')}...`}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-                                />
-                            </div>
-
-                            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                                <div className="flex gap-3">
-                                    <div className="w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center flex-shrink-0 mt-0.5">
-                                        <span className="text-white text-xs font-bold">i</span>
-                                    </div>
-                                    <div className="text-sm text-blue-800">
-                                        <p className="font-semibold mb-1">{tm('information')}</p>
-                                        <p className="text-blue-700">{tm('slipAutoGenerateInfo')}</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </PercentBodyModalScrollBody>
-
-                    <div className="border-t bg-slate-50/50 px-6 py-4 flex items-center justify-between shrink-0">
-                        <Button variant="outline" onClick={closeCreateModal} className="px-6 rounded-2xl">
-                            <X className="w-4 h-4 mr-2" />
-                            {tm('cancel')}
-                        </Button>
-                        <Button
-                            className="px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl"
-                            onClick={handleCreate}
-                            disabled={loading}
-                        >
-                            <Check className="w-4 h-4 mr-2" />
-                            {tm('save')}
-                        </Button>
-                    </div>
-                    </>
-                    )}
+                    <MalzemeAcilisFisiModule
+                        onClose={closeCreateModal}
+                        warehouses={warehouses}
+                        headerLabel={`${tm('add')} — ${selectedSlipLabel}`}
+                    />
                 </PercentBodyModal>
+            )}
+
+            {/* Diğer fiş türleri için tam donanımlı editör */}
+            {showCreateModal && selectedSlipConfig && selectedSlipLabel !== (tm('stockOpeningInvoiceTitle') || 'Malzeme Açılış Faturası') && (
+                <StockSlipEditorModal
+                    open={showCreateModal}
+                    onClose={closeCreateModal}
+                    slipConfig={selectedSlipConfig}
+                    warehouses={warehouses}
+                    onSaved={() => loadMovements()}
+                />
             )}
         </div>
     );
