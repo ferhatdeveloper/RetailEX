@@ -1,5 +1,5 @@
 /**
- * Malzeme Yönetim Fişi Editörü
+ * Malzeme Yönetim Fişi Editörü - ERP Stil
  *
  * Fiş türleri (trcode):
  * - Giriş fişleri (stok artırır): Depo Giriş (51), Üretimden Giriş (2), Sayım Fazlası (26)
@@ -13,13 +13,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ChevronDown,
-    Package,
+    FileText,
     Plus,
+    Printer,
     Save,
     Search,
     Trash2,
     X,
-    AlertCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguage } from '../../../contexts/LanguageContext';
@@ -27,12 +27,9 @@ import { productAPI } from '../../../services/api/products';
 import type { Product } from '../../../core/types';
 import {
     stockMovementAPI,
-    STOCK_SLIP_TRCODES,
     type MaterialSlipAddMenuItem,
 } from '../../../services/stockMovementAPI';
 import { PercentBodyModal, PercentBodyModalScrollBody } from '../../shared/PercentBodyModal';
-import { Button } from '../../ui/button';
-import { Input } from '../../ui/input';
 import { formatNumber } from '../../../utils/formatNumber';
 
 interface SlipLine {
@@ -40,11 +37,14 @@ interface SlipLine {
     productId: string;
     productCode: string;
     productName: string;
+    productDesc2: string;
     unit: string;
     qty: string;
     unitPrice: string;
+    discountPercent: string;
     currentStock: number;
     currentCost: number;
+    warehouseId: string;
 }
 
 function num(raw: string): number {
@@ -52,18 +52,35 @@ function num(raw: string): number {
     return Number.isFinite(x) ? x : 0;
 }
 
-function newLine(): SlipLine {
+function newLine(defaultWarehouseId: string): SlipLine {
     return {
         uid: `ln-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         productId: '',
         productCode: '',
         productName: '',
+        productDesc2: '',
         unit: 'Adet',
         qty: '',
         unitPrice: '',
+        discountPercent: '',
         currentStock: 0,
         currentCost: 0,
+        warehouseId: defaultWarehouseId,
     };
+}
+
+function generateSlipNo(): string {
+    const now = new Date();
+    const y = now.getFullYear().toString().slice(-2);
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    const r = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
+    return `${y}${m}${d}${r}`;
+}
+
+function getCurrentTime(): string {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
 }
 
 export interface StockSlipEditorModalProps {
@@ -83,11 +100,16 @@ export function StockSlipEditorModal({
 }: StockSlipEditorModalProps) {
     const { tm } = useLanguage();
 
-    const [lines, setLines] = useState<SlipLine[]>(() => [newLine()]);
+    const defaultWarehouseId = warehouses[0]?.id || '';
+
+    const [slipNo] = useState(() => generateSlipNo());
+    const [slipTime] = useState(() => getCurrentTime());
+    const [lines, setLines] = useState<SlipLine[]>(() => [newLine(defaultWarehouseId)]);
     const [docDate, setDocDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
-    const [warehouseId, setWarehouseId] = useState<string>(() => warehouses[0]?.id || '');
+    const [warehouseId, setWarehouseId] = useState<string>(defaultWarehouseId);
     const [targetWarehouseId, setTargetWarehouseId] = useState<string>('');
     const [description, setDescription] = useState<string>('');
+    const [docNo, setDocNo] = useState<string>('');
 
     const [searchQ, setSearchQ] = useState('');
     const [searchResults, setSearchResults] = useState<Product[]>([]);
@@ -161,6 +183,7 @@ export function StockSlipEditorModal({
                           productId: product.id,
                           productCode: product.item_code || product.barcode || '',
                           productName: product.name || '',
+                          productDesc2: '',
                           unit: product.unit || 'Adet',
                           currentStock: Number(product.stock) || 0,
                           currentCost: Number(product.cost) || 0,
@@ -183,26 +206,33 @@ export function StockSlipEditorModal({
     const removeLine = (uid: string) => {
         setLines((prev) => {
             const filtered = prev.filter((ln) => ln.uid !== uid);
-            return filtered.length === 0 ? [newLine()] : filtered;
+            return filtered.length === 0 ? [newLine(warehouseId)] : filtered;
         });
     };
 
     const addLine = () => {
-        setLines((prev) => [...prev, newLine()]);
+        setLines((prev) => [...prev, newLine(warehouseId)]);
     };
 
     const validLines = lines.filter((ln) => ln.productId && num(ln.qty) > 0);
 
     const totals = useMemo(() => {
         let totalQty = 0;
-        let totalAmount = 0;
+        let totalGross = 0;
+        let totalDiscount = 0;
+        let totalNet = 0;
         for (const ln of validLines) {
             const q = num(ln.qty);
             const p = num(ln.unitPrice);
+            const disc = num(ln.discountPercent);
+            const gross = q * p;
+            const discAmount = gross * (disc / 100);
             totalQty += q;
-            totalAmount += q * p;
+            totalGross += gross;
+            totalDiscount += discAmount;
+            totalNet += gross - discAmount;
         }
-        return { totalQty, totalAmount };
+        return { totalQty, totalGross, totalDiscount, totalNet };
     }, [validLines]);
 
     const handleSave = async () => {
@@ -259,321 +289,385 @@ export function StockSlipEditorModal({
 
     if (!open) return null;
 
+    const getWarehouseName = (id: string) => warehouses.find(w => w.id === id)?.name || '';
+
     return (
         <PercentBodyModal onClose={onClose} size="wide" ariaLabel={slipTypeLabel}>
-            {/* Header */}
-            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-4 flex items-center justify-between shrink-0 text-white">
-                <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center backdrop-blur-sm shrink-0">
-                        <Package className="w-6 h-6 text-white" />
+            {/* Header - Tab Style */}
+            <div className="bg-gradient-to-r from-blue-600 to-blue-700 shrink-0">
+                <div className="flex items-center">
+                    <div className="flex">
+                        <button className="px-5 py-3 text-white font-medium border-b-2 border-white bg-blue-700/50">
+                            <FileText className="w-4 h-4 inline mr-2" />
+                            Fiş
+                        </button>
+                        <button className="px-5 py-3 text-blue-200 hover:text-white font-medium">
+                            Detaylar
+                        </button>
+                        <button className="px-5 py-3 text-blue-200 hover:text-white font-medium">
+                            Ekler
+                        </button>
                     </div>
-                    <div className="min-w-0">
-                        <h2 className="text-lg font-bold truncate">{slipTypeLabel}</h2>
-                        <p className="text-blue-100 text-sm">
-                            {isEntry
-                                ? 'Stok Giriş'
-                                : isExit
-                                  ? 'Stok Çıkış'
-                                  : 'Transfer'}
-                        </p>
+                    <div className="ml-auto pr-4 flex items-center gap-2">
+                        <span className="text-white/80 text-sm">{slipTypeLabel}</span>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="w-8 h-8 rounded-full hover:bg-white/20 flex items-center justify-center transition-colors"
+                        >
+                            <X className="w-5 h-5 text-white" />
+                        </button>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="w-8 h-8 rounded-lg hover:bg-white/20 flex items-center justify-center transition-colors shrink-0"
-                >
-                    <X className="w-5 h-5 text-white" />
-                </button>
             </div>
 
-            <PercentBodyModalScrollBody className="p-4 space-y-4">
-                {/* Fiş Başlık Bilgileri */}
-                <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
-                    <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wide">
+            <PercentBodyModalScrollBody className="bg-slate-100">
+                {/* Fiş Bilgileri Panel */}
+                <div className="bg-white border-b border-slate-200 p-4">
+                    <div className="text-xs font-semibold text-slate-500 mb-3 uppercase tracking-wider">
                         Fiş Bilgileri
-                    </h3>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-500 mb-1">
-                                {tm('date')} *
-                            </label>
-                            <Input
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-x-6 gap-y-3">
+                        {/* Fiş No */}
+                        <div className="flex items-center gap-2">
+                            <label className="text-xs font-medium text-slate-500 whitespace-nowrap w-16">FİŞ NO</label>
+                            <input
+                                type="text"
+                                value={slipNo}
+                                readOnly
+                                className="flex-1 h-8 px-2 text-sm border border-slate-300 rounded bg-slate-50 text-slate-700 font-mono"
+                            />
+                        </div>
+                        {/* Tarih */}
+                        <div className="flex items-center gap-2">
+                            <label className="text-xs font-medium text-slate-500 whitespace-nowrap w-12">TARİH</label>
+                            <input
                                 type="date"
                                 value={docDate}
                                 onChange={(e) => setDocDate(e.target.value)}
-                                className="h-9"
+                                className="flex-1 h-8 px-2 text-sm border border-slate-300 rounded"
                             />
                         </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-500 mb-1">
-                                {isTransfer ? 'Kaynak Depo' : tm('warehouse')} *
+                        {/* Saat */}
+                        <div className="flex items-center gap-2">
+                            <label className="text-xs font-medium text-slate-500 whitespace-nowrap w-10">SAAT</label>
+                            <input
+                                type="text"
+                                value={slipTime}
+                                readOnly
+                                className="flex-1 h-8 px-2 text-sm border border-slate-300 rounded bg-slate-50 text-slate-600 font-mono"
+                            />
+                        </div>
+                        {/* Belge No */}
+                        <div className="flex items-center gap-2">
+                            <label className="text-xs font-medium text-slate-500 whitespace-nowrap w-16">BELGE NO</label>
+                            <input
+                                type="text"
+                                value={docNo}
+                                onChange={(e) => setDocNo(e.target.value)}
+                                placeholder="..."
+                                className="flex-1 h-8 px-2 text-sm border border-slate-300 rounded"
+                            />
+                        </div>
+                        {/* Ambar / Kaynak Depo */}
+                        <div className="flex items-center gap-2">
+                            <label className="text-xs font-medium text-slate-500 whitespace-nowrap w-14">
+                                {isTransfer ? 'KAYNAK' : 'AMBAR'}
                             </label>
-                            <div className="relative">
+                            <div className="relative flex-1">
                                 <select
                                     value={warehouseId}
                                     onChange={(e) => setWarehouseId(e.target.value)}
-                                    className="w-full h-9 px-3 pr-8 border border-slate-200 rounded-lg text-sm appearance-none bg-white"
+                                    className="w-full h-8 px-2 pr-7 text-sm border border-slate-300 rounded appearance-none bg-white"
                                 >
                                     {warehouses.map((w) => (
-                                        <option key={w.id} value={w.id}>
-                                            {w.name}
-                                        </option>
+                                        <option key={w.id} value={w.id}>{w.name}</option>
                                     ))}
                                 </select>
-                                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
                             </div>
                         </div>
+                        {/* Hedef Depo (sadece transfer) */}
                         {isTransfer && (
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-500 mb-1">
-                                    Hedef Depo *
-                                </label>
-                                <div className="relative">
+                            <div className="flex items-center gap-2">
+                                <label className="text-xs font-medium text-slate-500 whitespace-nowrap w-12">HEDEF</label>
+                                <div className="relative flex-1">
                                     <select
                                         value={targetWarehouseId}
                                         onChange={(e) => setTargetWarehouseId(e.target.value)}
-                                        className="w-full h-9 px-3 pr-8 border border-slate-200 rounded-lg text-sm appearance-none bg-white"
+                                        className="w-full h-8 px-2 pr-7 text-sm border border-slate-300 rounded appearance-none bg-white"
                                     >
                                         <option value="">Seçiniz...</option>
-                                        {warehouses
-                                            .filter((w) => w.id !== warehouseId)
-                                            .map((w) => (
-                                                <option key={w.id} value={w.id}>
-                                                    {w.name}
-                                                </option>
-                                            ))}
+                                        {warehouses.filter((w) => w.id !== warehouseId).map((w) => (
+                                            <option key={w.id} value={w.id}>{w.name}</option>
+                                        ))}
                                     </select>
-                                    <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                                    <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
                                 </div>
                             </div>
                         )}
-                        <div className={isTransfer ? '' : 'col-span-2'}>
-                            <label className="block text-xs font-semibold text-slate-500 mb-1">
-                                {tm('description')}
-                            </label>
-                            <Input
+                        {/* Açıklama */}
+                        <div className="flex items-center gap-2 col-span-2">
+                            <label className="text-xs font-medium text-slate-500 whitespace-nowrap w-16">AÇIKLAMA</label>
+                            <input
+                                type="text"
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                                 placeholder="Açıklama..."
-                                className="h-9"
+                                className="flex-1 h-8 px-2 text-sm border border-slate-300 rounded"
                             />
                         </div>
                     </div>
                 </div>
 
-                {/* Ürün Satırları */}
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                    <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-                        <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wide">
-                            Ürünler ({validLines.length})
-                        </h3>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={addLine}
-                            className="h-7 text-xs"
-                        >
-                            <Plus className="w-3.5 h-3.5 mr-1" />
-                            Satır Ekle
-                        </Button>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead className="bg-slate-50 text-slate-600">
-                                <tr>
-                                    <th className="text-left px-3 py-2 font-semibold w-10">#</th>
-                                    <th className="text-left px-3 py-2 font-semibold min-w-[200px]">
-                                        Ürün
-                                    </th>
-                                    <th className="text-left px-3 py-2 font-semibold w-20">Birim</th>
-                                    <th className="text-right px-3 py-2 font-semibold w-24">
-                                        Mevcut Stok
-                                    </th>
-                                    <th className="text-right px-3 py-2 font-semibold w-28">
-                                        Miktar *
-                                    </th>
-                                    <th className="text-right px-3 py-2 font-semibold w-32">
-                                        Birim Fiyat
-                                    </th>
-                                    <th className="text-right px-3 py-2 font-semibold w-32">
-                                        Tutar
-                                    </th>
-                                    <th className="w-10"></th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {lines.map((ln, idx) => {
-                                    const lineTotal = num(ln.qty) * num(ln.unitPrice);
-                                    const isSearchOpen = searchLineUid === ln.uid;
-                                    return (
-                                        <tr key={ln.uid} className="hover:bg-slate-50/50">
-                                            <td className="px-3 py-2 text-slate-400 font-mono">
-                                                {idx + 1}
-                                            </td>
-                                            <td className="px-3 py-2 relative">
-                                                {ln.productId ? (
-                                                    <div>
-                                                        <div className="font-medium text-slate-800">
-                                                            {ln.productName}
-                                                        </div>
-                                                        <div className="text-xs text-slate-400">
-                                                            {ln.productCode}
-                                                        </div>
-                                                    </div>
-                                                ) : (
+                {/* Ürün Tablosu */}
+                <div className="p-4">
+                    <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="bg-slate-100 border-b border-slate-200">
+                                        <th className="text-left px-2 py-2.5 font-semibold text-slate-600 w-10"></th>
+                                        <th className="text-left px-2 py-2.5 font-semibold text-slate-600 w-16">Tür</th>
+                                        <th className="text-left px-2 py-2.5 font-semibold text-slate-600 w-28">Kodu</th>
+                                        <th className="text-left px-2 py-2.5 font-semibold text-slate-600 min-w-[180px]">Açıklama</th>
+                                        <th className="text-left px-2 py-2.5 font-semibold text-slate-600 w-32">Açıklama2</th>
+                                        <th className="text-right px-2 py-2.5 font-semibold text-slate-600 w-24">Miktar</th>
+                                        <th className="text-left px-2 py-2.5 font-semibold text-slate-600 w-16">Birim</th>
+                                        <th className="text-right px-2 py-2.5 font-semibold text-slate-600 w-24">Fiyat</th>
+                                        <th className="text-right px-2 py-2.5 font-semibold text-slate-600 w-24">Brüt</th>
+                                        <th className="text-center px-2 py-2.5 font-semibold text-slate-600 w-16">%</th>
+                                        <th className="text-right px-2 py-2.5 font-semibold text-cyan-700 w-24">İndirim</th>
+                                        <th className="text-right px-2 py-2.5 font-semibold text-cyan-700 w-28">Net Toplam</th>
+                                        <th className="text-left px-2 py-2.5 font-semibold text-slate-600 w-28">Ambar</th>
+                                        <th className="w-10"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {lines.map((ln, idx) => {
+                                        const q = num(ln.qty);
+                                        const p = num(ln.unitPrice);
+                                        const disc = num(ln.discountPercent);
+                                        const gross = q * p;
+                                        const discAmount = gross * (disc / 100);
+                                        const net = gross - discAmount;
+                                        const isSearchOpen = searchLineUid === ln.uid;
+                                        
+                                        return (
+                                            <tr key={ln.uid} className="border-b border-slate-100 hover:bg-blue-50/30">
+                                                <td className="px-2 py-1.5 text-slate-400 text-xs">{idx + 1}</td>
+                                                <td className="px-2 py-1.5">
                                                     <div className="relative">
-                                                        <div className="relative">
-                                                            <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                                                            <Input
-                                                                value={isSearchOpen ? searchQ : ''}
-                                                                onChange={(e) => {
-                                                                    setSearchLineUid(ln.uid);
-                                                                    setSearchQ(e.target.value);
-                                                                }}
-                                                                onFocus={() => setSearchLineUid(ln.uid)}
-                                                                placeholder="Ürün ara..."
-                                                                className="h-8 pl-8 text-sm"
-                                                            />
-                                                        </div>
-                                                        {isSearchOpen && searchResults.length > 0 && (
-                                                            <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
-                                                                {searchResults.map((p) => (
-                                                                    <button
-                                                                        key={p.id}
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            selectProduct(p, ln.uid)
-                                                                        }
-                                                                        className="w-full text-left px-3 py-2 hover:bg-blue-50 border-b border-slate-100 last:border-0"
-                                                                    >
-                                                                        <div className="font-medium text-slate-800">
-                                                                            {p.name}
-                                                                        </div>
-                                                                        <div className="text-xs text-slate-400">
-                                                                            {p.item_code || p.barcode} |{' '}
-                                                                            Stok: {p.stock ?? 0}
-                                                                        </div>
-                                                                    </button>
-                                                                ))}
-                                                            </div>
-                                                        )}
-                                                        {isSearchOpen && searching && (
-                                                            <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl p-3 text-center text-slate-500 text-sm">
-                                                                Aranıyor...
-                                                            </div>
-                                                        )}
+                                                        <select className="w-full h-7 px-1 text-xs border border-slate-200 rounded appearance-none bg-white">
+                                                            <option>Malzeme</option>
+                                                        </select>
+                                                        <ChevronDown className="absolute right-1 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
                                                     </div>
-                                                )}
-                                            </td>
-                                            <td className="px-3 py-2 text-slate-600">{ln.unit}</td>
-                                            <td className="px-3 py-2 text-right font-mono text-slate-500">
-                                                {ln.productId
-                                                    ? formatNumber(ln.currentStock, 2)
-                                                    : '-'}
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <Input
-                                                    type="number"
-                                                    value={ln.qty}
-                                                    onChange={(e) =>
-                                                        updateLine(ln.uid, 'qty', e.target.value)
-                                                    }
-                                                    placeholder="0"
-                                                    className="h-8 text-right font-mono"
-                                                    min={0}
-                                                    step="any"
-                                                />
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <Input
-                                                    type="number"
-                                                    value={ln.unitPrice}
-                                                    onChange={(e) =>
-                                                        updateLine(ln.uid, 'unitPrice', e.target.value)
-                                                    }
-                                                    placeholder="0.00"
-                                                    className="h-8 text-right font-mono"
-                                                    min={0}
-                                                    step="any"
-                                                />
-                                            </td>
-                                            <td className="px-3 py-2 text-right font-mono font-semibold text-slate-800">
-                                                {formatNumber(lineTotal, 2)}
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeLine(ln.uid)}
-                                                    className="p-1 text-slate-400 hover:text-red-500 transition-colors"
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                            <tfoot className="bg-slate-50 font-semibold">
-                                <tr>
-                                    <td colSpan={4} className="px-3 py-3 text-right text-slate-600">
-                                        Toplam:
-                                    </td>
-                                    <td className="px-3 py-3 text-right font-mono text-slate-800">
-                                        {formatNumber(totals.totalQty, 2)}
-                                    </td>
-                                    <td className="px-3 py-3"></td>
-                                    <td className="px-3 py-3 text-right font-mono text-blue-600 text-lg">
-                                        {formatNumber(totals.totalAmount, 2)}
-                                    </td>
-                                    <td></td>
-                                </tr>
-                            </tfoot>
-                        </table>
+                                                </td>
+                                                <td className="px-2 py-1.5 relative">
+                                                    {ln.productId ? (
+                                                        <span className="text-xs font-mono text-slate-700">{ln.productCode}</span>
+                                                    ) : (
+                                                        <div className="relative">
+                                                            <div className="relative flex items-center">
+                                                                <Search className="absolute left-1.5 w-3 h-3 text-slate-400" />
+                                                                <input
+                                                                    value={isSearchOpen ? searchQ : ''}
+                                                                    onChange={(e) => {
+                                                                        setSearchLineUid(ln.uid);
+                                                                        setSearchQ(e.target.value);
+                                                                    }}
+                                                                    onFocus={() => setSearchLineUid(ln.uid)}
+                                                                    placeholder="Kod/ad/barkod..."
+                                                                    className="w-full h-7 pl-6 pr-2 text-xs border border-slate-200 rounded"
+                                                                />
+                                                            </div>
+                                                            {isSearchOpen && searchResults.length > 0 && (
+                                                                <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto min-w-[280px]">
+                                                                    {searchResults.map((p) => (
+                                                                        <button
+                                                                            key={p.id}
+                                                                            type="button"
+                                                                            onClick={() => selectProduct(p, ln.uid)}
+                                                                            className="w-full text-left px-3 py-2 hover:bg-blue-50 border-b border-slate-100 last:border-0"
+                                                                        >
+                                                                            <div className="font-medium text-slate-800 text-xs">{p.name}</div>
+                                                                            <div className="text-[10px] text-slate-400">
+                                                                                {p.item_code || p.barcode} | Stok: {p.stock ?? 0}
+                                                                            </div>
+                                                                        </button>
+                                                                    ))}
+                                                                </div>
+                                                            )}
+                                                            {isSearchOpen && searching && (
+                                                                <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl p-2 text-center text-slate-500 text-xs">
+                                                                    Aranıyor...
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="px-2 py-1.5">
+                                                    {ln.productId ? (
+                                                        <span className="text-xs text-slate-700">{ln.productName}</span>
+                                                    ) : null}
+                                                </td>
+                                                <td className="px-2 py-1.5">
+                                                    <input
+                                                        type="text"
+                                                        value={ln.productDesc2}
+                                                        onChange={(e) => updateLine(ln.uid, 'productDesc2', e.target.value)}
+                                                        className="w-full h-7 px-2 text-xs border border-slate-200 rounded"
+                                                    />
+                                                </td>
+                                                <td className="px-2 py-1.5">
+                                                    <input
+                                                        type="number"
+                                                        value={ln.qty}
+                                                        onChange={(e) => updateLine(ln.uid, 'qty', e.target.value)}
+                                                        placeholder="0"
+                                                        className="w-full h-7 px-2 text-xs text-right border border-slate-200 rounded font-mono"
+                                                        min={0}
+                                                        step="any"
+                                                    />
+                                                </td>
+                                                <td className="px-2 py-1.5 text-xs text-slate-600">{ln.unit}</td>
+                                                <td className="px-2 py-1.5">
+                                                    <input
+                                                        type="number"
+                                                        value={ln.unitPrice}
+                                                        onChange={(e) => updateLine(ln.uid, 'unitPrice', e.target.value)}
+                                                        placeholder="0,00"
+                                                        className="w-full h-7 px-2 text-xs text-right border border-slate-200 rounded font-mono"
+                                                        min={0}
+                                                        step="any"
+                                                    />
+                                                </td>
+                                                <td className="px-2 py-1.5 text-right text-xs font-mono text-slate-700">
+                                                    {formatNumber(gross, 2)}
+                                                </td>
+                                                <td className="px-2 py-1.5">
+                                                    <input
+                                                        type="number"
+                                                        value={ln.discountPercent}
+                                                        onChange={(e) => updateLine(ln.uid, 'discountPercent', e.target.value)}
+                                                        placeholder="%"
+                                                        className="w-full h-7 px-1 text-xs text-center border border-slate-200 rounded"
+                                                        min={0}
+                                                        max={100}
+                                                    />
+                                                </td>
+                                                <td className="px-2 py-1.5 text-right text-xs font-mono text-cyan-700">
+                                                    {discAmount > 0 ? formatNumber(discAmount, 2) : ''}
+                                                </td>
+                                                <td className="px-2 py-1.5 text-right text-xs font-mono font-semibold text-cyan-700">
+                                                    {formatNumber(net, 2)}
+                                                </td>
+                                                <td className="px-2 py-1.5 text-xs text-slate-500">
+                                                    {getWarehouseName(warehouseId) || '-'}
+                                                </td>
+                                                <td className="px-2 py-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeLine(ln.uid)}
+                                                        className="p-1 text-slate-400 hover:text-red-500 transition-colors"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                    {/* Boş satır ekle row */}
+                                    <tr className="border-b border-slate-100">
+                                        <td colSpan={14} className="px-2 py-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={addLine}
+                                                className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" />
+                                                Satır Ekle
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                                {/* Dip Toplam */}
+                                <tfoot>
+                                    <tr className="bg-slate-50 border-t-2 border-slate-200">
+                                        <td colSpan={5} className="px-2 py-2 text-xs font-semibold text-slate-600">
+                                            Dip Toplam ({validLines.length})
+                                        </td>
+                                        <td className="px-2 py-2 text-right text-xs font-mono font-semibold text-slate-700">
+                                            {formatNumber(totals.totalQty, 2)}
+                                        </td>
+                                        <td></td>
+                                        <td></td>
+                                        <td className="px-2 py-2 text-right text-xs font-mono font-semibold text-slate-700">
+                                            {formatNumber(totals.totalGross, 2)}
+                                        </td>
+                                        <td></td>
+                                        <td className="px-2 py-2 text-right text-xs font-mono font-semibold text-cyan-700">
+                                            {totals.totalDiscount > 0 ? formatNumber(totals.totalDiscount, 2) : ''}
+                                        </td>
+                                        <td className="px-2 py-2 text-right text-xs font-mono font-bold text-cyan-700">
+                                            {formatNumber(totals.totalNet, 2)}
+                                        </td>
+                                        <td colSpan={2}></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
                     </div>
-                </div>
 
-                {/* Bilgi Kutusu */}
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                    <div className="flex gap-3">
-                        <AlertCircle className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
-                        <div className="text-sm text-blue-800">
-                            <p className="font-semibold mb-1">
-                                {isEntry
-                                    ? 'Giriş Fişi'
-                                    : isExit
-                                      ? 'Çıkış Fişi'
-                                      : 'Transfer Fişi'}
-                            </p>
-                            <p className="text-blue-700">
-                                {isEntry &&
-                                    'Bu fiş stoku artıracak ve ağırlıklı ortalama maliyeti yeniden hesaplayacaktır.'}
-                                {isExit &&
-                                    'Bu fiş stoku azaltacak ve mevcut maliyet ile çıkış maliyeti oluşturacaktır.'}
-                                {isTransfer &&
-                                    'Bu fiş toplam stoku değiştirmez, sadece depolar arası aktarım yapar.'}
-                            </p>
+                    {/* Bilgi Kutusu */}
+                    <div className="mt-4 bg-blue-50 border border-blue-200 rounded-lg p-3 flex items-start gap-2">
+                        <FileText className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
+                        <div className="text-xs text-blue-800">
+                            <span className="font-semibold">
+                                {isEntry ? 'Giriş Fişi' : isExit ? 'Çıkış Fişi' : 'Transfer Fişi'}
+                            </span>
+                            <span className="text-blue-600 ml-1">
+                                {isEntry && '— Bu fiş stoku artıracak ve ağırlıklı ortalama maliyeti yeniden hesaplayacaktır.'}
+                                {isExit && '— Bu fiş stoku azaltacak ve mevcut maliyet ile çıkış maliyeti oluşturacaktır.'}
+                                {isTransfer && '— Bu fiş toplam stoku değiştirmez, sadece depolar arası aktarım yapar.'}
+                            </span>
                         </div>
                     </div>
                 </div>
             </PercentBodyModalScrollBody>
 
             {/* Footer */}
-            <div className="border-t bg-slate-50/50 px-6 py-4 flex items-center justify-between shrink-0">
-                <Button variant="outline" onClick={onClose} className="px-6 rounded-2xl">
-                    <X className="w-4 h-4 mr-2" />
-                    {tm('cancel')}
-                </Button>
-                <Button
-                    className="px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl"
-                    onClick={handleSave}
-                    disabled={saving || validLines.length === 0}
-                >
-                    <Save className="w-4 h-4 mr-2" />
-                    {saving ? 'Kaydediliyor...' : tm('save')}
-                </Button>
+            <div className="border-t bg-white px-4 py-3 flex items-center justify-between shrink-0">
+                <div className="text-xs text-slate-500">
+                    IQD
+                </div>
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="px-4 py-2 text-sm text-slate-600 hover:text-slate-800 border border-slate-300 rounded-lg flex items-center gap-2"
+                    >
+                        <X className="w-4 h-4" />
+                        İptal
+                    </button>
+                    <button
+                        type="button"
+                        className="px-4 py-2 text-sm text-slate-600 hover:text-slate-800 border border-slate-300 rounded-lg flex items-center gap-2"
+                    >
+                        <Printer className="w-4 h-4" />
+                        Yazdır
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleSave}
+                        disabled={saving || validLines.length === 0}
+                        className="px-5 py-2 text-sm text-white bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 rounded-lg flex items-center gap-2 font-medium"
+                    >
+                        <Save className="w-4 h-4" />
+                        {saving ? 'Kaydediliyor...' : 'Kaydet'}
+                    </button>
+                </div>
             </div>
         </PercentBodyModal>
     );
