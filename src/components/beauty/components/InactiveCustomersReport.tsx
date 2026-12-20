@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Loader2, RefreshCw, UserX, Calendar, AlertTriangle, Users, Clock, X, CheckCircle, XCircle, Ban } from 'lucide-react';
 import { beautyService } from '../../../services/beautyService';
+import type { BeautyAppointment } from '../../../types/beauty';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { ReportColumnTable, type ReportColumnTableCol } from '../../reports/shared/ReportDataGrid';
@@ -80,9 +81,11 @@ type CustomerHistoryItem = {
   date: string;
   time?: string;
   service?: string;
+  category?: string;
   staff?: string;
   status?: string;
   total?: number;
+  isPackage?: boolean;
 };
 
 export function InactiveCustomersReport() {
@@ -148,14 +151,16 @@ export function InactiveCustomersReport() {
     setCustomerHistory([]);
     try {
       const appointments = await beautyService.getAppointmentsByCustomer(row.id);
-      const history: CustomerHistoryItem[] = (appointments || []).map((apt: Record<string, unknown>) => ({
+      const history: CustomerHistoryItem[] = (appointments || []).map((apt: BeautyAppointment) => ({
         id: String(apt.id || ''),
         date: ymd(apt.appointment_date || apt.date || ''),
         time: String(apt.appointment_time || apt.time || '').slice(0, 5),
-        service: String(apt.service_name || apt.service || ''),
-        staff: String(apt.staff_name || apt.staff || ''),
+        service: String(apt.service_name || ''),
+        category: apt.type || (apt.is_package_session ? 'Paket' : 'Normal'),
+        staff: String(apt.staff_name || apt.specialist_name || ''),
         status: String(apt.status || ''),
-        total: Number(apt.total || apt.amount || 0),
+        total: Number(apt.total_price || 0),
+        isPackage: apt.is_package_session,
       }));
       history.sort((a, b) => (b.date > a.date ? 1 : -1));
       setCustomerHistory(history);
@@ -371,42 +376,91 @@ export function InactiveCustomersReport() {
                 <p>{tm('bNoAppointments')}</p>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-3">
                 {customerHistory.map((item) => (
                   <div
                     key={item.id}
                     className={cn(
-                      'flex items-center justify-between p-3 rounded-lg border',
-                      darkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-slate-200'
+                      'p-4 rounded-xl border',
+                      darkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-slate-200 shadow-sm'
                     )}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className={cn(
-                        'w-10 h-10 rounded-full flex items-center justify-center',
-                        item.status === 'completed' ? 'bg-emerald-100 text-emerald-600' :
-                        item.status === 'no-show' ? 'bg-red-100 text-red-600' :
-                        item.status === 'cancelled' ? 'bg-slate-100 text-slate-500' :
-                        'bg-blue-100 text-blue-600'
-                      )}>
-                        {item.status === 'completed' ? <CheckCircle size={18} /> :
-                         item.status === 'no-show' ? <XCircle size={18} /> :
-                         item.status === 'cancelled' ? <Ban size={18} /> :
-                         <Calendar size={18} />}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 flex-1">
+                        <div className={cn(
+                          'w-11 h-11 rounded-full flex items-center justify-center shrink-0',
+                          item.status === 'completed' ? 'bg-emerald-100 text-emerald-600' :
+                          item.status === 'no-show' ? 'bg-red-100 text-red-600' :
+                          item.status === 'cancelled' ? 'bg-slate-100 text-slate-500' :
+                          'bg-blue-100 text-blue-600'
+                        )}>
+                          {item.status === 'completed' ? <CheckCircle size={20} /> :
+                           item.status === 'no-show' ? <XCircle size={20} /> :
+                           item.status === 'cancelled' ? <Ban size={20} /> :
+                           <Calendar size={20} />}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className={cn('font-semibold text-base', darkMode ? 'text-white' : 'text-slate-800')}>
+                              {item.service || '—'}
+                            </p>
+                            {item.isPackage && (
+                              <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-purple-100 text-purple-700">
+                                Paket
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                            <span className={cn(
+                              'inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium',
+                              darkMode ? 'bg-blue-900/50 text-blue-300' : 'bg-blue-50 text-blue-700'
+                            )}>
+                              <Calendar size={12} />
+                              {formatDate(item.date, language)}
+                            </span>
+                            {item.time && (
+                              <span className={cn(
+                                'inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium',
+                                darkMode ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-600'
+                              )}>
+                                <Clock size={12} />
+                                {item.time}
+                              </span>
+                            )}
+                          </div>
+                          {item.staff && (
+                            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                              {tm('bStaff')}: {item.staff}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      <div>
-                        <p className={cn('font-medium', darkMode ? 'text-white' : 'text-slate-800')}>
-                          {item.service || '—'}
+                      <div className="text-right shrink-0">
+                        <p className={cn(
+                          'text-lg font-bold',
+                          item.total && item.total > 0
+                            ? (darkMode ? 'text-emerald-400' : 'text-emerald-600')
+                            : (darkMode ? 'text-slate-400' : 'text-slate-500')
+                        )}>
+                          {item.total && item.total > 0
+                            ? `${item.total.toLocaleString('tr-TR')} IQD`
+                            : '—'}
                         </p>
-                        <p className="text-sm text-slate-500 dark:text-slate-400">
-                          {formatDate(item.date, language)} {item.time && `• ${item.time}`}
-                        </p>
+                        <span className={cn(
+                          'text-xs px-2 py-0.5 rounded-full font-medium mt-1 inline-block',
+                          item.status === 'completed' ? 'bg-emerald-100 text-emerald-700' :
+                          item.status === 'no_show' || item.status === 'no-show' ? 'bg-red-100 text-red-700' :
+                          item.status === 'cancelled' ? 'bg-slate-100 text-slate-600' :
+                          item.status === 'in_progress' ? 'bg-amber-100 text-amber-700' :
+                          'bg-blue-100 text-blue-700'
+                        )}>
+                          {item.status === 'completed' ? tm('bCompleted') :
+                           item.status === 'no_show' || item.status === 'no-show' ? tm('bNoShow') :
+                           item.status === 'cancelled' ? tm('bCancelled') :
+                           item.status === 'in_progress' ? tm('bInProgress') :
+                           tm('bScheduled')}
+                        </span>
                       </div>
-                    </div>
-                    <div className="text-right">
-                      <p className={cn('font-semibold', darkMode ? 'text-white' : 'text-slate-800')}>
-                        {item.total?.toLocaleString('tr-TR')} IQD
-                      </p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">{item.staff || '—'}</p>
                     </div>
                   </div>
                 ))}
