@@ -13580,6 +13580,10 @@ export const excelModuleTranslations = {
   bCategoryCount: { tr: 'Kategori Sayısı', en: 'Category Count', ar: 'عدد الفئات', ku: 'ژمارەی پۆل' },
   bDistribution: { tr: 'Dağılım', en: 'Distribution', ar: 'التوزيع', ku: 'دابەشکردن' },
   bTransactionDistribution: { tr: 'İşlem Dağılımı', en: 'Transaction Distribution', ar: 'توزيع العمليات', ku: 'دابەشکردنی کردار' },
+  bCards: { tr: 'Kartlar', en: 'Cards', ar: 'البطاقات', ku: 'کارتەکان' },
+  bTable: { tr: 'Tablo', en: 'Table', ar: 'الجدول', ku: 'خشتە' },
+  bTransaction: { tr: 'işlem', en: 'transaction', ar: 'عملية', ku: 'کردار' },
+  bStaff: { tr: 'Personel', en: 'Staff', ar: 'الموظف', ku: 'کارمەند' },
   bRevenueByCategory: { tr: 'Kategori Geliri', en: 'Revenue by Category', ar: 'الإيرادات حسب الفئة', ku: 'داهات بەپێی پۆل' },
   bNoDataForPeriod: { tr: 'Bu dönem için veri yok', en: 'No data for this period', ar: 'لا توجد بيانات لهذه الفترة', ku: 'داتا بۆ ئەم ماوەیە نییە' },
 
