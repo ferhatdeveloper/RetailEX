@@ -38,7 +38,7 @@ import {
   type ClinicServiceRow,
   type ClinicStaffRow,
 } from '../../../utils/clinicReportCenter';
-import type { BeautyAuditLogEntry, BeautySale } from '../../../types/beauty';
+import type { BeautyAppointment, BeautyAuditLogEntry, BeautySale } from '../../../types/beauty';
 import { AppointmentDetailReport } from './AppointmentDetailReport';
 import { InactiveCustomersReport } from './InactiveCustomersReport';
 
@@ -209,6 +209,9 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
   const [loading, setLoading] = useState(true);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [auditRow, setAuditRow] = useState<ClinicAuditRow | null>(null);
+  const [selectedAbsentCustomer, setSelectedAbsentCustomer] = useState<ClinicAbsentRow | null>(null);
+  const [customerHistory, setCustomerHistory] = useState<BeautyAppointment[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [query, setQuery] = useState('');
@@ -408,6 +411,22 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
     };
     const labelKey = key[status];
     return labelKey ? tm(labelKey) : status || '—';
+  };
+
+  const handleOpenAbsentCustomer = async (row: ClinicAbsentRow) => {
+    setSelectedAbsentCustomer(row);
+    setCustomerHistory([]);
+    setLoadingHistory(true);
+    try {
+      const appointments = await beautyService.getAppointmentsByCustomer(row.id);
+      setCustomerHistory(appointments.sort((a, b) => 
+        new Date(b.appointment_date || b.date || '').getTime() - new Date(a.appointment_date || a.date || '').getTime()
+      ));
+    } catch (err) {
+      console.error('Müşteri geçmişi yüklenemedi:', err);
+    } finally {
+      setLoadingHistory(false);
+    }
   };
 
   const errorText =
@@ -1371,7 +1390,12 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
           absentRows.length === 0 ? (
             <p className="py-8 text-center text-sm font-semibold text-slate-500">{tm('bCrcEmptyTitle')}</p>
           ) : (
-            <ReportColumnTable data={absentRows} columns={absentColumns} storageNamespace="clinic-crc-customer-absent" />
+            <ReportColumnTable 
+              data={absentRows} 
+              columns={absentColumns} 
+              storageNamespace="clinic-crc-customer-absent" 
+              onRowClick={handleOpenAbsentCustomer}
+            />
           )
         ) : null}
         {reportId === 'appointment' ? (
@@ -1421,6 +1445,85 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
           </PercentBodyModalScrollBody>
           <div className="shrink-0 border-t border-slate-100 p-3">
             <button type="button" className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white" onClick={() => setAuditRow(null)}>
+              {tm('close')}
+            </button>
+          </div>
+        </PercentBodyModal>
+      ) : null}
+
+      {selectedAbsentCustomer ? (
+        <PercentBodyModal onClose={() => setSelectedAbsentCustomer(null)} size="list" ariaLabel={tm('bCrcCustomerHistory')}>
+          <div className="shrink-0 border-b border-slate-100 bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-4">
+            <h2 className="text-base font-bold text-white">{selectedAbsentCustomer.customerName}</h2>
+            <p className="text-sm text-blue-100 mt-1">
+              {tm('bCrcColLastAppointment')}: {selectedAbsentCustomer.lastAppointment} · {selectedAbsentCustomer.lostDays} {tm('bCrcColLostDays').toLowerCase()}
+            </p>
+          </div>
+          <PercentBodyModalScrollBody className="p-4">
+            {loadingHistory ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
+              </div>
+            ) : customerHistory.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">{tm('bCrcEmptyTitle')}</p>
+            ) : (
+              <div className="space-y-3">
+                {customerHistory.map((appt) => (
+                  <div 
+                    key={appt.id} 
+                    className="rounded-xl border border-slate-200 bg-white p-4 hover:border-blue-200 transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                          <CalendarClock className="w-4 h-4 text-blue-500" />
+                          {appt.appointment_date || appt.date}
+                          {appt.appointment_time || appt.time ? (
+                            <span className="text-slate-500">{appt.appointment_time || appt.time}</span>
+                          ) : null}
+                        </div>
+                        {appt.service_name ? (
+                          <p className="mt-1 text-sm text-slate-600">
+                            <Scissors className="w-3.5 h-3.5 inline mr-1 text-slate-400" />
+                            {appt.service_name}
+                          </p>
+                        ) : null}
+                        {appt.staff_name || appt.specialist_name ? (
+                          <p className="mt-1 text-xs text-slate-500">
+                            <Users className="w-3 h-3 inline mr-1" />
+                            {appt.staff_name || appt.specialist_name}
+                          </p>
+                        ) : null}
+                      </div>
+                      <span className={`shrink-0 px-2 py-1 rounded-full text-xs font-bold ${
+                        appt.status === 'completed' || appt.status === 'done' 
+                          ? 'bg-emerald-100 text-emerald-700' 
+                          : appt.status === 'no_show' 
+                            ? 'bg-red-100 text-red-700'
+                            : appt.status === 'cancelled' || appt.status === 'canceled'
+                              ? 'bg-slate-100 text-slate-500'
+                              : 'bg-blue-100 text-blue-700'
+                      }`}>
+                        {statusLabel(appt.status || '')}
+                      </span>
+                    </div>
+                    {appt.notes ? (
+                      <p className="mt-2 text-xs text-slate-400 italic">{appt.notes}</p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
+          </PercentBodyModalScrollBody>
+          <div className="shrink-0 border-t border-slate-100 px-5 py-3 flex items-center justify-between bg-slate-50">
+            <span className="text-xs text-slate-500">
+              {customerHistory.length} {tm('bCrcColAppointments').toLowerCase()}
+            </span>
+            <button 
+              type="button" 
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700 transition-colors" 
+              onClick={() => setSelectedAbsentCustomer(null)}
+            >
               {tm('close')}
             </button>
           </div>
