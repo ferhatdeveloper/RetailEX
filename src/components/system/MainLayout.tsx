@@ -15,6 +15,7 @@ import { useFirmaDonem } from '../../contexts/FirmaDonemContext';
 import { DEFAULT_MANAGER_PASSWORD, STORAGE_KEYS } from '../../core/config/constants';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { usePermission } from '../../shared/hooks/usePermission';
+import { hasBeautyModuleAccess } from '../beauty/clinicShellNavConfig';
 import { useResponsive } from '../../hooks/useResponsive';
 import { VoiceAssistantWeb } from '../modules/VoiceAssistantWeb';
 import { wsService } from '../../services/websocket';
@@ -306,7 +307,7 @@ export function MainLayout({
 
     // 2. Diğer Yetki bazlı öncelikler:
     if (hasPermission('restaurant', 'READ')) return 'restaurant';
-    if (hasPermission('beauty', 'READ') || hasPermission('beauty.surveys', 'READ')) return 'beauty';
+    if (hasBeautyModuleAccess(hasPermission)) return 'beauty';
     if (hasPermission('wms', 'READ')) return 'wms';
     if (hasPermission('management', 'READ')) return 'management';
 
@@ -1148,7 +1149,7 @@ export function MainLayout({
       wms: hasPermission('wms', 'READ'),
       'mobile-pos': hasPermission('pos', 'READ'),
       restaurant: hasPermission('restaurant', 'READ'),
-      beauty: hasPermission('beauty', 'READ') || hasPermission('beauty.surveys', 'READ'),
+      beauty: hasBeautyModuleAccess(hasPermission),
     };
 
     return ordered

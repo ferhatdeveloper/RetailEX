@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { hasPermission, type Role } from '../../services/rbacService';
+import {
+  BEAUTY_MENU_PERMISSION_IDS,
+  beautyMenuPermissionId,
+  expandLegacyBeautyMenuReads,
+  permissionsUseGranularBeautyMenu,
+} from '../../services/rbac/beautyMenuPermissionCatalog';
+import { buildMenuPermissionTree, collectViewScreenIds } from '../../services/rbac/menuPermissionCatalog';
+import { translations } from '../../locales/translations';
+import { buildRbacModuleGroups } from '../../locales/rbacCatalog';
+import {
+  canAccessBeautyTab,
+  hasBeautyModuleAccess,
+} from '../../components/beauty/clinicShellNavConfig';
+
+function role(partial: Pick<Role, 'id' | 'name' | 'permissions'>): Role {
+  return {
+    description: '',
+    isSystemRole: false,
+    isActive: true,
+    created_at: '',
+    updated_at: '',
+    ...partial,
+  };
+}
+
+describe('güzellik menü yetkileri', () => {
+  it('sekme kimliğini beauty. önekiyle saklar; anket ayrı kalır', () => {
+    expect(beautyMenuPermissionId('calendar')).toBe('beauty.calendar');
+    expect(beautyMenuPermissionId('surveys')).toBe('beauty.surveys');
+    expect(beautyMenuPermissionId('clinic_ops.branch')).toBe('beauty.clinic_ops.branch');
+  });
+
+  it('güzellik kabuğu açıkken menü ağacı randevu ve hizmet satırlarını içerir', () => {
+    const tree = buildMenuPermissionTree(translations.tr, (k) => k, {
+      structureType: 'beauty',
+      tenantModule: 'clinic',
+      systemType: 'beauty',
+      enabledShells: ['beauty', 'management'],
+    });
+    const ids = collectViewScreenIds(tree);
+    expect(ids).toContain('beauty');
+    expect(ids).toContain('beauty.calendar');
+    expect(ids).toContain('beauty.services');
+    expect(ids).toContain('beauty.surveys');
+    expect(ids).toContain('beauty.clinic_ops.whatsapp');
+    expect(ids).not.toContain('calendar');
+  });
+
+  it('işlem kataloğu güzellik menü satırlarını listeler', () => {
+    const beauty = buildRbacModuleGroups((k) => k).find((g) => g.id === 'beauty');
+    const ids = beauty?.modules.map((m) => m.id) ?? [];
+    expect(ids).toContain('beauty');
+    expect(ids).toEqual(expect.arrayContaining([...BEAUTY_MENU_PERMISSION_IDS]));
+  });
+
+  it('eski beauty okuması menü sekmelerini açar; anket açılmaz', () => {
+    const legacy = role({
+      id: 'resepsiyon',
+      name: 'resepsiyon',
+      permissions: [{ module: 'beauty', actions: ['READ'] }],
+    });
+    expect(hasPermission([legacy], 'beauty.calendar', 'READ')).toBe(true);
+    expect(hasPermission([legacy], 'beauty.services', 'READ')).toBe(true);
+    expect(hasPermission([legacy], 'beauty.surveys', 'READ')).toBe(false);
+    const hp = (module: string, action?: string) => hasPermission([legacy], module, action || 'READ');
+    expect(canAccessBeautyTab(hp, 'calendar')).toBe(true);
+    expect(canAccessBeautyTab(hp, 'surveys')).toBe(false);
+    expect(hasBeautyModuleAccess(hp)).toBe(true);
+  });
+
+  it('tek tek menü satırı varsa yalnızca işaretli güzellik ekranı açılır', () => {
+    const granular = role({
+      id: 'randevu',
+      name: 'randevu',
+      permissions: [
+        { module: 'beauty', actions: ['READ'] },
+        { module: 'beauty.calendar', actions: ['READ'] },
+      ],
+    });
+    expect(permissionsUseGranularBeautyMenu(granular.permissions)).toBe(true);
+    expect(hasPermission([granular], 'beauty.calendar', 'READ')).toBe(true);
+    expect(hasPermission([granular], 'beauty.services', 'READ')).toBe(false);
+    const hp = (module: string, action?: string) => hasPermission([granular], module, action || 'READ');
+    expect(canAccessBeautyTab(hp, 'calendar')).toBe(true);
+    expect(canAccessBeautyTab(hp, 'services')).toBe(false);
+    expect(hasBeautyModuleAccess(hp)).toBe(true);
+  });
+
+  it('eski beauty okumasını menü satırlarına yayar; anket eklemez', () => {
+    const expanded = expandLegacyBeautyMenuReads([{ module: 'beauty', actions: ['READ'] }]);
+    expect(expanded.some((p) => p.module === 'beauty.calendar' && p.actions.includes('READ'))).toBe(true);
+    expect(expanded.some((p) => p.module === 'beauty.surveys')).toBe(false);
+  });
+});

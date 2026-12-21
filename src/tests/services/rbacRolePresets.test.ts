@@ -142,7 +142,9 @@ describe('kasiyer hazır rolü', () => {
     });
     expect(hasPermission([posParent], 'pos.discount', 'EXECUTE')).toBe(true);
 
-    const beautyOnly = (module: string, action?: string) => module === 'beauty' && (!action || action === 'READ');
+    const beautyOnly = (module: string, action?: string) =>
+      (module === 'beauty' || (module.startsWith('beauty.') && module !== 'beauty.surveys' && !module.startsWith('beauty.surveys.')))
+      && (!action || action === 'READ');
     expect(canAccessBeautyTab(beautyOnly, 'dashboard')).toBe(true);
     expect(canAccessBeautyTab(beautyOnly, 'surveys')).toBe(false);
 

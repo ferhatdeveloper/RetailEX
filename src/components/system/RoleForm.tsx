@@ -25,6 +25,7 @@ import {
   filterCatalogGroupsByStructure,
 } from '../../services/rbac/menuPermissionCatalog';
 import { detectRbacStructureContext } from '../../services/rbac/structureTypeRbac';
+import { expandLegacyBeautyMenuReads } from '../../services/rbac/beautyMenuPermissionCatalog';
 import { MenuPermissionTree } from './rbac/MenuPermissionTree';
 import { ActionPermissionMatrix } from './rbac/ActionPermissionMatrix';
 
@@ -170,6 +171,7 @@ export function RoleForm(props: RoleFormProps = {}) {
             }
             return p as Permission;
           });
+          normalizedPermissions = expandLegacyBeautyMenuReads(normalizedPermissions);
         }
 
         const landing = landingRouteForCashierRole(
@@ -232,7 +234,7 @@ export function RoleForm(props: RoleFormProps = {}) {
   };
 
   const applyBuiltinPreset = (presetId: BuiltinRolePresetId) => {
-    const permissions = builtinRolePermissionPreset(presetId);
+    const permissions = expandLegacyBeautyMenuReads(builtinRolePermissionPreset(presetId));
     const cashierLanding = landingRouteForCashierRole('Kasiyer', 'cashier', '');
     const clinicCashier = cashierShellHasClinic(readCashierShellHintFromStorage());
     setFormData((prev) => ({

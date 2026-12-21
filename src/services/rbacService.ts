@@ -18,6 +18,7 @@ import {
   RBAC_POS_GRANULAR_ACTIONS,
 } from '../utils/rbacPermissionMap';
 import { isPdksPermissionCode, pdksCodeGrantActions } from './rbac/pdksPermissionCodes';
+import { beautyMenuParentInheritAllowed } from './rbac/beautyMenuPermissionCatalog';
 
 // ===== TYPES =====
 
@@ -246,10 +247,13 @@ export function hasPermission(
   }
 
   const requestedModules = [...expandRbacModuleIds(String(module || ''))];
+  const requestedModule = String(module || '');
+  const beautyInherit = beautyMenuParentInheritAllowed(userRoles, requestedModule);
   // pos.discount isteği → ayrıca üst "pos" ile de karşılanabilir.
   // beauty.surveys üst beauty kasasından gelmez.
-  if (rbacGranularInheritsParent(String(module))) {
-    const parent = String(module).split('.')[0];
+  // Güzellik menü satırı, rolde tek tek menü yetkisi varsa üst beauty ile açılmaz.
+  if (rbacGranularInheritsParent(requestedModule) && beautyInherit) {
+    const parent = requestedModule.split('.')[0];
     if (parent && !requestedModules.includes(parent)) requestedModules.push(parent);
   }
 
@@ -269,7 +273,7 @@ export function hasPermission(
           }
           const [pModule, pAction] = pStr.split('.');
           if (
-            (pModule === req || isRbacParentModule(pModule, req)) &&
+            (pModule === req || (beautyInherit && isRbacParentModule(pModule, req))) &&
             (!pAction || pAction === '*' || pAction.toUpperCase() === mappedAction)
           ) {
             return true;
@@ -289,7 +293,7 @@ export function hasPermission(
 
       for (const req of requestedModules) {
         if (
-          (permModule === req || isRbacParentModule(permModule, req)) &&
+          (permModule === req || (beautyInherit && isRbacParentModule(permModule, req))) &&
           hasAction
         ) {
           return true;

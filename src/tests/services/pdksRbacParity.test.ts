@@ -122,4 +122,17 @@ describe('menü yetki ağacı', () => {
     expect(ids).toContain('attendance');
     expect(ids).not.toContain('pos');
   });
+
+  it('güzellik kabuğu kendi menü satırlarını yetki ağacına ekler', () => {
+    const tree = buildMenuPermissionTree(translations.tr, (k) => k, {
+      structureType: 'beauty',
+      tenantModule: 'clinic',
+      systemType: 'beauty',
+      enabledShells: ['beauty'],
+    });
+    const ids = collectViewScreenIds(tree);
+    expect(ids).toContain('beauty.calendar');
+    expect(ids).toContain('beauty.clients');
+    expect(ids).toContain('beauty.services');
+  });
 });

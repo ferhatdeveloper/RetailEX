@@ -2,6 +2,7 @@
  * RBAC modül ağacı — RoleManagement & RoleForm ortak.
  */
 import type { PermissionAction } from '../services/rbacService';
+import { BEAUTY_MENU_PERMISSION_ITEMS } from '../services/rbac/beautyMenuPermissionCatalog';
 
 export interface RbacModuleConfig {
   id: string;
@@ -124,7 +125,11 @@ export function buildRbacModuleGroups(tm: (k: string) => string): RbacModuleGrou
       color: 'violet',
       modules: [
         m('beauty', ['READ']),
-        m('beauty.surveys', ['READ', 'CREATE', 'UPDATE', 'DELETE', 'EXECUTE']),
+        ...BEAUTY_MENU_PERMISSION_ITEMS.map((entry) =>
+          entry.permissionId === 'beauty.surveys'
+            ? m(entry.permissionId, ['READ', 'CREATE', 'UPDATE', 'DELETE', 'EXECUTE'])
+            : m(entry.permissionId, ['READ']),
+        ),
       ],
     },
     {

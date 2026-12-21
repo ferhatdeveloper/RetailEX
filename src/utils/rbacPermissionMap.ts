@@ -83,6 +83,8 @@ export function expandRbacModuleIds(moduleId: string): string[] {
  * Üst modül alt granüler yetkiyi kapsamaz.
  * Memnuniyet anketi (`beauty.surveys`) güzellik kasasından ayrıdır;
  * `beauty` okuma yetkisi anket yönetimini açmaz.
+ * Güzellik menü satırları (`beauty.calendar` vb.) eski rollerde `beauty` ile açılır;
+ * rolde tek tek menü satırı varsa üst kasa o satırı açmaz.
  */
 const RBAC_PARENT_EXCEPTIONS = new Set(['beauty.surveys']);
 
@@ -92,6 +94,7 @@ export function isRbacParentModule(parent: string, child: string): boolean {
   const c = String(child || '').trim();
   if (!p || !c || p === c) return false;
   if (RBAC_PARENT_EXCEPTIONS.has(c)) return false;
+  if (c === 'beauty.surveys' || c.startsWith('beauty.surveys.')) return false;
   return c.startsWith(`${p}.`);
 }
 
@@ -99,7 +102,9 @@ export function isRbacParentModule(parent: string, child: string): boolean {
 export function rbacGranularInheritsParent(moduleId: string): boolean {
   const id = String(moduleId || '').trim();
   if (!id.includes('.')) return false;
-  if (RBAC_PARENT_EXCEPTIONS.has(id)) return false;
+  if (RBAC_PARENT_EXCEPTIONS.has(id) || id === 'beauty.surveys' || id.startsWith('beauty.surveys.')) {
+    return false;
+  }
   // PDKS işlem kodları üst "employee" / "leave" modülünden gelmez.
   if (
     id.startsWith('employee.') ||

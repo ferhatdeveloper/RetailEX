@@ -3,6 +3,10 @@ import {
     CASHIER_EXCLUDED_CLINIC_NAV_MODULE_IDS,
     isCashierRoleIdentity,
 } from '../../services/rbacRolePresets';
+import {
+    BEAUTY_MENU_PERMISSION_IDS,
+    beautyMenuPermissionId,
+} from '../../services/rbac/beautyMenuPermissionCatalog';
 
 /**
  * Yaygın diş pratiği yazılımları (Dentrix, Open Dental, Curve, Dental Asistanım vb.)
@@ -64,8 +68,7 @@ export function isCashierExcludedClinicNavTab(tabId: string): boolean {
 
 /** Klinik kabuğu sekmesi → RBAC modülü (anket operatörü yalnızca surveys görür) */
 export function getBeautyTabRbacModule(tabId: string): string {
-    if (tabId === 'surveys') return 'beauty.surveys';
-    return 'beauty';
+    return beautyMenuPermissionId(tabId);
 }
 
 function hasPosCashierPermission(hasPermission: BeautyPermCheck): boolean {
@@ -95,7 +98,7 @@ export function canAccessBeautyTab(
     if (module === 'beauty.surveys') {
         return hasPermission('beauty.surveys', 'READ') || hasPermission('beauty.surveys', 'EXECUTE');
     }
-    if (hasPermission('beauty', 'READ')) return true;
+    if (hasPermission(module, 'READ')) return true;
     // Klinik kasiyer kimliği kalan operasyon sekmelerini açık tutar. Anket ayrı yetki ister.
     if (cashier) return true;
     if (tabId === BEAUTY_CASHIER_POS_TAB && hasPosCashierPermission(hasPermission)) return true;
@@ -103,7 +106,10 @@ export function canAccessBeautyTab(
 }
 
 export function hasBeautyModuleAccess(hasPermission: BeautyPermCheck): boolean {
-    return hasPermission('beauty', 'READ') || hasPermission('beauty.surveys', 'READ');
+    if (hasPermission('beauty', 'READ') || hasPermission('beauty.surveys', 'READ')) return true;
+    return BEAUTY_MENU_PERMISSION_IDS.some(
+        (id) => id !== 'beauty.surveys' && hasPermission(id, 'READ'),
+    );
 }
 
 /** Uzmanlık değişince açılacak varsayılan çalışma sekmesi */
@@ -141,9 +147,15 @@ export function getLandingTabForBeautyAccess(
         && !posCashier
         && (hasPermission('beauty.surveys', 'READ') || hasPermission('beauty.surveys', 'EXECUTE'));
     if (surveysOnly) return 'surveys';
-    if (cashier || fullBeauty) return getLandingTabForSpecialty(specialty);
+    const specialtyLanding = getLandingTabForSpecialty(specialty);
+    if (cashier || fullBeauty || canAccessBeautyTab(hasPermission, specialtyLanding, role)) {
+        return specialtyLanding;
+    }
     if (posCashier) return BEAUTY_CASHIER_POS_TAB;
-    return getLandingTabForSpecialty(specialty);
+    const fallback = CLINIC_OPERATIONAL_MENU_TABS.find((tab) =>
+        canAccessBeautyTab(hasPermission, tab, role),
+    );
+    return fallback ?? specialtyLanding;
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   shellVisibleInMenu,
   type RbacStructureContext,
 } from './structureTypeRbac';
+import { BEAUTY_MENU_PERMISSION_GROUPS } from './beautyMenuPermissionCatalog';
 
 export interface MenuPermissionNode {
   id: string;
@@ -115,20 +116,28 @@ function shellNodes(ctx: RbacStructureContext, tm: (k: string) => string): MenuP
     });
   }
   if (shellVisibleInMenu('beauty', ctx)) {
+    const beautyTitle = (key: string, fallback: string) => {
+      const label = tm(key);
+      return label && label !== key ? label : fallback;
+    };
     nodes.push({
       id: 'shell-beauty',
       title: tm('roleLandingBeauty'),
       screenId: 'beauty',
-      children: [
-        {
-          id: 'beauty.surveys',
-          title: tm('rbac_nm_beauty_surveys'),
-          screenId: 'beauty.surveys',
+      children: BEAUTY_MENU_PERMISSION_GROUPS.map((group) => ({
+        id: group.id,
+        title: beautyTitle(group.labelKey, group.id),
+        children: group.items.map((entry) => ({
+          id: entry.permissionId,
+          title: beautyTitle(entry.labelKey, entry.tabId),
+          screenId: entry.permissionId,
           children: [],
-          relatedOperationCodes: [],
+          relatedOperationCodes: relatedForScreen(entry.permissionId),
           isGroup: false,
-        },
-      ],
+        })),
+        relatedOperationCodes: [],
+        isGroup: true,
+      })),
       relatedOperationCodes: [],
       isGroup: true,
     });
