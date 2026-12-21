@@ -15,6 +15,8 @@ import {
 } from '../../locales/rbacCatalog';
 import { PercentBodyModal, PercentBodyModalScrollBody } from '../shared/PercentBodyModal';
 import { RoleForm } from './RoleForm';
+import { detectRbacStructureContext } from '../../services/rbac/structureTypeRbac';
+import { filterCatalogGroupsByStructure } from '../../services/rbac/menuPermissionCatalog';
 
 interface RoleManagementProps {
   onBack?: () => void;
@@ -31,7 +33,11 @@ export function RoleManagement({ onBack, defaultGroupId = 'backoffice' }: RoleMa
     (key: string) => moduleTranslations[key]?.[language as 'tr' | 'en' | 'ar' | 'ku'] || globalTm(key),
     [language, globalTm]
   );
-  const moduleGroups = useMemo(() => buildRbacModuleGroups(tm), [tm]);
+  const moduleGroups = useMemo(
+    () => filterCatalogGroupsByStructure(buildRbacModuleGroups(tm), detectRbacStructureContext()),
+    [tm],
+  );
+  const structureCtx = useMemo(() => detectRbacStructureContext(), []);
   const actionLabel = useCallback((a: PermissionAction) => tm(RBAC_ACTION_TM_KEYS[a]), [tm]);
 
   const [roles, setRoles] = useState<RoleType[]>([]);
@@ -39,6 +45,8 @@ export function RoleManagement({ onBack, defaultGroupId = 'backoffice' }: RoleMa
   const [showPermissionsModal, setShowPermissionsModal] = useState<RoleType | null>(null);
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [formView, setFormView] = useState<FormView>(null);
+  const systemRoles = useMemo(() => roles.filter((r) => r.is_system_role), [roles]);
+  const customRoles = useMemo(() => roles.filter((r) => !r.is_system_role), [roles]);
 
   useEffect(() => {
     void loadRoles();
@@ -302,6 +310,9 @@ export function RoleManagement({ onBack, defaultGroupId = 'backoffice' }: RoleMa
               {tm('roleMgmtTitle')}
             </h2>
             <p className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{tm('roleMgmtSubtitle')}</p>
+            <p className={`text-[10px] ${darkMode ? 'text-gray-500' : 'text-gray-400'}`}>
+              {tm('rbacStructureHint').replace('{type}', structureCtx.structureType)}
+            </p>
           </div>
         </div>
         <button
@@ -320,17 +331,41 @@ export function RoleManagement({ onBack, defaultGroupId = 'backoffice' }: RoleMa
             <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : (
-          <div className={`border overflow-hidden ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
-            <DataTable
-              data={roles}
-              columns={columns}
-              searchable={true}
-              exportable={false}
-              columnResizable={false}
-              stickyHeader={true}
-              maxHeight="calc(100vh - 220px)"
-              emptyMessage={tm('roleMgmtEmpty')}
-            />
+          <div className="space-y-4">
+            <section>
+              <h3 className={`text-xs font-semibold uppercase tracking-wide mb-2 ${darkMode ? 'text-gray-300' : 'text-gray-600'}`}>
+                {tm('roleMgmtSystemRoles')} ({systemRoles.length})
+              </h3>
+              <div className={`border overflow-hidden ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
+                <DataTable
+                  data={systemRoles}
+                  columns={columns}
+                  searchable={true}
+                  exportable={false}
+                  columnResizable={false}
+                  stickyHeader={true}
+                  maxHeight="320px"
+                  emptyMessage={tm('roleMgmtEmpty')}
+                />
+              </div>
+            </section>
+            <section>
+              <h3 className={`text-xs font-semibold uppercase tracking-wide mb-2 ${darkMode ? 'text-gray-300' : 'text-gray-600'}`}>
+                {tm('roleMgmtCustomRoles')} ({customRoles.length})
+              </h3>
+              <div className={`border overflow-hidden ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
+                <DataTable
+                  data={customRoles}
+                  columns={columns}
+                  searchable={true}
+                  exportable={false}
+                  columnResizable={false}
+                  stickyHeader={true}
+                  maxHeight="calc(100vh - 420px)"
+                  emptyMessage={tm('roleMgmtEmpty')}
+                />
+              </div>
+            </section>
           </div>
         )}
       </div>

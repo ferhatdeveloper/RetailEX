@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Shield, CheckCircle, AlertCircle, Check } from 'lucide-react';
+import { ArrowLeft, Shield, CheckCircle, AlertCircle } from 'lucide-react';
 import { roleAPI, Role as RoleType } from '../../services/api/roles';
 import { Permission, PermissionAction } from '../../services/rbacService';
 import {
@@ -18,9 +18,17 @@ import {
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { logger } from '../../services/loggingService';
-import { buildRbacModuleGroups, RBAC_ACTION_TM_KEYS } from '../../locales/rbacCatalog';
+import { buildRbacModuleGroups } from '../../locales/rbacCatalog';
+import {
+  buildMenuPermissionTree,
+  collectViewScreenIds,
+  filterCatalogGroupsByStructure,
+} from '../../services/rbac/menuPermissionCatalog';
+import { detectRbacStructureContext } from '../../services/rbac/structureTypeRbac';
+import { MenuPermissionTree } from './rbac/MenuPermissionTree';
+import { ActionPermissionMatrix } from './rbac/ActionPermissionMatrix';
 
-const ALL_ACTIONS: PermissionAction[] = ['READ', 'CREATE', 'UPDATE', 'DELETE', 'EXECUTE'];
+type RoleEditTab = 'general' | 'menu' | 'action';
 
 /** Landing route → yetki matrisi grubu */
 function groupForLanding(landing: string): string {
@@ -53,7 +61,7 @@ export function RoleForm(props: RoleFormProps = {}) {
   const { id: routeId } = useParams();
   const [searchParams] = useSearchParams();
   const { darkMode } = useTheme();
-  const { language, tm } = useLanguage();
+  const { language, tm, t } = useLanguage();
 
   const embedded = Boolean(props.onEmbeddedClose);
   const id = embedded
@@ -63,18 +71,17 @@ export function RoleForm(props: RoleFormProps = {}) {
     : routeId;
   const isEditing = Boolean(id);
 
-  const MODULE_GROUPS = useMemo(() => buildRbacModuleGroups(tm), [language, tm]);
-
-  const ACTION_LABELS: Record<PermissionAction, string> = useMemo(
-    () => ({
-      READ: tm(RBAC_ACTION_TM_KEYS.READ),
-      CREATE: tm(RBAC_ACTION_TM_KEYS.CREATE),
-      UPDATE: tm(RBAC_ACTION_TM_KEYS.UPDATE),
-      DELETE: tm(RBAC_ACTION_TM_KEYS.DELETE),
-      EXECUTE: tm(RBAC_ACTION_TM_KEYS.EXECUTE),
-    }),
-    [language, tm]
+  const structureCtx = useMemo(() => detectRbacStructureContext(), []);
+  const ALL_MODULE_GROUPS = useMemo(() => buildRbacModuleGroups(tm), [language, tm]);
+  const MODULE_GROUPS = useMemo(
+    () => filterCatalogGroupsByStructure(ALL_MODULE_GROUPS, structureCtx),
+    [ALL_MODULE_GROUPS, structureCtx],
   );
+  const MENU_TREE = useMemo(
+    () => buildMenuPermissionTree(t, tm, structureCtx),
+    [t, tm, structureCtx, language],
+  );
+  const MENU_SCREEN_IDS = useMemo(() => collectViewScreenIds(MENU_TREE), [MENU_TREE]);
 
   const LANDING_OPTIONS: { value: string; label: string }[] = useMemo(
     () => [
@@ -103,6 +110,7 @@ export function RoleForm(props: RoleFormProps = {}) {
     color: '#3B82F6',
     landing_route: '' as string,
   });
+  const [editTab, setEditTab] = useState<RoleEditTab>('general');
   const [activeCategoryTab, setActiveCategoryTab] = useState(() => {
     const exists = MODULE_GROUPS.some((g) => g.id === initialGroup);
     return exists ? initialGroup : MODULE_GROUPS[0]?.id || 'backoffice';
@@ -133,10 +141,17 @@ export function RoleForm(props: RoleFormProps = {}) {
         const isSuperAdmin = rawPerms.some((p: any) => p === '*' || p.module === '*');
 
         if (isSuperAdmin) {
-          MODULE_GROUPS.forEach((g) => {
+          ALL_MODULE_GROUPS.forEach((g) => {
             g.modules.forEach((m) => {
               normalizedPermissions.push({ module: m.id, actions: [...m.availableActions] });
             });
+          });
+          MENU_SCREEN_IDS.forEach((screenId) => {
+            if (!normalizedPermissions.some((p) => p.module === screenId && p.actions.includes('READ'))) {
+              const existing = normalizedPermissions.find((p) => p.module === screenId);
+              if (existing) existing.actions = Array.from(new Set([...existing.actions, 'READ']));
+              else normalizedPermissions.push({ module: screenId, actions: ['READ'] });
+            }
           });
         } else {
           normalizedPermissions = rawPerms.map((p: any) => {
@@ -277,11 +292,6 @@ export function RoleForm(props: RoleFormProps = {}) {
     });
   };
 
-  const hasAction = (moduleId: string, action: PermissionAction) => {
-    const modulePerm = formData.permissions.find((p) => p.module === moduleId);
-    return modulePerm?.actions.includes(action) || false;
-  };
-
   const toggleAllInModule = (moduleId: string, availableActions: PermissionAction[]) => {
     if (cashierModuleLocked(moduleId)) return;
     setFormData((prev) => {
@@ -301,14 +311,7 @@ export function RoleForm(props: RoleFormProps = {}) {
     });
   };
 
-  const isModuleAllSelected = (moduleId: string, availableActions: PermissionAction[]) => {
-    const modulePerm = formData.permissions.find((p) => p.module === moduleId);
-    if (!modulePerm || modulePerm.actions.length === 0) return false;
-    return availableActions.every((a) => modulePerm.actions.includes(a));
-  };
-
   const totalSelected = formData.permissions.reduce((acc, p) => acc + p.actions.length, 0);
-  const activeGroup = MODULE_GROUPS.find((g) => g.id === activeCategoryTab) || MODULE_GROUPS[0];
 
   const shell = darkMode ? 'bg-gray-900 text-gray-100' : 'bg-gray-50 text-gray-900';
   const panel = darkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200';
@@ -382,286 +385,166 @@ export function RoleForm(props: RoleFormProps = {}) {
         </div>
       </div>
 
-      {/*
-        Gövde tek kaydırma alanı. Dar genişlikte matris grup listesinin altında;
-        overflow-hidden + shrink-0 bu zinciri kesip son grubu kırpıyordu.
-      */}
+      <div
+        data-testid="role-form-tabs"
+        className={`shrink-0 border-b px-4 flex gap-1 ${panel}`}
+      >
+        {([
+          ['general', tm('roleGeneralTab')],
+          ['menu', tm('roleMenuPermissionsTab')],
+          ['action', tm('roleActionPermissionsTab')],
+        ] as Array<[RoleEditTab, string]>).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setEditTab(id)}
+            className={`px-3 py-2 text-sm font-semibold border-b-2 ${
+              editTab === id
+                ? 'border-blue-600 text-blue-700'
+                : `border-transparent ${muted}`
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div
         data-testid="role-form-scroll"
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
-        <div className="flex min-h-min flex-col lg:flex-row lg:items-start">
-        {/* Left: role info + module list */}
-        <aside
-          className={`w-full lg:w-72 shrink-0 border-b lg:border-b-0 lg:border-r ${panel}`}
-        >
-          <div className="p-4 space-y-5">
-            <div className="space-y-2">
-              <div className={`flex items-center gap-1.5 ${labelCls}`}>
-                <Shield className="w-3 h-3" />
-                {tm('roleInfo')}
-              </div>
-              <input
-                type="text"
-                value={formData.name}
-                onChange={(e) => {
-                  const name = e.target.value;
-                  setFormData((prev) => ({
-                    ...prev,
-                    name,
-                    permissions: sanitizePermissionsForRole(prev.permissions, { name, id: role?.id }),
-                  }));
-                }}
-                className={inputCls}
-                placeholder={tm('roleNamePlaceholder')}
-                required
-              />
-              {!isEditing && (
-                <div>
-                  <label className={`block mb-1 ${labelCls}`}>{tm('roleBuiltinPresetLabel')}</label>
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const presetId = e.target.value as BuiltinRolePresetId | '';
-                      if (presetId === 'cashier' || presetId === 'survey' || presetId === 'admin') {
-                        applyBuiltinPreset(presetId);
-                      }
-                    }}
-                    className={inputCls}
-                  >
-                    <option value="">{tm('roleBuiltinPresetNone')}</option>
-                    <option value="cashier">{tm('roleBuiltinPresetCashier')}</option>
-                    <option value="survey">{tm('roleBuiltinPresetSurvey')}</option>
-                    <option value="admin">{tm('roleBuiltinPresetAdmin')}</option>
-                  </select>
-                </div>
-              )}
-              <textarea
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                className={`${inputCls} min-h-[72px] resize-none`}
-                placeholder={tm('roleDescPlaceholder')}
-              />
-              <div
-                className={`flex items-center gap-2 px-3 py-2 border rounded ${
-                  darkMode ? 'border-gray-600' : 'border-gray-300'
-                }`}
-              >
-                <span className={`flex-1 text-sm ${darkMode ? 'text-gray-200' : 'text-gray-700'}`}>
-                  {tm('roleColorLabel')}
-                </span>
-                <input
-                  type="color"
-                  value={formData.color}
-                  onChange={(e) => setFormData({ ...formData, color: e.target.value })}
-                  className="w-8 h-8 border-0 bg-transparent cursor-pointer p-0"
-                />
-              </div>
+        {editTab === 'general' && (
+          <div className="p-4 max-w-xl space-y-3">
+            <div className={`flex items-center gap-1.5 ${labelCls}`}>
+              <Shield className="w-3 h-3" />
+              {tm('roleInfo')}
+            </div>
+            <input
+              type="text"
+              value={formData.name}
+              disabled={Boolean(role?.is_system_role)}
+              onChange={(e) => {
+                const name = e.target.value;
+                setFormData((prev) => ({
+                  ...prev,
+                  name,
+                  permissions: sanitizePermissionsForRole(prev.permissions, { name, id: role?.id }),
+                }));
+              }}
+              className={inputCls}
+              placeholder={tm('roleNamePlaceholder')}
+              required
+            />
+            {!isEditing && (
               <div>
-                <label className={`block mb-1 ${labelCls}`}>{tm('landingPage')}</label>
+                <label className={`block mb-1 ${labelCls}`}>{tm('roleBuiltinPresetLabel')}</label>
                 <select
-                  value={formData.landing_route}
+                  value=""
                   onChange={(e) => {
-                    const landing_route = e.target.value;
-                    setFormData({ ...formData, landing_route });
-                    setActiveCategoryTab(groupForLanding(landing_route || 'management'));
+                    const presetId = e.target.value as BuiltinRolePresetId | '';
+                    if (presetId === 'cashier' || presetId === 'survey' || presetId === 'admin') {
+                      applyBuiltinPreset(presetId);
+                    }
                   }}
                   className={inputCls}
                 >
-                  {LANDING_OPTIONS.map((opt) => (
-                    <option key={opt.value || 'default'} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
+                  <option value="">{tm('roleBuiltinPresetNone')}</option>
+                  <option value="cashier">{tm('roleBuiltinPresetCashier')}</option>
+                  <option value="survey">{tm('roleBuiltinPresetSurvey')}</option>
+                  <option value="admin">{tm('roleBuiltinPresetAdmin')}</option>
                 </select>
               </div>
-              {role?.is_system_role && (
-                <div
-                  className={`p-3 text-xs flex gap-2 border rounded ${
-                    darkMode
-                      ? 'bg-amber-950/40 text-amber-200 border-amber-800'
-                      : 'bg-amber-50 text-amber-900 border-amber-200'
-                  }`}
-                >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div>{tm('systemRoleWarning')}</div>
-                </div>
-              )}
+            )}
+            <textarea
+              value={formData.description}
+              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              className={`${inputCls} min-h-[72px] resize-none`}
+              placeholder={tm('roleDescPlaceholder')}
+            />
+            <div
+              className={`flex items-center gap-2 px-3 py-2 border rounded ${
+                darkMode ? 'border-gray-600' : 'border-gray-300'
+              }`}
+            >
+              <span className={`flex-1 text-sm ${darkMode ? 'text-gray-200' : 'text-gray-700'}`}>
+                {tm('roleColorLabel')}
+              </span>
+              <input
+                type="color"
+                value={formData.color}
+                onChange={(e) => setFormData({ ...formData, color: e.target.value })}
+                className="w-8 h-8 border-0 bg-transparent cursor-pointer p-0"
+              />
             </div>
-
-            <div className="space-y-1.5">
-              <div className={labelCls}>{tm('permissionMatrices')}</div>
-              <ul className="space-y-0.5">
-                {MODULE_GROUPS.map((group) => {
-                  const isActive = activeCategoryTab === group.id;
-                  const activeModulesCount = group.modules.filter((m) =>
-                    formData.permissions.some((p) => p.module === m.id && p.actions.length > 0)
-                  ).length;
-                  return (
-                    <li key={group.id}>
-                      <button
-                        type="button"
-                        onClick={() => setActiveCategoryTab(group.id)}
-                        className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left text-sm border transition-colors ${
-                          isActive
-                            ? darkMode
-                              ? 'bg-blue-950/50 border-blue-600 text-blue-200'
-                              : 'bg-blue-50 border-blue-500 text-blue-800'
-                            : darkMode
-                              ? 'border-transparent text-gray-300 hover:bg-gray-700/60'
-                              : 'border-transparent text-gray-700 hover:bg-gray-100'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <span className="text-base shrink-0">{group.icon}</span>
-                          <span className="truncate font-medium">{group.name}</span>
-                        </span>
-                        {activeModulesCount > 0 && (
-                          <span
-                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                              isActive
-                                ? darkMode
-                                  ? 'bg-blue-800 text-blue-100'
-                                  : 'bg-blue-200 text-blue-900'
-                                : darkMode
-                                  ? 'bg-gray-700 text-gray-300'
-                                  : 'bg-gray-200 text-gray-600'
-                            }`}
-                          >
-                            {activeModulesCount}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+            <div>
+              <label className={`block mb-1 ${labelCls}`}>{tm('landingPage')}</label>
+              <select
+                value={formData.landing_route}
+                onChange={(e) => {
+                  const landing_route = e.target.value;
+                  setFormData({ ...formData, landing_route });
+                  setActiveCategoryTab(groupForLanding(landing_route || 'management'));
+                }}
+                className={inputCls}
+              >
+                {LANDING_OPTIONS.map((opt) => (
+                  <option key={opt.value || 'default'} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
-          </div>
-        </aside>
-
-        {/* Right: flat matrix for active module only — aynı kaydırma gövdesinde */}
-        <main data-testid="role-form-matrix" className={`min-w-0 flex-1 p-4 ${shell}`}>
-          {activeGroup && (
-            <div className="max-w-5xl mx-auto space-y-3">
+            {role?.is_system_role && (
               <div
-                className={`border px-3 py-2 flex items-center gap-2 ${
-                  darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'
+                className={`p-3 text-xs flex gap-2 border rounded ${
+                  darkMode
+                    ? 'bg-amber-950/40 text-amber-200 border-amber-800'
+                    : 'bg-amber-50 text-amber-900 border-amber-200'
                 }`}
               >
-                <span className="text-xl">{activeGroup.icon}</span>
-                <div>
-                  <h3 className={`text-sm font-semibold ${darkMode ? 'text-gray-100' : 'text-gray-900'}`}>
-                    {activeGroup.name}
-                    {tm('roleFormMatrixSuffix')}
-                  </h3>
-                  <p className={`text-[11px] ${muted}`}>
-                    {tm('roleFormMatrixIntroPrefix')}
-                    <strong className={darkMode ? 'text-gray-200' : 'text-gray-700'}>{activeGroup.name}</strong>
-                    {tm('roleFormMatrixIntroSuffix')}
-                  </p>
-                </div>
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>{tm('systemRoleEditHint')}</div>
               </div>
+            )}
+            <p className={`text-xs ${muted}`}>
+              {tm('rbacStructureHint').replace('{type}', structureCtx.structureType)}
+            </p>
+          </div>
+        )}
 
-              <div className={`border overflow-x-auto ${darkMode ? 'border-gray-700' : 'border-gray-200'}`}>
-                <table className="w-full text-left border-collapse min-w-[720px]">
-                  <thead>
-                    <tr
-                      className={`text-[10px] font-semibold uppercase tracking-wide border-b ${
-                        darkMode
-                          ? 'bg-gray-800 text-gray-400 border-gray-700'
-                          : 'bg-gray-100 text-gray-500 border-gray-200'
-                      }`}
-                    >
-                      <th className="p-3 text-left">{tm('roleFormThModule')}</th>
-                      <th className="p-2 text-center w-16">{tm('roleFormThAll')}</th>
-                      {ALL_ACTIONS.map((act) => (
-                        <th key={act} className="p-2 text-center w-20">
-                          {ACTION_LABELS[act]}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeGroup.modules.map((module) => {
-                      const allSelected = isModuleAllSelected(module.id, module.availableActions);
-                      const surveyLocked = cashierModuleLocked(module.id);
-                      return (
-                        <tr
-                          key={module.id}
-                          className={`border-b last:border-b-0 ${
-                            darkMode
-                              ? 'border-gray-700/80 hover:bg-gray-800/80'
-                              : 'border-gray-100 hover:bg-gray-50'
-                          }`}
-                        >
-                          <td className="p-3 align-middle">
-                            <p className={`text-sm font-medium ${darkMode ? 'text-gray-100' : 'text-gray-900'}`}>
-                              {module.name}
-                            </p>
-                            <p className={`text-[11px] mt-0.5 ${muted}`}>{module.description}</p>
-                            <p className={`text-[10px] font-mono mt-0.5 opacity-60`}>{module.id}</p>
-                          </td>
-                          <td className="p-2 text-center align-middle">
-                            <button
-                              type="button"
-                              disabled={surveyLocked}
-                              onClick={() => toggleAllInModule(module.id, module.availableActions)}
-                              className={`w-7 h-7 mx-auto flex items-center justify-center border rounded disabled:opacity-40 ${
-                                allSelected
-                                  ? 'bg-blue-600 border-blue-600 text-white'
-                                  : darkMode
-                                    ? 'border-gray-600 text-gray-500 hover:border-gray-400'
-                                    : 'border-gray-300 text-gray-300 hover:border-gray-500'
-                              }`}
-                              title={tm('roleFormThAll')}
-                            >
-                              <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                            </button>
-                          </td>
-                          {ALL_ACTIONS.map((act) => {
-                            const isAvailable = module.availableActions.includes(act);
-                            const isChecked = hasAction(module.id, act);
-                            if (!isAvailable) {
-                              return (
-                                <td key={act} className="p-2 text-center align-middle">
-                                  <span className={`inline-block w-2 h-2 rounded-full ${darkMode ? 'bg-gray-700' : 'bg-gray-200'}`} />
-                                </td>
-                              );
-                            }
-                            return (
-                              <td key={act} className="p-2 text-center align-middle">
-                                <button
-                                  type="button"
-                                  disabled={surveyLocked}
-                                  onClick={() => toggleAction(module.id, act)}
-                                  className={`w-7 h-7 mx-auto flex items-center justify-center border rounded disabled:opacity-40 ${
-                                    isChecked
-                                      ? act === 'DELETE'
-                                        ? 'bg-red-600 border-red-600 text-white'
-                                        : 'bg-blue-600 border-blue-600 text-white'
-                                      : darkMode
-                                        ? 'border-gray-600 text-transparent hover:border-blue-500'
-                                        : 'border-gray-300 text-transparent hover:border-blue-400'
-                                  }`}
-                                  aria-pressed={isChecked}
-                                  aria-label={`${module.name} ${ACTION_LABELS[act]}`}
-                                >
-                                  <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                                </button>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </main>
-        </div>
+        {editTab === 'menu' && (
+          <MenuPermissionTree
+            nodes={MENU_TREE}
+            permissions={formData.permissions}
+            darkMode={darkMode}
+            tm={tm}
+            locked={cashierModuleLocked}
+            onChange={(permissions) =>
+              setFormData((prev) => ({
+                ...prev,
+                permissions: sanitizePermissionsForRole(permissions, {
+                  name: prev.name,
+                  id: role?.id,
+                }),
+              }))
+            }
+          />
+        )}
+
+        {editTab === 'action' && (
+          <div className="p-4">
+            <ActionPermissionMatrix
+              groups={MODULE_GROUPS}
+              permissions={formData.permissions}
+              darkMode={darkMode}
+              languageTick={language}
+              tm={tm}
+              locked={cashierModuleLocked}
+              onToggle={toggleAction}
+              onToggleAll={toggleAllInModule}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

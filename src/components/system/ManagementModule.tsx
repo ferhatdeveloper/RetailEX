@@ -190,6 +190,13 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { useResponsive } from '../../hooks/useResponsive';
 import { usePermission } from '../../shared/hooks/usePermission';
 import { getStaticMenuSections } from '../../config/staticMenuConfig';
+import {
+  detectRbacStructureContext,
+  menuSectionIdsForStructure,
+  pdksCoreMenuForcedVisible,
+} from '../../services/rbac/structureTypeRbac';
+import { knownMenuScreenIds } from '../../services/rbac/menuPermissionCatalog';
+import { roleHasMenuViewGrants } from '../../services/rbac/employeeRbac';
 import { remapLegacyStaticHiddenModules, STATIC_MENU_SECTION_ID_SET, subscribeRuntimeHiddenModules } from '../../services/menuPreferencesRuntime';
 import { syncMenuPreferences } from '../../services/menuPreferencesService';
 import {
@@ -475,7 +482,7 @@ export function ManagementModule({
   }, []);
   const { isMobile, isTablet } = useResponsive();
   const { darkMode } = useTheme();
-  const { language: currentLanguage, setLanguage, t } = useLanguage(); // Use global language context
+  const { language: currentLanguage, setLanguage, t, tm } = useLanguage(); // Use global language context
 
   // Pin: rapor ekranlarında auto-hide'ı kapatır; tercih oturumlar arası kalır.
   const [sidebarPinned, setSidebarPinned] = useState(() => readManagementSidebarPinned());
@@ -956,7 +963,14 @@ export function ManagementModule({
   // Use dynamic menu if available, otherwise use static menu
   const menuSections = useMemo(() => {
     const isDynamic = dynamicMenuSections && dynamicMenuSections.length > 0;
-    const baseSections = isDynamic ? dynamicMenuSections! : staticMenuSections;
+    const structureCtx = detectRbacStructureContext();
+    const allowedSections = menuSectionIdsForStructure(structureCtx);
+    const rawSections = isDynamic ? dynamicMenuSections! : staticMenuSections;
+    const baseSections = allowedSections
+      ? rawSections.filter((section: { id?: string }) => allowedSections.includes(String(section.id || '')))
+      : rawSections;
+    const knownScreens = knownMenuScreenIds(t, tm, structureCtx);
+    const usesMenuView = roleHasMenuViewGrants(user?.roles?.[0]?.permissions, knownScreens);
 
     const filterHidden = (items: any[]): any[] => {
       return items
@@ -981,16 +995,23 @@ export function ManagementModule({
 
           // 1. Check hidden_modules from config (DeskApp: Entegrasyonlar menüde kalsın)
           if (effectiveHiddenModules.includes(item.id)) {
-            if (!(isIntegrationsItem && isTauri)) return false;
+            if (pdksCoreMenuForcedVisible(String(item.id), structureCtx)) {
+              /* PDKS/HRM: IK menüsü yapı tipi gereği açık kalır */
+            } else if (!(isIntegrationsItem && isTauri)) {
+              return false;
+            }
           }
 
-          // 2. Check RBAC permissions
+          // 2. Check RBAC permissions (PDKS: menu.view varsa fail-closed ekran READ)
           if (!isAdmin()) {
             if (isIntegrationsItem && (isTauri || isIntegrationsAccessGranted())) {
               return true;
             }
             const hasModuleAccess = hasPermission(item.id, 'READ');
             if (!hasModuleAccess) {
+              return false;
+            }
+            if (usesMenuView && item.id != null && knownScreens.has(String(item.id)) && !hasPermission(String(item.id), 'READ')) {
               return false;
             }
           }
@@ -1018,7 +1039,7 @@ export function ManagementModule({
       const items = section.items ?? section.children ?? [];
       return items.length > 0;
     });
-  }, [dynamicMenuSections, staticMenuSections, effectiveHiddenModules, hasPermission, isAdmin, gibEdocumentMenuEnabled, isTauri, reportMenuParams]);
+  }, [dynamicMenuSections, staticMenuSections, effectiveHiddenModules, hasPermission, isAdmin, gibEdocumentMenuEnabled, isTauri, reportMenuParams, user, t, tm]);
 
   // Sekme başlıklarını menü diline göre güncelle
   useEffect(() => {

@@ -20,10 +20,20 @@ import { Select } from 'antd';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useFirmaDonem } from '../../contexts/FirmaDonemContext';
+import { useAuth } from '../../contexts/AuthContext';
+import { usePermission } from '../../shared/hooks/usePermission';
 import { staffDbApi, type StaffRow, type StaffUpsertInput } from '../../services/staffManagementService';
 import { StaffAttendanceReport } from '../reports/StaffAttendanceReport';
 import { StaffAttendanceRangeReport } from '../reports/StaffAttendanceRangeReport';
 import { PercentBodyModal, PercentBodyModalScrollBody } from '../shared/PercentBodyModal';
+import {
+  canEditEmployeeField,
+  canViewEmployeeField,
+  filterStaffByScope,
+  grantedCodesFromRoles,
+  resolveEmployeeScope,
+} from '../../services/rbac/employeeRbac';
+import type { EmployeeFieldGroup } from '../../services/rbac/pdksPermissionCodes';
 
 type TabKey = 'list' | 'attendance' | 'range' | 'payroll' | 'performance';
 
@@ -48,15 +58,71 @@ const EMPLOYMENT_TYPE_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'intern',    label: 'Stajyer' },
 ];
 
+function useHrAccess() {
+  const { user } = useAuth();
+  const { hasPermission, isAdmin } = usePermission();
+  const admin = isAdmin();
+  const codes = useMemo(() => {
+    const set = grantedCodesFromRoles(user?.roles);
+    if (admin) set.add('*');
+    return set;
+  }, [user, admin]);
+  const can = (module: string, action = 'READ') => admin || hasPermission(module, action) || codes.has(module);
+  return {
+    admin,
+    codes,
+    canList: can('hr') || codes.has('employee.list') || codes.has('employee.read') || codes.has('*'),
+    canCreate: admin || hasPermission('hr', 'CREATE') || codes.has('employee.create') || codes.has('*'),
+    canUpdate: admin || hasPermission('hr', 'UPDATE') || codes.has('employee.update') || codes.has('*'),
+    canDelete: admin || hasPermission('hr', 'DELETE') || codes.has('employee.delete') || codes.has('*'),
+    canAttendance: can('attendance') || codes.has('leave.read') || can('hr') || codes.has('*'),
+    canPayroll: can('payroll') || codes.has('payroll.read') || can('hr') || codes.has('*'),
+    canPerformance: can('performance') || codes.has('report.read') || can('hr') || codes.has('*'),
+    canViewField: (group: EmployeeFieldGroup) => canViewEmployeeField(codes, group, { isAdmin: admin }),
+    canEditField: (group: EmployeeFieldGroup) => canEditEmployeeField(codes, group, { isAdmin: admin }),
+    scope: resolveEmployeeScope(codes, { isAdmin: admin }),
+    actor: { email: user?.email, username: user?.username },
+  };
+}
+
+const HR_TAB_LABEL_KEYS: Partial<Record<TabKey, 'hrTabList' | 'hrTabAttendance' | 'hrTabPayroll' | 'hrTabPerformance'>> = {
+  list: 'hrTabList',
+  attendance: 'hrTabAttendance',
+  payroll: 'hrTabPayroll',
+  performance: 'hrTabPerformance',
+};
+
 export function HRModule() {
-  const { tm } = useLanguage();
+  const { tm, t } = useLanguage();
   const { darkMode } = useTheme();
   const { selectedFirm } = useFirmaDonem();
-  const [tab, setTab] = useState<TabKey>('list');
+  const access = useHrAccess();
+  const visibleTabs = TABS.filter((t) => {
+    if (t.key === 'list') return access.canList;
+    if (t.key === 'attendance' || t.key === 'range') return access.canAttendance;
+    if (t.key === 'payroll') return access.canPayroll;
+    if (t.key === 'performance') return access.canPerformance;
+    return true;
+  });
+  const [tab, setTab] = useState<TabKey>(visibleTabs[0]?.key || 'list');
+
+  useEffect(() => {
+    if (!visibleTabs.some((t) => t.key === tab) && visibleTabs[0]) {
+      setTab(visibleTabs[0].key);
+    }
+  }, [tab, visibleTabs]);
 
   const panel  = darkMode ? 'bg-gray-800 border-gray-700 text-gray-100' : 'bg-white border-gray-200 text-gray-900';
   const muted  = darkMode ? 'text-gray-400' : 'text-gray-500';
   const header = darkMode ? 'border-gray-700' : 'border-gray-200';
+
+  if (visibleTabs.length === 0) {
+    return (
+      <div className={`h-full flex items-center justify-center text-sm ${muted}`}>
+        {tm('hrNoPermission')}
+      </div>
+    );
+  }
 
   return (
     <div className="h-full flex flex-col">
@@ -70,16 +136,17 @@ export function HRModule() {
           </span>
         </div>
         <nav className="px-2 pb-1 flex flex-wrap gap-1" role="tablist" aria-label="HR modülü sekmeleri">
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            const active = tab === t.key;
+          {visibleTabs.map((tabDef) => {
+            const Icon = tabDef.icon;
+            const active = tab === tabDef.key;
+            const labelKey = HR_TAB_LABEL_KEYS[tabDef.key];
             return (
               <button
-                key={t.key}
+                key={tabDef.key}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setTab(t.key)}
+                onClick={() => setTab(tabDef.key)}
                 className={[
                   'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-t-md text-[11px] font-semibold uppercase tracking-wide transition',
                   active
@@ -88,7 +155,7 @@ export function HRModule() {
                 ].join(' ')}
               >
                 <Icon className="w-3.5 h-3.5" />
-                {tm(`hrTab${t.key}`) || t.labelTr}
+                {(labelKey && t.menu[labelKey]) || tabDef.labelTr}
               </button>
             );
           })}
@@ -96,23 +163,23 @@ export function HRModule() {
       </div>
 
       <div className={`flex-1 min-h-0 overflow-auto ${darkMode ? 'bg-gray-900' : 'bg-slate-50'}`}>
-        {tab === 'list' && <PersonelTab />}
-        {tab === 'attendance' && (
+        {tab === 'list' && access.canList && <PersonelTab />}
+        {tab === 'attendance' && access.canAttendance && (
           <div className="p-3">
             <div className={`rounded-lg border p-1 ${panel}`}>
               <StaffAttendanceReport />
             </div>
           </div>
         )}
-        {tab === 'range' && (
+        {tab === 'range' && access.canAttendance && (
           <div className="p-3">
             <div className={`rounded-lg border p-1 ${panel}`}>
               <StaffAttendanceRangeReport />
             </div>
           </div>
         )}
-        {tab === 'payroll' && <PlaceholderTab icon={Banknote} title="Maaş & Bordro" subtitle="Aylık bordro kapanışı ve özet raporlar — bir sonraki sprint." />}
-        {tab === 'performance' && <PlaceholderTab icon={Award} title="Performans Değerlendirme" subtitle="Prim / hedef / KPI takibi — bir sonraki sprint." />}
+        {tab === 'payroll' && access.canPayroll && <PlaceholderTab icon={Banknote} title="Maaş & Bordro" subtitle="Aylık bordro kapanışı ve özet raporlar — bir sonraki sprint." />}
+        {tab === 'performance' && access.canPerformance && <PlaceholderTab icon={Award} title="Performans Değerlendirme" subtitle="Prim / hedef / KPI takibi — bir sonraki sprint." />}
       </div>
     </div>
   );
@@ -124,6 +191,7 @@ function PersonelTab() {
   const { tm } = useLanguage();
   const { darkMode } = useTheme();
   const { selectedFirm } = useFirmaDonem();
+  const access = useHrAccess();
 
   const [rows, setRows] = useState<StaffRow[]>([]);
   const [departments, setDepartments] = useState<Array<{ id: string; code: string; name: string }>>([]);
@@ -144,7 +212,7 @@ function PersonelTab() {
         }),
         staffDbApi.listDepartments(),
       ]);
-      setRows(list);
+      setRows(filterStaffByScope(list, access.scope, access.actor));
       setDepartments(deps);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -157,7 +225,7 @@ function PersonelTab() {
   useEffect(() => {
     void reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedFirm?.firm_nr, departmentFilter]);
+  }, [selectedFirm?.firm_nr, departmentFilter, access.scope, access.actor.email, access.actor.username]);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase('tr-TR');
@@ -190,7 +258,7 @@ function PersonelTab() {
       <div className={`grid grid-cols-2 md:grid-cols-4 gap-2`}>
         <MetricCard dark={darkMode} icon={Users}     color="text-blue-600"    label="Toplam Personel" value={String(totals.total)} />
         <MetricCard dark={darkMode} icon={UserCog}  color="text-emerald-600" label="Aktif Personel"  value={String(totals.active)} />
-        <MetricCard dark={darkMode} icon={Banknote} color="text-amber-600"   label="Aylık Brüt Bordro" value={totals.monthly.toLocaleString('tr-TR')} />
+        <MetricCard dark={darkMode} icon={Banknote} color="text-amber-600"   label="Aylık Brüt Bordro" value={access.canViewField('salary') ? totals.monthly.toLocaleString('tr-TR') : '—'} />
         <MetricCard dark={darkMode} icon={Briefcase} color="text-purple-600" label="Departman" value={String(totals.departments)} />
       </div>
 
@@ -229,6 +297,7 @@ function PersonelTab() {
           {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
           Yenile
         </button>
+        {access.canCreate && (
         <button
           type="button"
           onClick={() => setCreating(true)}
@@ -237,6 +306,7 @@ function PersonelTab() {
           <Plus className="w-3.5 h-3.5" />
           Yeni Personel
         </button>
+        )}
       </div>
 
       {/* Tablo */}
@@ -249,9 +319,9 @@ function PersonelTab() {
               <Th>Kod</Th>
               <Th>Departman</Th>
               <Th>Pozisyon</Th>
-              <Th>Telefon</Th>
-              <Th align="right">Aylık Maaş</Th>
-              <Th>İşe Başlama</Th>
+              {access.canViewField('contact') && <Th>Telefon</Th>}
+              {access.canViewField('salary') && <Th align="right">Aylık Maaş</Th>}
+              {access.canViewField('employment') && <Th>İşe Başlama</Th>}
               <Th>Durum</Th>
               <Th align="right">İşlem</Th>
             </tr>
@@ -269,11 +339,11 @@ function PersonelTab() {
                 <Td>{i + 1}</Td>
                 <Td className="font-semibold">{r.fullName}</Td>
                 <Td>{r.code ?? '—'}</Td>
-                <Td>{r.department ?? '—'}</Td>
-                <Td>{r.position ?? '—'}</Td>
-                <Td>{r.phone ?? '—'}</Td>
-                <Td align="right">{r.baseSalary.toLocaleString('tr-TR')}</Td>
-                <Td>{r.hireDate ?? '—'}</Td>
+                <Td>{access.canViewField('employment') ? (r.department ?? '—') : '—'}</Td>
+                <Td>{access.canViewField('employment') ? (r.position ?? '—') : '—'}</Td>
+                {access.canViewField('contact') && <Td>{r.phone ?? '—'}</Td>}
+                {access.canViewField('salary') && <Td align="right">{r.baseSalary.toLocaleString('tr-TR')}</Td>}
+                {access.canViewField('employment') && <Td>{r.hireDate ?? '—'}</Td>}
                 <Td>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${r.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
                     {r.isActive ? 'Aktif' : 'Pasif'}
@@ -281,6 +351,7 @@ function PersonelTab() {
                 </Td>
                 <Td align="right">
                   <div className="inline-flex gap-1">
+                    {access.canUpdate && (
                     <button
                       type="button"
                       onClick={() => setEditing(r)}
@@ -289,6 +360,8 @@ function PersonelTab() {
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
+                    )}
+                    {access.canDelete && (
                     <button
                       type="button"
                       onClick={async () => {
@@ -306,6 +379,7 @@ function PersonelTab() {
                     >
                       <Power className="w-3.5 h-3.5" />
                     </button>
+                    )}
                   </div>
                 </Td>
               </tr>
@@ -318,6 +392,8 @@ function PersonelTab() {
         <StaffFormModal
           initial={editing ?? undefined}
           departments={departments}
+          canViewField={access.canViewField}
+          canEditField={access.canEditField}
           onClose={() => { setCreating(false); setEditing(null); }}
           onSaved={() => {
             setCreating(false);
@@ -361,12 +437,14 @@ function Td({ children, align = 'left', className = '' }: { children: React.Reac
 /* ---------------------- PERSONEL FORM ---------------------- */
 
 function StaffFormModal({
-  initial, departments, onClose, onSaved,
+  initial, departments, onClose, onSaved, canViewField, canEditField,
 }: {
   initial?: StaffRow;
   departments: Array<{ id: string; code: string; name: string }>;
   onClose: () => void;
   onSaved: () => void;
+  canViewField: (group: EmployeeFieldGroup) => boolean;
+  canEditField: (group: EmployeeFieldGroup) => boolean;
 }) {
   const { darkMode } = useTheme();
   const [form, setForm] = useState<StaffUpsertInput>({
@@ -427,18 +505,26 @@ function StaffFormModal({
           <Field label="Personel Kodu">
             <Input value={form.code ?? ''} onChange={(v) => update('code', v || null)} />
           </Field>
+          {canViewField('identity') && (
           <Field label="TC Kimlik">
-            <Input value={form.tcKimlik ?? ''} onChange={(v) => update('tcKimlik', v || null)} />
+            <Input value={form.tcKimlik ?? ''} disabled={!canEditField('identity')} onChange={(v) => update('tcKimlik', v || null)} />
           </Field>
+          )}
+          {canViewField('contact') && (
           <Field label="Telefon">
-            <Input value={form.phone ?? ''} onChange={(v) => update('phone', v || null)} />
+            <Input value={form.phone ?? ''} disabled={!canEditField('contact')} onChange={(v) => update('phone', v || null)} />
           </Field>
+          )}
+          {canViewField('contact') && (
           <Field label="E-posta">
-            <Input value={form.email ?? ''} onChange={(v) => update('email', v || null)} />
+            <Input value={form.email ?? ''} disabled={!canEditField('contact')} onChange={(v) => update('email', v || null)} />
           </Field>
+          )}
+          {canViewField('employment') && (
           <Field label="Departman">
             <Select
               showSearch
+              disabled={!canEditField('employment')}
               value={form.department ?? undefined}
               onChange={(v) => update('department', v as string)}
               options={departments.map((d) => ({ value: d.name, label: d.name }))}
@@ -446,29 +532,43 @@ function StaffFormModal({
               style={{ width: '100%' }}
             />
           </Field>
+          )}
+          {canViewField('employment') && (
           <Field label="Pozisyon">
-            <Input value={form.position ?? ''} onChange={(v) => update('position', v || null)} />
+            <Input value={form.position ?? ''} disabled={!canEditField('employment')} onChange={(v) => update('position', v || null)} />
           </Field>
+          )}
+          {canViewField('employment') && (
           <Field label="Çalışma Tipi">
             <Select
+              disabled={!canEditField('employment')}
               value={form.employmentType ?? 'full_time'}
               onChange={(v) => update('employmentType', v as string)}
               options={EMPLOYMENT_TYPE_OPTIONS}
               style={{ width: '100%' }}
             />
           </Field>
+          )}
+          {canViewField('employment') && (
           <Field label="İşe Başlama">
-            <Input type="date" value={form.hireDate ?? ''} onChange={(v) => update('hireDate', v || null)} />
+            <Input type="date" disabled={!canEditField('employment')} value={form.hireDate ?? ''} onChange={(v) => update('hireDate', v || null)} />
           </Field>
+          )}
+          {canViewField('employment') && (
           <Field label="Çıkış Tarihi">
-            <Input type="date" value={form.terminationDate ?? ''} onChange={(v) => update('terminationDate', v || null)} />
+            <Input type="date" disabled={!canEditField('employment')} value={form.terminationDate ?? ''} onChange={(v) => update('terminationDate', v || null)} />
           </Field>
+          )}
+          {canViewField('salary') && (
           <Field label="Aylık Brüt Maaş">
-            <Input type="number" value={String(form.baseSalary ?? 0)} onChange={(v) => update('baseSalary', Number(v) || 0)} />
+            <Input type="number" disabled={!canEditField('salary')} value={String(form.baseSalary ?? 0)} onChange={(v) => update('baseSalary', Number(v) || 0)} />
           </Field>
+          )}
+          {canViewField('salary') && (
           <Field label="Saat Ücreti">
-            <Input type="number" value={String(form.hourlyRate ?? 0)} onChange={(v) => update('hourlyRate', Number(v) || 0)} />
+            <Input type="number" disabled={!canEditField('salary')} value={String(form.hourlyRate ?? 0)} onChange={(v) => update('hourlyRate', Number(v) || 0)} />
           </Field>
+          )}
           <Field label="Aktif">
             <Select
               value={form.isActive !== false ? 'active' : 'passive'}
@@ -521,13 +621,14 @@ function Field({ label, children, required, className = '' }: { label: string; c
 }
 
 function Input({
-  value, onChange, type = 'text', className = '',
-}: { value: string; onChange: (v: string) => void; type?: string; className?: string }) {
+  value, onChange, type = 'text', className = '', disabled = false,
+}: { value: string; onChange: (v: string) => void; type?: string; className?: string; disabled?: boolean }) {
   const { darkMode } = useTheme();
   return (
     <input
       type={type}
       value={value}
+      disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
       className={`w-full text-xs rounded-md border px-3 py-2 ${darkMode ? 'bg-gray-700 border-gray-600 text-gray-100' : 'bg-white border-slate-200'} ${className}`}
     />

@@ -383,7 +383,15 @@ export function StaffAttendanceRangeReport() {
     toast.success(`${T.exportCsv} ✓ (${rows.length})`);
   };
 
-  const canView = !hasPermission || hasPermission('hr.view') || hasPermission('pdks.view') || true;
+  const canView =
+    hasPermission('attendance', 'READ') ||
+    hasPermission('hr', 'READ') ||
+    hasPermission('leave.read') ||
+    hasPermission('report.read');
+  const canExport =
+    hasPermission('report.export') ||
+    hasPermission('employee.export') ||
+    hasPermission('attendance', 'EXECUTE');
 
   return (
     <div className="space-y-3" data-testid="staff-attendance-range-report">
@@ -409,7 +417,7 @@ export function StaffAttendanceRangeReport() {
             <button
               type="button"
               onClick={handleExport}
-              disabled={!rows.length}
+              disabled={!rows.length || !canExport}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
