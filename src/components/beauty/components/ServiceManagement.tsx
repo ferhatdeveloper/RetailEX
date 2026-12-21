@@ -31,6 +31,7 @@ import { BeautyService, ServiceCategory } from '../../../types/beauty';
 import {
     beautyCategoryIsTopLevel,
     beautyCategoryStoredValue,
+    beautyMainCategoryKeysFromServices,
     beautyServiceMainKey,
     beautyServiceSubKey,
     createBeautyCategoryRecord,
@@ -190,7 +191,7 @@ export function ServiceManagement() {
         return () => {
             mounted = false;
         };
-    }, []);
+    }, [firmNr]);
 
     useEffect(() => {
         setSelectedRowKeys(keys => keys.filter(k => services.some(s => s.id === k)));
@@ -264,20 +265,6 @@ export function ServiceManagement() {
         [purgedCategoryKeys, keysReferSameCategory],
     );
 
-    const childMasterValues = useMemo(() => {
-        const set = new Set<string>();
-        for (const cat of backofficeCategories) {
-            if (beautyCategoryIsTopLevel(cat)) continue;
-            const value = beautyCategoryStoredValue(cat);
-            if (value) set.add(value);
-            const name = String(cat.name ?? '').trim();
-            if (name) set.add(name);
-            const code = String(cat.code ?? '').trim();
-            if (code) set.add(code);
-        }
-        return set;
-    }, [backofficeCategories]);
-
     const categories = useMemo(() => {
         const byValue = new Map<string, string>();
         for (const cat of backofficeCategories) {
@@ -312,10 +299,7 @@ export function ServiceManagement() {
             if (!value || isCategoryKeyPurged(value)) continue;
             byValue.set(value, name || value);
         }
-        for (const s of services) {
-            const main = beautyServiceMainKey(s);
-            if (!main || main === 'uncategorized') continue;
-            if (childMasterValues.has(main)) continue;
+        for (const main of beautyMainCategoryKeysFromServices(services)) {
             if (isCategoryKeyPurged(main)) continue;
             const canon = canonicalCategoryValue(main);
             if (canon && isCategoryKeyPurged(canon)) continue;
@@ -330,7 +314,6 @@ export function ServiceManagement() {
         backofficeCategories,
         services,
         masterLabelByKey,
-        childMasterValues,
         canonicalCategoryValue,
         isCategoryKeyPurged,
     ]);
@@ -664,10 +647,7 @@ export function ServiceManagement() {
 
     const serviceMainKeys = useMemo(() => {
         const set = new Set<string>();
-        for (const s of services) {
-            const main = beautyServiceMainKey(s);
-            if (!main || main === 'uncategorized') continue;
-            if (childMasterValues.has(main)) continue;
+        for (const main of beautyMainCategoryKeysFromServices(services)) {
             if (isCategoryKeyPurged(main)) continue;
             const canon = canonicalCategoryValue(main) || main;
             if (isCategoryKeyPurged(canon)) continue;
@@ -685,7 +665,6 @@ export function ServiceManagement() {
         services,
         backofficeCategories,
         masterLabelByKey,
-        childMasterValues,
         canonicalCategoryValue,
         isCategoryKeyPurged,
     ]);
