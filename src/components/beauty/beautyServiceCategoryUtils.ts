@@ -149,3 +149,21 @@ export function beautyCategoryStoredValue(cat: { code?: string | null; name?: st
 export function beautyCategoryIsTopLevel(cat: { parent_id?: string | null }): boolean {
     return !String(cat.parent_id ?? '').trim();
 }
+
+/**
+ * Randevu oluşturma ile aynı ana kategori anahtarları.
+ * Üst kategori boşsa hizmetin `category` alanı ana kategoridir;
+ * master kayıt alt kategori olsa bile randevu ekranı onu ana grup olarak gösterir.
+ */
+export function beautyMainCategoryKeysFromServices(
+    services: ReadonlyArray<Pick<BeautyService, 'parent_category' | 'category' | 'is_active'>>,
+): string[] {
+    const set = new Set<string>();
+    for (const s of services) {
+        if (s.is_active === false) continue;
+        const main = beautyServiceMainKey(s);
+        if (!main || main === 'uncategorized') continue;
+        set.add(main);
+    }
+    return Array.from(set);
+}

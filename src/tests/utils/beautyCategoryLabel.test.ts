@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   beautyCategoryRowLabel,
+  beautyMainCategoryKeysFromServices,
   beautyServiceCategoryPathLabel,
   createBeautyCategoryRecord,
   resolveBeautyCategoryLabel,
@@ -67,5 +68,18 @@ describe('beauty category label', () => {
   it('keeps built-in labels when no master name is stored', () => {
     expect(resolveBeautyCategoryLabel('beauty', [], { beauty: 'Güzellik' })).toBe('Güzellik');
     expect(resolveBeautyCategoryLabel('nails', [], { nails: 'Tırnak' })).toBe('Tırnak');
+  });
+
+  it('lists a child master key as main when the service has no parent_category', () => {
+    const keys = beautyMainCategoryKeysFromServices([
+      { category: 'laser', parent_category: undefined, is_active: true },
+      { category: 'cat_child', parent_category: '', is_active: true },
+      { category: 'leaf', parent_category: 'laser', is_active: true },
+      { category: 'hidden', parent_category: undefined, is_active: false },
+    ]);
+    expect(keys).toContain('laser');
+    expect(keys).toContain('cat_child');
+    expect(keys).not.toContain('leaf');
+    expect(keys).not.toContain('hidden');
   });
 });
