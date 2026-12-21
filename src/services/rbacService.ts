@@ -17,6 +17,7 @@ import {
   rbacGranularInheritsParent,
   RBAC_POS_GRANULAR_ACTIONS,
 } from '../utils/rbacPermissionMap';
+import { isPdksPermissionCode, pdksCodeGrantActions } from './rbac/pdksPermissionCodes';
 
 // ===== TYPES =====
 
@@ -259,6 +260,13 @@ export function hasPermission(
         if (pStr === '*') return true;
         for (const req of requestedModules) {
           if (pStr === `${req}.*` || pStr === req) return true;
+          if (isPdksPermissionCode(pStr)) {
+            const grant = pdksCodeGrantActions(pStr);
+            if (pStr === req && (grant.includes(mappedAction) || mappedAction === 'EXECUTE' || mappedAction === 'READ')) {
+              return true;
+            }
+            continue;
+          }
           const [pModule, pAction] = pStr.split('.');
           if (
             (pModule === req || isRbacParentModule(pModule, req)) &&
@@ -272,7 +280,10 @@ export function hasPermission(
 
       const permModule = String(permission.module || '');
       const actions = permission.actions || [];
-      const hasAction = actions.includes(mappedAction) || actions.includes('*' as any);
+      const hasAction =
+        actions.includes(mappedAction) ||
+        actions.includes('*' as any) ||
+        (isPdksPermissionCode(permModule) && (actions.includes('EXECUTE') || actions.includes('READ')));
 
       if (permModule === '*' && hasAction) return true;
 
@@ -306,6 +317,9 @@ export function resolveDynamicPermissions(flatPermissions: any[]): Permission[] 
       if (Array.isArray(perm.actions)) {
         perm.actions.forEach((a: string) => actionsSet.add(a.toUpperCase() as PermissionAction));
       }
+      if (isPdksPermissionCode(String(perm.module))) {
+        pdksCodeGrantActions(String(perm.module)).forEach((a) => actionsSet.add(a));
+      }
       return;
     }
 
@@ -315,6 +329,14 @@ export function resolveDynamicPermissions(flatPermissions: any[]): Permission[] 
     if (perm === '*') {
       const allActions: PermissionAction[] = ['CREATE', 'READ', 'UPDATE', 'DELETE', 'EXECUTE'];
       permissionsMap.set('*', new Set(allActions));
+      return;
+    }
+
+    if (isPdksPermissionCode(perm)) {
+      if (!permissionsMap.has(perm)) {
+        permissionsMap.set(perm, new Set());
+      }
+      pdksCodeGrantActions(perm).forEach((a) => permissionsMap.get(perm)!.add(a));
       return;
     }
 

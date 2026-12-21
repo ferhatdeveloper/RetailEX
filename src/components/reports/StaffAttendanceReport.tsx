@@ -15,6 +15,13 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { useFirmaDonem } from '../../contexts/FirmaDonemContext';
 import { useRegisterDatagridRefresh } from '../../hooks/useRegisterDatagridRefresh';
 import { usePermission } from '../../shared/hooks/usePermission';
+import { useAuth } from '../../contexts/AuthContext';
+import {
+  canViewEmployeeField,
+  filterStaffByScope,
+  grantedCodesFromRoles,
+  resolveEmployeeScope,
+} from '../../services/rbac/employeeRbac';
 import { downloadCsvTable } from '../../utils/excelCellValue';
 import { formatNumber } from '../../utils/formatNumber';
 import { getReportingCurrency } from '../../utils/currency';
@@ -390,9 +397,26 @@ export function StaffAttendanceReport({
   const { tm } = useLanguage();
   const { darkMode } = useTheme();
   const { selectedFirm } = useFirmaDonem();
-  const { isAdmin } = usePermission();
+  const { isAdmin, hasPermission } = usePermission();
+  const { user } = useAuth();
   const currency = getReportingCurrency();
-  const canExportExcel = !excelAdminOnly || isAdmin();
+  const admin = isAdmin();
+  const codes = useMemo(() => {
+    const set = grantedCodesFromRoles(user?.roles);
+    if (admin) set.add('*');
+    return set;
+  }, [user, admin]);
+  const canView =
+    admin ||
+    hasPermission('attendance', 'READ') ||
+    hasPermission('hr', 'READ') ||
+    hasPermission('leave.read') ||
+    codes.has('*');
+  const canViewSalary = canViewEmployeeField(codes, 'salary', { isAdmin: admin });
+  const scope = resolveEmployeeScope(codes, { isAdmin: admin });
+  const canExportExcel =
+    (!excelAdminOnly || admin) &&
+    (admin || hasPermission('employee.export') || hasPermission('report.export') || hasPermission('attendance', 'EXECUTE'));
 
   const now = new Date();
   const [year, setYear] = useState<number>(now.getFullYear());
@@ -437,7 +461,23 @@ export function StaffAttendanceReport({
           list = Array.isArray(fb) ? (fb as unknown as Array<Record<string, unknown>>) : [];
         }
         if (cancelled) return;
-        const staffOpts: SelectOption[] = list
+        const scoped = filterStaffByScope(
+          list.map((s) => ({
+            ...s,
+            email: (s.email as string) || null,
+            code: (s.code as string) || null,
+            department: (s.department as string) || null,
+            departmentId: (s.department_id as string) || (s.departmentId as string) || null,
+          })) as Array<Record<string, unknown> & {
+            email: string | null;
+            code: string | null;
+            department: string | null;
+            departmentId: string | null;
+          }>,
+          scope,
+          { email: user?.email, username: user?.username },
+        );
+        const staffOpts: SelectOption[] = scoped
           .map((s) => ({
             value: String(s.id ?? s.specialist_id ?? s.code ?? ''),
             label: String(s.full_name ?? s.name ?? s.title ?? s.id ?? ''),
@@ -463,7 +503,7 @@ export function StaffAttendanceReport({
     return () => {
       cancelled = true;
     };
-  }, [selectedFirm?.firm_nr]);
+  }, [selectedFirm?.firm_nr, scope, user?.email, user?.username]);
 
   const daysInMonth = useMemo(() => getDaysInMonth(year, month), [year, month]);
 
@@ -492,9 +532,14 @@ export function StaffAttendanceReport({
             extraPayment: 0,
           }));
       }
+      const allowedIds = new Set(staffOptions.map((o) => o.value));
+      if (scope !== 'all' && allowedIds.size > 0) {
+        data = data.filter((r) => allowedIds.has(String(r.staffId)));
+      }
       setRows(
         data.map((r) => ({
           ...r,
+          salary: canViewSalary ? r.salary : 0,
           clockIns: r.clockIns ?? emptyClockArr(31),
           clockOuts: r.clockOuts ?? emptyClockArr(31),
         })),
@@ -507,7 +552,7 @@ export function StaffAttendanceReport({
     } finally {
       setLoading(false);
     }
-  }, [year, month, staffIds, staffOptions]);
+  }, [year, month, staffIds, staffOptions, scope, canViewSalary]);
 
   useEffect(() => {
     void load();
@@ -600,7 +645,9 @@ export function StaffAttendanceReport({
       { key: 'rowNo', header: tm('rprColNo') || 'No', size: 48, minSize: 40, enableColumnFilter: false },
       { key: 'staffName', header: tm('rprColStaffName') || 'İsim', size: 160, minSize: 120 },
       { key: 'department', header: tm('rprColDepartment') || 'Departman', size: 120, minSize: 90 },
-      {
+    ];
+    if (canViewSalary) {
+      cols.push({
         key: 'salary',
         header: tm('rprColSalary') || 'Maaş',
         type: 'number',
@@ -608,8 +655,8 @@ export function StaffAttendanceReport({
         footerSum: true,
         footerFormat: () => `${enriched.length} ${tm('rprPerson') || 'kişi'}`,
         cell: (row) => formatNumber(row.salary, 2, false),
-      },
-    ];
+      });
+    }
     for (let d = 0; d < daysInMonth; d++) {
       const dayKey = `day_${d}`;
       const dayNum = d + 1;
@@ -669,38 +716,50 @@ export function StaffAttendanceReport({
         footerSum: true,
         footerFormat: (n) => formatNumber(n, 0, false),
       },
-      {
-        key: 'totalSalary',
-        header: tm('rprColTotalSalary') || 'Toplam Maaş',
-        type: 'number',
-        align: 'right',
-        footerSum: true,
-        footerFormat: (n) => formatNumber(n, 2, false),
-      },
-      {
-        key: 'extraPayment',
-        header: tm('rprColExtraPayment') || 'Ek Ödemeler',
-        type: 'number',
-        align: 'right',
-        footerSum: true,
-        footerFormat: (n) => formatNumber(n, 2, false),
-      },
-      {
-        key: 'gross',
-        header: tm('rprColGross') || 'Brüt Hak',
-        type: 'number',
-        align: 'right',
-        footerSum: true,
-        footerFormat: (n) => `${formatNumber(n, 2, false)} ${currency}`,
-        cell: (row) => (
-          <span className="font-bold text-blue-600">
-            {formatNumber(row.gross, 2, false)} {currency}
-          </span>
-        ),
-      },
     );
+    if (canViewSalary) {
+      cols.push(
+        {
+          key: 'totalSalary',
+          header: tm('rprColTotalSalary') || 'Toplam Maaş',
+          type: 'number',
+          align: 'right',
+          footerSum: true,
+          footerFormat: (n) => formatNumber(n, 2, false),
+        },
+        {
+          key: 'extraPayment',
+          header: tm('rprColExtraPayment') || 'Ek Ödemeler',
+          type: 'number',
+          align: 'right',
+          footerSum: true,
+          footerFormat: (n) => formatNumber(n, 2, false),
+        },
+        {
+          key: 'gross',
+          header: tm('rprColGross') || 'Brüt Hak',
+          type: 'number',
+          align: 'right',
+          footerSum: true,
+          footerFormat: (n) => `${formatNumber(n, 2, false)} ${currency}`,
+          cell: (row) => (
+            <span className="font-bold text-blue-600">
+              {formatNumber(row.gross, 2, false)} {currency}
+            </span>
+          ),
+        },
+      );
+    }
     return cols;
-  }, [daysInMonth, tm, enriched.length, currency, cellCls, openDayEdit]);
+  }, [daysInMonth, tm, enriched.length, currency, cellCls, openDayEdit, canViewSalary]);
+
+  if (!canView) {
+    return (
+      <div className="p-4 text-sm text-slate-500">
+        Bu raporu görüntüleme yetkiniz yok.
+      </div>
+    );
+  }
 
   return (
     <>

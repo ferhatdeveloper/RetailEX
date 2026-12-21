@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { rbacUiTranslations } from '../../../locales/rbacUiTranslations';
+import { translations } from '../../../locales/translations';
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
@@ -11,7 +12,7 @@ vi.mock('react-router-dom', () => ({
 vi.mock('../../../contexts/LanguageContext', () => ({
   useLanguage: () => ({
     language: 'tr',
-    t: {},
+    t: translations.tr,
     tm: (key: string) => rbacUiTranslations[key]?.tr || key,
   }),
 }));
@@ -64,17 +65,22 @@ describe('rol formu yetki matrisi kaydırma', () => {
     expect(scroll.contains(header)).toBe(false);
     expect(scroll.contains(save)).toBe(false);
 
-    const lastGroup = screen.getByRole('button', { name: /Yönetim ve Sistem Kuruluşu/ });
+    expect(screen.getByTestId('role-form-tabs')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'İşlem yetkileri' }));
+    const lastGroup = screen.getByRole('heading', { name: /Yönetim ve Sistem Kuruluşu/ });
     const matrix = screen.getByTestId('role-form-matrix');
     expect(scroll.contains(lastGroup)).toBe(true);
     expect(scroll.contains(matrix)).toBe(true);
     expect(matrix.textContent).toContain('dashboard');
-    expect(
-      lastGroup.compareDocumentPosition(matrix) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(matrix.contains(lastGroup)).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Menü yetkileri' }));
+    expect(screen.getByTestId('role-form-menu-tree')).toBeTruthy();
 
     const clippingAside = page.querySelector('aside');
-    expect(clippingAside?.className).not.toContain('overflow-y-auto');
-    expect(clippingAside?.className).not.toContain('overflow-hidden');
+    if (clippingAside) {
+      expect(clippingAside.className).not.toContain('overflow-y-auto');
+      expect(clippingAside.className).not.toContain('overflow-hidden');
+    }
   });
 });

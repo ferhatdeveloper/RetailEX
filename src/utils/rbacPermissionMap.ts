@@ -46,9 +46,33 @@ export function expandRbacModuleIds(moduleId: string): string[] {
     // Rapor / sistem
     reports: ['reports', 'reports.advanced'],
     'reports.advanced': ['reports.advanced', 'reports'],
-    'users.roles': ['users.roles', 'users', 'roles'],
-    users: ['users', 'users.roles'],
-    'settings.system': ['settings.system', 'settings', 'system'],
+    'users.roles': ['users.roles', 'users', 'roles', 'roleauth', 'usermanagement', 'role.manage'],
+    users: ['users', 'users.roles', 'usermanagement'],
+    roleauth: ['roleauth', 'users.roles', 'roles', 'role.manage'],
+    usermanagement: ['usermanagement', 'users.roles', 'users'],
+    'settings.system': ['settings.system', 'settings', 'system', 'settings.read', 'settings.update', 'generalsettings'],
+    generalsettings: ['generalsettings', 'settings.system', 'settings.read'],
+    // Menü görünürlüğü ekran READ (PDKS menu.view). İşlem kodları ekranı açmaz.
+    hr: ['hr', 'pdks'],
+    attendance: ['attendance', 'hr'],
+    payroll: ['payroll', 'hr'],
+    performance: ['performance', 'hr'],
+    'employee.read': ['employee.read', 'employee.list'],
+    'employee.list': ['employee.list', 'employee.read'],
+    'employee.create': ['employee.create'],
+    'employee.update': ['employee.update'],
+    'employee.delete': ['employee.delete'],
+    'leave.read': ['leave.read'],
+    'leave.approve': ['leave.approve'],
+    'payroll.read': ['payroll.read'],
+    'payroll.update': ['payroll.update'],
+    'role.manage': ['role.manage', 'users.roles', 'roleauth'],
+    logaudit: ['logaudit', 'audit.read'],
+    'audit.read': ['audit.read', 'logaudit'],
+    customreports: ['customreports', 'reports.advanced', 'report.read'],
+    products: ['products', 'material-classes', 'unit-sets', 'variants'],
+    'material-classes': ['material-classes', 'products'],
+    dashboard: ['dashboard', 'management'],
   };
 
   const extras = map[id] || [id];
@@ -75,7 +99,22 @@ export function isRbacParentModule(parent: string, child: string): boolean {
 export function rbacGranularInheritsParent(moduleId: string): boolean {
   const id = String(moduleId || '').trim();
   if (!id.includes('.')) return false;
-  return !RBAC_PARENT_EXCEPTIONS.has(id);
+  if (RBAC_PARENT_EXCEPTIONS.has(id)) return false;
+  // PDKS işlem kodları üst "employee" / "leave" modülünden gelmez.
+  if (
+    id.startsWith('employee.') ||
+    id.startsWith('leave.') ||
+    id.startsWith('payroll.') ||
+    id.startsWith('report.') ||
+    id.startsWith('settings.') ||
+    id.startsWith('role.') ||
+    id.startsWith('audit.') ||
+    id.startsWith('department.') ||
+    id.startsWith('shift.')
+  ) {
+    return false;
+  }
+  return true;
 }
 
 /** POS özel aksiyonları — EXECUTE’a ezilmeden ayrı modül olarak tutulur. */
