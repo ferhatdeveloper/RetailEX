@@ -79,6 +79,7 @@ export function resolveStructureType(
   const t = tenantModule.toLowerCase();
   if (t === 'pdks' || t === 'hrm') return t;
   if (t === 'clinic') return 'clinic';
+  if (t === 'beauty') return 'beauty';
   if (t === 'restaurant') return 'restaurant';
   if (t === 'wms') return 'wms';
   if (t === 'market' || systemType === 'market') return 'market';
@@ -87,6 +88,19 @@ export function resolveStructureType(
   if (systemType === 'beauty') return 'beauty';
   if (systemType === 'restaurant') return 'restaurant';
   return 'retail';
+}
+
+function shellsOf(ctx: RbacStructureContext): Set<string> {
+  return new Set(ctx.enabledShells);
+}
+
+/** Kabuk açık mı — liste boşsa tüm kabuklar açık kabul edilir. */
+export function structureHasShell(ctx: RbacStructureContext, shellId: string): boolean {
+  const shells = shellsOf(ctx);
+  if (shells.size === 0) return true;
+  if (shells.has(shellId)) return true;
+  if (shellId === 'wms' && ctx.structureType === 'wms') return true;
+  return false;
 }
 
 export function detectRbacStructureContext(): RbacStructureContext {
@@ -100,44 +114,107 @@ export function detectRbacStructureContext(): RbacStructureContext {
   };
 }
 
-/** Katalog grupları — RoleForm işlem sekmesi. */
+/** Katalog grupları — RoleForm işlem sekmesi. Açık kabuk + yapı tipi. */
 export function catalogGroupIdsForStructure(ctx: RbacStructureContext): string[] {
-  const shells = new Set(ctx.enabledShells);
+  const shells = shellsOf(ctx);
   const ids: string[] = [];
   const pdksFirst = ctx.structureType === 'pdks' || ctx.structureType === 'hrm';
 
   if (pdksFirst) ids.push('hr');
 
-  if (shells.has('restaurant')) ids.push('rest');
-  if (shells.has('pos')) ids.push('pos');
-  if (shells.has('beauty') || ctx.structureType === 'clinic' || ctx.structureType === 'beauty') {
-    ids.push('beauty');
-  }
-  if (shells.has('management') || shells.size === 0) {
+  if (!pdksFirst && structureHasShell(ctx, 'restaurant')) ids.push('rest');
+  if (!pdksFirst && structureHasShell(ctx, 'pos')) ids.push('pos');
+  if (!pdksFirst && structureHasShell(ctx, 'beauty')) ids.push('beauty');
+
+  const managementOn = shells.has('management') || shells.size === 0 || ctx.structureType === 'all';
+  if (managementOn) {
     ids.push('wms', 'finance');
     if (!pdksFirst) ids.push('hr');
     ids.push('backoffice');
-  } else if (!ids.includes('hr') && (pdksFirst || shells.has('management'))) {
+  } else if (!ids.includes('hr') && pdksFirst) {
     ids.push('hr');
+  }
+
+  if (pdksFirst) {
+    return Array.from(new Set(ids.filter((id) => id === 'hr' || id === 'backoffice' || id === 'wms')));
   }
 
   return Array.from(new Set(ids));
 }
 
-/** Menü ağacı bölüm kimlikleri. */
+const CORE_BACKOFFICE_SECTIONS = [
+  'main-menu',
+  'finance-management',
+  'human-resources',
+  'communication-notifications',
+  'reports-analysis',
+  'system-management',
+];
+
+/** Canlı yönetim menüsü — PDKS/HRM daraltması korunur. */
 export function menuSectionIdsForStructure(ctx: RbacStructureContext): string[] | null {
   if (ctx.structureType === 'pdks' || ctx.structureType === 'hrm') {
     return ['human-resources', 'reports-analysis', 'system-management'];
   }
-  if (ctx.structureType === 'restaurant' && !ctx.enabledShells.includes('pos')) {
-    return null;
-  }
   return null;
 }
 
+/**
+ * Rol editörü menü ağacı: yalnızca açık kabukların ihtiyaç duyduğu yönetim bölümleri.
+ * `null` = tüm bölümler (perakende / tümü).
+ */
+export function menuSectionIdsForRoleEditor(ctx: RbacStructureContext): string[] | null {
+  if (ctx.structureType === 'pdks' || ctx.structureType === 'hrm') {
+    return ['human-resources', 'reports-analysis', 'system-management'];
+  }
+  if (ctx.structureType === 'all' || ctx.structureType === 'retail' || ctx.structureType === 'market') {
+    const extraShell =
+      structureHasShell(ctx, 'beauty') || structureHasShell(ctx, 'restaurant');
+    if (!extraShell) return null;
+  }
+
+  const sections = new Set<string>(CORE_BACKOFFICE_SECTIONS);
+  const posOn = structureHasShell(ctx, 'pos');
+  const restOn = structureHasShell(ctx, 'restaurant');
+  const beautyOn = structureHasShell(ctx, 'beauty');
+  const wmsOn = ctx.structureType === 'wms' || structureHasShell(ctx, 'wms');
+
+  if (posOn || restOn || beautyOn || wmsOn || ctx.structureType === 'retail' || ctx.structureType === 'market') {
+    sections.add('material-management');
+    sections.add('invoices');
+  }
+  if (posOn || restOn) {
+    sections.add('delivery-management');
+  }
+  if (posOn || ctx.structureType === 'retail' || ctx.structureType === 'market') {
+    sections.add('retail');
+  }
+  if (ctx.structureType === 'wms') {
+    sections.add('material-management');
+    sections.add('invoices');
+  }
+
+  return Array.from(sections);
+}
+
 export function shellVisibleInMenu(shellId: string, ctx: RbacStructureContext): boolean {
-  if (ctx.enabledShells.length === 0) return true;
-  return ctx.enabledShells.includes(shellId);
+  if (shellId === 'management') {
+    if (ctx.enabledShells.length === 0) return true;
+    return ctx.enabledShells.includes('management');
+  }
+  if (shellId === 'wms') return ctx.structureType === 'wms' || ctx.enabledShells.includes('wms');
+  return structureHasShell(ctx, shellId);
+}
+
+/** Rol formu açılış sayfası — yalnızca açık kabuklar. */
+export function landingRoutesForStructure(ctx: RbacStructureContext): string[] {
+  const routes: string[] = [];
+  if (shellVisibleInMenu('restaurant', ctx)) routes.push('restaurant');
+  if (shellVisibleInMenu('pos', ctx)) routes.push('pos');
+  if (shellVisibleInMenu('management', ctx)) routes.push('management');
+  if (shellVisibleInMenu('wms', ctx)) routes.push('wms');
+  if (shellVisibleInMenu('beauty', ctx)) routes.push('beauty');
+  return routes;
 }
 
 const PDKS_CORE_MENU_IDS = new Set([

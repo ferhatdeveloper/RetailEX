@@ -3,6 +3,8 @@ import { hasPermission, resolveDynamicPermissions, type Role } from '../../servi
 import { expandRbacModuleIds } from '../../utils/rbacPermissionMap';
 import {
   catalogGroupIdsForStructure,
+  landingRoutesForStructure,
+  menuSectionIdsForRoleEditor,
   menuSectionIdsForStructure,
   pdksCoreMenuForcedVisible,
   resolveStructureType,
@@ -80,8 +82,48 @@ describe('yapı tipine göre katalog', () => {
       enabledShells: ['pos', 'management'],
     };
     expect(menuSectionIdsForStructure(ctx)).toBeNull();
+    expect(menuSectionIdsForRoleEditor(ctx)).toBeNull();
     expect(catalogGroupIdsForStructure(ctx)).toContain('pos');
     expect(catalogGroupIdsForStructure(ctx)).toContain('hr');
+    expect(catalogGroupIdsForStructure(ctx)).not.toContain('beauty');
+    expect(catalogGroupIdsForStructure(ctx)).not.toContain('rest');
+  });
+
+  it('klinik yapıda yalnızca güzellik ve yönetim katalogu', () => {
+    const ctx = {
+      structureType: 'clinic' as const,
+      tenantModule: 'clinic',
+      systemType: 'beauty',
+      enabledShells: ['beauty', 'management'],
+    };
+    expect(catalogGroupIdsForStructure(ctx)).toEqual(
+      expect.arrayContaining(['beauty', 'finance', 'backoffice']),
+    );
+    expect(catalogGroupIdsForStructure(ctx)).not.toContain('pos');
+    expect(catalogGroupIdsForStructure(ctx)).not.toContain('rest');
+    expect(landingRoutesForStructure(ctx)).toEqual(['management', 'beauty']);
+    const sections = menuSectionIdsForRoleEditor(ctx) || [];
+    expect(sections).toContain('finance-management');
+    expect(sections).toContain('invoices');
+    expect(sections).not.toContain('retail');
+    expect(sections).not.toContain('delivery-management');
+  });
+
+  it('restoran kabuğu açıkken restoran katalogu ve self servis menüsü gelir', () => {
+    const ctx = {
+      structureType: 'restaurant' as const,
+      tenantModule: 'restaurant',
+      systemType: 'restaurant',
+      enabledShells: ['pos', 'restaurant', 'management'],
+    };
+    expect(catalogGroupIdsForStructure(ctx)).toContain('rest');
+    expect(catalogGroupIdsForStructure(ctx)).toContain('pos');
+    expect(catalogGroupIdsForStructure(ctx)).not.toContain('beauty');
+    const tree = buildMenuPermissionTree(translations.tr, (k) => k, ctx, { forRoleEditor: true });
+    const ids = collectViewScreenIds(tree);
+    expect(ids).toContain('restaurant.selfservice');
+    expect(ids).toContain('restaurant.orders');
+    expect(ids).not.toContain('beauty.calendar');
   });
 });
 

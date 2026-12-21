@@ -33,12 +33,17 @@ describe('güzellik menü yetkileri', () => {
   });
 
   it('güzellik kabuğu açıkken menü ağacı randevu ve hizmet satırlarını içerir', () => {
-    const tree = buildMenuPermissionTree(translations.tr, (k) => k, {
-      structureType: 'beauty',
-      tenantModule: 'clinic',
-      systemType: 'beauty',
-      enabledShells: ['beauty', 'management'],
-    });
+    const tree = buildMenuPermissionTree(
+      translations.tr,
+      (k) => k,
+      {
+        structureType: 'beauty',
+        tenantModule: 'clinic',
+        systemType: 'beauty',
+        enabledShells: ['beauty', 'management'],
+      },
+      { forRoleEditor: true },
+    );
     const ids = collectViewScreenIds(tree);
     expect(ids).toContain('beauty');
     expect(ids).toContain('beauty.calendar');
@@ -46,6 +51,9 @@ describe('güzellik menü yetkileri', () => {
     expect(ids).toContain('beauty.surveys');
     expect(ids).toContain('beauty.clinic_ops.whatsapp');
     expect(ids).not.toContain('calendar');
+    expect(ids).not.toContain('pos');
+    expect(ids).not.toContain('restaurant.pos');
+    expect(ids).not.toContain('cashier-scale');
   });
 
   it('işlem kataloğu güzellik menü satırlarını listeler', () => {

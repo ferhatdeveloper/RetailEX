@@ -183,10 +183,10 @@ export const rbacUiTranslations: Record<string, Entry> = {
     ku: 'بۆ ئەم جۆرە مۆڵەتی مێنو نییە.',
   },
   rbacStructureHint: {
-    tr: 'Yetkiler mevcut yapı tipine göre listelenir: {type}',
-    en: 'Permissions are listed for the current structure type: {type}',
-    ar: 'تُعرض الصلاحيات حسب نوع الهيكل الحالي: {type}',
-    ku: 'مۆڵەت بەپێی جۆری پێکهاتە: {type}',
+    tr: 'Yetkiler yapı tipine ve açık modüllere göre listelenir: {type} · {modules}',
+    en: 'Permissions are listed for the structure type and open modules: {type} · {modules}',
+    ar: 'تُعرض الصلاحيات حسب نوع الهيكل والوحدات المفتوحة: {type} · {modules}',
+    ku: 'مۆڵەت بەپێی پێکهاتە و مۆدیولە کراوەکان: {type} · {modules}',
   },
   roleMgmtSystemRoles: { tr: 'Sistem rolleri', en: 'System roles', ar: 'أدوار النظام', ku: 'ڕۆڵەکانی سیستەم' },
   roleMgmtCustomRoles: { tr: 'Özel roller', en: 'Custom roles', ar: 'أدوار مخصصة', ku: 'ڕۆڵە تایبەتەکان' },
@@ -211,6 +211,12 @@ const mods: Record<string, { n: Entry }> = {
   },
   'restaurant.takeaway': {
     n: M('Gel-Al Servis', 'Pickup service', 'الاستلام من الفرع'),
+  },
+  'restaurant.selfservice': {
+    n: M('Self servis', 'Self service', 'الخدمة الذاتية', 'خزمەتگوزاری خۆکار'),
+  },
+  'restaurant.orders': {
+    n: M('Sipariş geçmişi', 'Order history', 'سجل الطلبات', 'مێژووی داواکاری'),
   },
   'restaurant.kds': {
     n: M('Mutfak Paneli (KDS)', 'Kitchen display (KDS)', 'شاشة المطبخ'),
@@ -467,6 +473,8 @@ const descs: Record<string, Entry> = {
   'beauty.clinic_ops.branchList': M('Şube listesi', 'Branch list', 'قائمة الفروع'),
   'beauty.clinic_ops.branchAdd': M('Yeni şube ekleme', 'Add a branch', 'إضافة فرع'),
   'restaurant.smart_table': M('Salon planı ve masa durumu', 'Floor plan & table status', 'مخطط الصالة'),
+  'restaurant.selfservice': M('Self servis satış', 'Self-service sales', 'مبيعات الخدمة الذاتية', 'فرۆشتنی خزمەتگوزاری خۆکار'),
+  'restaurant.orders': M('Sipariş geçmişi ve takip', 'Order history and tracking', 'سجل الطلبات والمتابعة', 'مێژوو و شوێنکەوتنی داواکاری'),
 };
 
 for (const [id, { n }] of Object.entries(mods)) {

@@ -52,6 +52,8 @@ export function buildRbacModuleGroups(tm: (k: string) => string): RbacModuleGrou
         m('restaurant.smart_table', ['READ', 'UPDATE', 'EXECUTE']),
         m('restaurant.delivery', ['READ', 'CREATE', 'UPDATE', 'EXECUTE']),
         m('restaurant.takeaway', ['READ', 'CREATE', 'UPDATE', 'EXECUTE']),
+        m('restaurant.selfservice', ['READ', 'CREATE', 'UPDATE', 'EXECUTE']),
+        m('restaurant.orders', ['READ', 'EXECUTE']),
         m('restaurant.kds', ['READ', 'UPDATE', 'EXECUTE']),
         m('restaurant.recipes', ['READ', 'CREATE', 'UPDATE', 'DELETE']),
         m('restaurant.reservations', ['READ', 'CREATE', 'UPDATE', 'DELETE']),

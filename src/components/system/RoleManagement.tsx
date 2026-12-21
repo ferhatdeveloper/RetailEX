@@ -17,6 +17,7 @@ import { PercentBodyModal, PercentBodyModalScrollBody } from '../shared/PercentB
 import { RoleForm } from './RoleForm';
 import { detectRbacStructureContext } from '../../services/rbac/structureTypeRbac';
 import { filterCatalogGroupsByStructure } from '../../services/rbac/menuPermissionCatalog';
+import { FIRM_SHELL_MODULES_CHANGED_EVENT } from '../../utils/firmShellModules';
 
 interface RoleManagementProps {
   onBack?: () => void;
@@ -33,11 +34,20 @@ export function RoleManagement({ onBack, defaultGroupId = 'backoffice' }: RoleMa
     (key: string) => moduleTranslations[key]?.[language as 'tr' | 'en' | 'ar' | 'ku'] || globalTm(key),
     [language, globalTm]
   );
+  const [structureCtx, setStructureCtx] = useState(() => detectRbacStructureContext());
+  useEffect(() => {
+    const refresh = () => setStructureCtx(detectRbacStructureContext());
+    window.addEventListener(FIRM_SHELL_MODULES_CHANGED_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener(FIRM_SHELL_MODULES_CHANGED_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
   const moduleGroups = useMemo(
-    () => filterCatalogGroupsByStructure(buildRbacModuleGroups(tm), detectRbacStructureContext()),
-    [tm],
+    () => filterCatalogGroupsByStructure(buildRbacModuleGroups(tm), structureCtx),
+    [tm, structureCtx],
   );
-  const structureCtx = useMemo(() => detectRbacStructureContext(), []);
   const actionLabel = useCallback((a: PermissionAction) => tm(RBAC_ACTION_TM_KEYS[a]), [tm]);
 
   const [roles, setRoles] = useState<RoleType[]>([]);
@@ -311,7 +321,9 @@ export function RoleManagement({ onBack, defaultGroupId = 'backoffice' }: RoleMa
             </h2>
             <p className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{tm('roleMgmtSubtitle')}</p>
             <p className={`text-[10px] ${darkMode ? 'text-gray-500' : 'text-gray-400'}`}>
-              {tm('rbacStructureHint').replace('{type}', structureCtx.structureType)}
+              {tm('rbacStructureHint')
+                .replace('{type}', structureCtx.structureType)
+                .replace('{modules}', structureCtx.enabledShells.join(', ') || '—')}
             </p>
           </div>
         </div>

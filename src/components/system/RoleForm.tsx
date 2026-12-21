@@ -24,7 +24,11 @@ import {
   collectViewScreenIds,
   filterCatalogGroupsByStructure,
 } from '../../services/rbac/menuPermissionCatalog';
-import { detectRbacStructureContext } from '../../services/rbac/structureTypeRbac';
+import {
+  detectRbacStructureContext,
+  landingRoutesForStructure,
+} from '../../services/rbac/structureTypeRbac';
+import { FIRM_SHELL_MODULES_CHANGED_EVENT } from '../../utils/firmShellModules';
 import { expandLegacyBeautyMenuReads } from '../../services/rbac/beautyMenuPermissionCatalog';
 import { MenuPermissionTree } from './rbac/MenuPermissionTree';
 import { ActionPermissionMatrix } from './rbac/ActionPermissionMatrix';
@@ -72,29 +76,43 @@ export function RoleForm(props: RoleFormProps = {}) {
     : routeId;
   const isEditing = Boolean(id);
 
-  const structureCtx = useMemo(() => detectRbacStructureContext(), []);
+  const [structureCtx, setStructureCtx] = useState(() => detectRbacStructureContext());
+  useEffect(() => {
+    const refresh = () => setStructureCtx(detectRbacStructureContext());
+    window.addEventListener(FIRM_SHELL_MODULES_CHANGED_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener(FIRM_SHELL_MODULES_CHANGED_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
   const ALL_MODULE_GROUPS = useMemo(() => buildRbacModuleGroups(tm), [language, tm]);
   const MODULE_GROUPS = useMemo(
     () => filterCatalogGroupsByStructure(ALL_MODULE_GROUPS, structureCtx),
     [ALL_MODULE_GROUPS, structureCtx],
   );
   const MENU_TREE = useMemo(
-    () => buildMenuPermissionTree(t, tm, structureCtx),
+    () => buildMenuPermissionTree(t, tm, structureCtx, { forRoleEditor: true }),
     [t, tm, structureCtx, language],
   );
   const MENU_SCREEN_IDS = useMemo(() => collectViewScreenIds(MENU_TREE), [MENU_TREE]);
 
-  const LANDING_OPTIONS: { value: string; label: string }[] = useMemo(
-    () => [
+  const LANDING_OPTIONS: { value: string; label: string }[] = useMemo(() => {
+    const labels: Record<string, string> = {
+      restaurant: tm('roleLandingRestaurant'),
+      pos: tm('roleLandingPos'),
+      management: tm('roleLandingManagement'),
+      wms: tm('roleLandingWms'),
+      beauty: tm('roleLandingBeauty'),
+    };
+    return [
       { value: '', label: tm('landingDefault') },
-      { value: 'restaurant', label: tm('roleLandingRestaurant') },
-      { value: 'pos', label: tm('roleLandingPos') },
-      { value: 'management', label: tm('roleLandingManagement') },
-      { value: 'wms', label: tm('roleLandingWms') },
-      { value: 'beauty', label: tm('roleLandingBeauty') },
-    ],
-    [language, tm]
-  );
+      ...landingRoutesForStructure(structureCtx).map((value) => ({
+        value,
+        label: labels[value] || value,
+      })),
+    ];
+  }, [language, tm, structureCtx]);
 
   const initialGroup =
     props.defaultGroupId ||
@@ -509,7 +527,9 @@ export function RoleForm(props: RoleFormProps = {}) {
               </div>
             )}
             <p className={`text-xs ${muted}`}>
-              {tm('rbacStructureHint').replace('{type}', structureCtx.structureType)}
+              {tm('rbacStructureHint')
+                .replace('{type}', structureCtx.structureType)
+                .replace('{modules}', structureCtx.enabledShells.join(', ') || '—')}
             </p>
           </div>
         )}

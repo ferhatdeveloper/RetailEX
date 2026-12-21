@@ -9,6 +9,7 @@ import { SCREEN_RELATED_OPERATION_CODES } from './pdksPermissionCodes';
 import {
   catalogGroupIdsForStructure,
   detectRbacStructureContext,
+  menuSectionIdsForRoleEditor,
   menuSectionIdsForStructure,
   shellVisibleInMenu,
   type RbacStructureContext,
@@ -98,6 +99,8 @@ function shellNodes(ctx: RbacStructureContext, tm: (k: string) => string): MenuP
         'restaurant.smart_table',
         'restaurant.delivery',
         'restaurant.takeaway',
+        'restaurant.selfservice',
+        'restaurant.orders',
         'restaurant.kds',
         'restaurant.recipes',
         'restaurant.reservations',
@@ -113,6 +116,16 @@ function shellNodes(ctx: RbacStructureContext, tm: (k: string) => string): MenuP
       })),
       relatedOperationCodes: [],
       isGroup: true,
+    });
+  }
+  if (shellVisibleInMenu('wms', ctx)) {
+    nodes.push({
+      id: 'shell-wms',
+      title: tm('roleLandingWms'),
+      screenId: 'wms',
+      children: [],
+      relatedOperationCodes: [],
+      isGroup: false,
     });
   }
   if (shellVisibleInMenu('beauty', ctx)) {
@@ -149,8 +162,11 @@ export function buildMenuPermissionTree(
   translations: Translations,
   tm: (k: string) => string,
   ctx: RbacStructureContext = detectRbacStructureContext(),
+  options?: { forRoleEditor?: boolean },
 ): MenuPermissionNode[] {
-  const allowedSections = menuSectionIdsForStructure(ctx);
+  const allowedSections = options?.forRoleEditor
+    ? menuSectionIdsForRoleEditor(ctx)
+    : menuSectionIdsForStructure(ctx);
   const menuTranslations =
     translations && (translations as Translations).menu
       ? translations
