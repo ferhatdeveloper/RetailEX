@@ -60,6 +60,60 @@ export function readInvoiceHeaderFields(raw: unknown): InvoiceHeaderFields {
   return raw as InvoiceHeaderFields;
 }
 
+export type InvoiceEditPaymentRow = {
+  method: string;
+  amount: number;
+  currency: 'IQD' | 'USD' | 'EUR';
+  cashRegisterId: string | null;
+  cashRegisterName?: string | null;
+  cashRegisterCode?: string | null;
+  notes?: string;
+};
+
+/**
+ * Düzenlemede POS `header_fields.payments` forma yüklenmezse kayıt
+ * ödemeyi yeniden üretir ve kasa satırı silinip geri yazılmayabilir.
+ */
+export function hydrateInvoiceEditPaymentRows(editData: unknown): InvoiceEditPaymentRow[] {
+  if (!editData || typeof editData !== 'object') return [];
+  const data = editData as {
+    payments?: unknown;
+    payment_rows?: unknown;
+    header_fields?: unknown;
+  };
+  const headerPayments = readInvoiceHeaderFields(data.header_fields).payments;
+  const raw = Array.isArray(data.payments)
+    ? data.payments
+    : Array.isArray(data.payment_rows)
+      ? data.payment_rows
+      : Array.isArray(headerPayments)
+        ? headerPayments
+        : [];
+  const rows: InvoiceEditPaymentRow[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const method = String(row.method ?? '').trim();
+    if (!method) continue;
+    const currencyRaw = String(row.currency ?? 'IQD').trim().toUpperCase();
+    const currency: InvoiceEditPaymentRow['currency'] =
+      currencyRaw === 'USD' || currencyRaw === 'EUR' ? currencyRaw : 'IQD';
+    const registerId = row.cashRegisterId ?? row.cash_register_id;
+    const registerName = row.cashRegisterName ?? row.cash_register_name;
+    const registerCode = row.cashRegisterCode ?? row.cash_register_code;
+    rows.push({
+      method,
+      amount: Number(row.amount) || 0,
+      currency,
+      cashRegisterId: registerId != null && String(registerId).trim() ? String(registerId).trim() : null,
+      cashRegisterName: registerName != null && String(registerName).trim() ? String(registerName).trim() : null,
+      cashRegisterCode: registerCode != null && String(registerCode).trim() ? String(registerCode).trim() : null,
+      notes: row.notes != null ? String(row.notes) : undefined,
+    });
+  }
+  return rows;
+}
+
 export function getInvoiceHeaderField(
   inv: { header_fields?: unknown } | null | undefined,
   key: keyof InvoiceHeaderFields,

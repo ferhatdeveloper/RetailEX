@@ -106,7 +106,7 @@ import {
   paymentMethodImpliesPaidNow,
   RETAIL_SALES_INVOICE_TRCODE,
 } from '../../../utils/paymentMethodUtils';
-import { buildInvoiceHeaderFieldsFromForm, readInvoiceHeaderFields, sanitizeInvoiceHeaderPartyValue } from '../../../utils/invoiceHeaderFields';
+import { buildInvoiceHeaderFieldsFromForm, hydrateInvoiceEditPaymentRows, readInvoiceHeaderFields, sanitizeInvoiceHeaderPartyValue } from '../../../utils/invoiceHeaderFields';
 import {
   resolveDefaultInvoiceWarehouseLabel,
   resolveDefaultInvoiceWorkplaceLabel,
@@ -653,11 +653,12 @@ export function UniversalInvoiceForm({
   const [dueDate, setDueDate] = useState(''); // Satış faturası vade tarihi
   const [paymentMethod, setPaymentMethod] = useState<string>(() => {
     if (editData) {
-      return (
-        dbPaymentMethodToFormCode(
-          (editData as any).payment_method ?? (editData as any).paymentMethod,
-        ) || 'ACIK_CARI'
+      const loaded = dbPaymentMethodToFormCode(
+        (editData as any).payment_method ?? (editData as any).paymentMethod,
       );
+      if (loaded) return loaded;
+      const prepaid = hydrateInvoiceEditPaymentRows(editData).find((row) => paymentMethodImpliesPaidNow(row.method));
+      return dbPaymentMethodToFormCode(prepaid?.method) || 'ACIK_CARI';
     }
     return 'ACIK_CARI';
   }); // Form kodu: NAKIT, KREDIKARTI, ACIK_CARI, …
@@ -666,15 +667,21 @@ export function UniversalInvoiceForm({
     // bir ad olabilir; koddan bağımsız tutulur — operasyonel alan, zorunlu değil.
     const [cashierCode, setCashierCode] = useState<string>('');
   const [cashRegisterId, setCashRegisterId] = useState<string>(() => {
-    const v = (editData as any)?.cash_register_id;
+    const header = readInvoiceHeaderFields((editData as any)?.header_fields);
+    const prepaid = hydrateInvoiceEditPaymentRows(editData).find((row) => row.cashRegisterId);
+    const v = (editData as any)?.cash_register_id || header.cash_register_id || prepaid?.cashRegisterId;
     return typeof v === 'string' ? v : '';
   });
   const [cashRegisterName, setCashRegisterName] = useState<string>(() => {
-    const v = (editData as any)?.cash_register_name;
+    const header = readInvoiceHeaderFields((editData as any)?.header_fields);
+    const prepaid = hydrateInvoiceEditPaymentRows(editData).find((row) => row.cashRegisterName);
+    const v = (editData as any)?.cash_register_name || header.cash_register_name || prepaid?.cashRegisterName;
     return typeof v === 'string' ? v : '';
   });
   const [cashRegisterCode, setCashRegisterCode] = useState<string>(() => {
-    const v = (editData as any)?.cash_register_code;
+    const header = readInvoiceHeaderFields((editData as any)?.header_fields);
+    const prepaid = hydrateInvoiceEditPaymentRows(editData).find((row) => row.cashRegisterCode);
+    const v = (editData as any)?.cash_register_code || header.cash_register_code || prepaid?.cashRegisterCode;
     return typeof v === 'string' ? v : '';
   });
   /**
@@ -691,10 +698,7 @@ export function UniversalInvoiceForm({
     cashRegisterName?: string | null;
     cashRegisterCode?: string | null;
     notes?: string;
-  }>>(() => {
-    const raw = (editData as any)?.payments ?? (editData as any)?.payment_rows;
-    return Array.isArray(raw) ? raw : [];
-  });
+  }>>(() => hydrateInvoiceEditPaymentRows(editData));
   /** Satış tarafında Kaydet → önce ödeme tipi modalı; kullanıcı onaylamadan kayıt yok */
   const [paymentInfoConfirmed, setPaymentInfoConfirmed] = useState(() => Boolean(editData));
   const paymentInfoConfirmedRef = useRef(Boolean(editData));
@@ -3210,10 +3214,18 @@ export function UniversalInvoiceForm({
       if (loadedCashName) setCashRegisterName(loadedCashName);
 
       if ((editData as any).id) {
+        const hydratedPayments = hydrateInvoiceEditPaymentRows(editData);
+        if (hydratedPayments.length > 0) setPaymentRows(hydratedPayments);
+        const prepaidHydrated = hydratedPayments.find((row) => paymentMethodImpliesPaidNow(row.method));
         const loadedPayment = dbPaymentMethodToFormCode(
           (editData as any).payment_method ?? (editData as any).paymentMethod,
-        );
+        ) || dbPaymentMethodToFormCode(prepaidHydrated?.method);
         setPaymentMethod(loadedPayment || 'ACIK_CARI');
+        if (!loadedCashId && prepaidHydrated?.cashRegisterId) {
+          setCashRegisterId(prepaidHydrated.cashRegisterId);
+          if (prepaidHydrated.cashRegisterName) setCashRegisterName(prepaidHydrated.cashRegisterName);
+          if (prepaidHydrated.cashRegisterCode) setCashRegisterCode(prepaidHydrated.cashRegisterCode);
+        }
 
         const hf = readInvoiceHeaderFields((editData as any).header_fields);
         const docNo = hf.documentNo || String((editData as any).document_no || '').trim();
