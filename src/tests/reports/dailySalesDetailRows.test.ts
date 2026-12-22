@@ -9,6 +9,10 @@ import { describe, expect, it } from 'vitest';
 import { dailySalesDetailNetAmount } from '../../utils/dailySalesDetailNet';
 import {
   assembleDailySalesDetailRows,
+  beautyCancelledSaleGross,
+  beautyPeriodFicheToCanceledSale,
+  beautyPeriodFicheToSale,
+  isCancelledBeautyPaymentStatus,
   filterDailySalesDetailRows,
   mergeUnmirroredPeriodFiches,
   passesDailySalesDetailList,
@@ -184,5 +188,26 @@ describe('günlük rapor satış detayları satır kaybı', () => {
     expect(merged.map((row) => row.id)).toContain('bea-2');
     expect(merged.map((row) => row.id)).toContain(fresh.id);
     expect(merged.map((row) => row.id)).not.toContain('beauty-copy');
+  });
+
+  it('iptal güzellik fişi satış listesine girmez, Z iptal satırına brüt tutarla girer', () => {
+    const cancelled = {
+      id: 'ae19d0f5-5811-4a26-8a12-748ca05b151f',
+      invoice_number: 'BEA-2026-00005',
+      created_at: '2026-12-22T10:11:58.205Z',
+      payment_status: 'cancelled',
+      subtotal: 50_000,
+      discount: 0,
+      total: 50_000,
+    };
+    expect(beautyPeriodFicheToSale(cancelled)).toBeNull();
+    expect(beautyCancelledSaleGross(cancelled)).toBe(50_000);
+    const row = beautyPeriodFicheToCanceledSale(cancelled);
+    expect(row?.status).toBe('cancelled');
+    expect(row?.total).toBe(50_000);
+    expect(row?.receiptNumber).toBe('BEA-2026-00005');
+    expect(beautyPeriodFicheToCanceledSale({ ...cancelled, payment_status: 'paid' })).toBeNull();
+    expect(beautyPeriodFicheToCanceledSale({ ...cancelled, payment_status: 'refunded' })).toBeNull();
+    expect(isCancelledBeautyPaymentStatus('void')).toBe(true);
   });
 });

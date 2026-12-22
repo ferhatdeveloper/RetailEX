@@ -127,6 +127,11 @@ describe('gün sonu Z dilim yüzdesi — 130.000 görseli', () => {
       inChart: true,
       sharePercent: 41,
     });
+    expect(slices.find((slice) => slice.key === 'cancel')).toMatchObject({
+      amount: 0,
+      inChart: false,
+      sharePercent: 0,
+    });
     expect(slices.find((slice) => slice.key === 'discount')).toMatchObject({
       amount: 0,
       inChart: false,

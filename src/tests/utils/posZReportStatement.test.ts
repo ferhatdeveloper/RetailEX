@@ -369,7 +369,9 @@ describe('gün sonu Z pastası — 25 Ekim görseli', () => {
       ['expense', 55_000],
     ]);
     expect(chart.some((slice) => slice.key === 'discount')).toBe(false);
+    expect(chart.some((slice) => slice.key === 'cancel')).toBe(false);
     expect(slices.find((slice) => slice.key === 'discount')).toMatchObject({ amount: 0, inChart: false });
+    expect(slices.find((slice) => slice.key === 'cancel')).toMatchObject({ amount: 0, inChart: false });
     const keys = slices.map((slice) => slice.key);
     expect(keys).not.toContain('grossSales');
     expect(keys).not.toContain('netCash');
@@ -377,6 +379,7 @@ describe('gün sonu Z pastası — 25 Ekim görseli', () => {
     expect(DAY_END_Z_PIE_COLORS.netSales).toBe('#15803d');
     expect(DAY_END_Z_PIE_COLORS.reservation).toBe('#ea580c');
     expect(DAY_END_Z_PIE_COLORS.salesReturn).toBe('#dc2626');
+    expect(DAY_END_Z_PIE_COLORS.cancel).toBe('#be123c');
     expect(DAY_END_Z_PIE_COLORS.expense).toBe('#9f1239');
     expect(DAY_END_Z_PIE_COLORS.discount).toBe('#7c3aed');
   });
@@ -404,6 +407,28 @@ describe('gün sonu Z pastası — 25 Ekim görseli', () => {
       'expense',
       'discount',
     ]);
+    const withCancel = composeDayEndZStatement({
+      transactionCount: 2,
+      grossSales: 105_000,
+      discount: 0,
+      salesReturn: 15_000,
+      cancelCount: 1,
+      cancelAmount: 50_000,
+      expense: 55_000,
+      reservation: openDeposit10k,
+    });
+    expect(withCancel.cancelAmount).toBe(50_000);
+    expect(withCancel.grossSales).toBe(155_000);
+    expect(withCancel.netSales).toBe(35_000);
+    const cancelChart = buildDayEndZPieSlices(withCancel).filter((slice) => slice.inChart);
+    expect(cancelChart.map((slice) => slice.key)).toEqual([
+      'netSales',
+      'reservation',
+      'salesReturn',
+      'cancel',
+      'expense',
+    ]);
+    expect(cancelChart.find((slice) => slice.key === 'cancel')?.amount).toBe(50_000);
     expect(discountChart.find((slice) => slice.key === 'discount')?.amount).toBe(4_000);
     expect(discountChart.find((slice) => slice.key === 'expense')?.amount).toBe(55_000);
     expect(discountChart.find((slice) => slice.key === 'netSales')?.amount).toBe(31_000);
@@ -415,6 +440,7 @@ describe('gün sonu Z pastası — 25 Ekim görseli', () => {
       netSales: row.netSales,
       reservationAmount: row.reservationAmount,
       salesReturn: row.salesReturn,
+      cancelAmount: row.cancelAmount,
       expense: row.expense,
       discount: row.discount,
       netCash: row.netCash,
@@ -424,6 +450,7 @@ describe('gün sonu Z pastası — 25 Ekim görseli', () => {
         netSales: 'Net satış tutarı',
         reservation: 'Rezervasyon Tutarı',
         salesReturn: 'Satış iade tutarı',
+        cancel: 'İptal tutarı',
         expense: 'Toplam Gider',
         discount: 'Toplam İndirim',
       },
@@ -436,6 +463,7 @@ describe('gün sonu Z pastası — 25 Ekim görseli', () => {
     expect(legend).toHaveTextContent('10.000');
     expect(legend).toHaveTextContent('Satış iade tutarı');
     expect(legend).toHaveTextContent('15.000');
+    expect(legend).toHaveTextContent('İptal tutarı');
     expect(legend).toHaveTextContent('Toplam Gider');
     expect(legend).toHaveTextContent('55.000');
     expect(legend).toHaveTextContent('Toplam İndirim');
@@ -448,6 +476,8 @@ describe('gün sonu Z pastası — 25 Ekim görseli', () => {
     expect(screen.getByTestId('z-report-pie-slice-netSales')).toHaveAttribute('data-in-chart', '1');
     expect(screen.getByTestId('z-report-pie-slice-reservation')).toHaveAttribute('data-amount', '10000');
     expect(screen.getByTestId('z-report-pie-slice-salesReturn')).toHaveAttribute('data-amount', '15000');
+    expect(screen.getByTestId('z-report-pie-slice-cancel')).toHaveAttribute('data-in-chart', '0');
+    expect(screen.getByTestId('z-report-pie-slice-cancel')).toHaveAttribute('data-amount', '0');
     expect(screen.getByTestId('z-report-pie-slice-expense')).toHaveAttribute('data-amount', '55000');
     expect(screen.queryByTestId('z-report-pie-slice-grossSales')).toBeNull();
     const painted = screen.getByTestId('z-pie-slices').textContent || '';

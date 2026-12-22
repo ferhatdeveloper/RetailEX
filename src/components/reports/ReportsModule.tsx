@@ -34,7 +34,10 @@ import {
 import { dailyReservationFicheLabel } from '../../utils/reservationSaleFiche';
 import {
   assembleDailySalesDetailRows,
+  beautyCancelledSaleGross,
+  beautyPeriodFicheToCanceledSale,
   beautyPeriodFicheToSale,
+  isCancelledBeautyPaymentStatus,
   mergeUnmirroredPeriodFiches,
   passesDailySalesDetailList,
 } from '../../utils/dailySalesDetailRows';
@@ -1575,12 +1578,17 @@ export function ReportsModule({
       ]);
       const erpRows = Array.isArray(rows) ? rows : [];
       let merged = erpRows;
+      let canceledBeauty: Sale[] = [];
       try {
         const beautyRows = await beautyService.getSalesInRange(ledgerFrom, ledgerTo);
-        const extras = (Array.isArray(beautyRows) ? beautyRows : [])
+        const beautyList = Array.isArray(beautyRows) ? beautyRows : [];
+        const extras = beautyList
           .map((row) => beautyPeriodFicheToSale(row))
           .filter((row): row is Sale => row != null);
         merged = mergeUnmirroredPeriodFiches(erpRows, extras);
+        canceledBeauty = beautyList
+          .map((row) => beautyPeriodFicheToCanceledSale(row))
+          .filter((row): row is Sale => row != null);
       } catch (beautyErr) {
         console.warn('[ReportsModule] Güzellik fişleri günlük listeye eklenemedi:', beautyErr);
       }
@@ -1593,7 +1601,13 @@ export function ReportsModule({
         const day = localCalendarDateKey(sale.date);
         return isCanceledSale(sale) && day >= ledgerFrom && day <= ledgerTo;
       });
-      setReportRangeCanceledSales(canceledInPeriod);
+      const canceledBeautyInPeriod = canceledBeauty.filter((sale) => {
+        const day = localCalendarDateKey(sale.date);
+        return day >= ledgerFrom && day <= ledgerTo;
+      });
+      setReportRangeCanceledSales(
+        assembleDailySalesDetailRows(mergeUnmirroredPeriodFiches(canceledInPeriod, canceledBeautyInPeriod)),
+      );
     } catch (err) {
       console.error('[ReportsModule] Seçili dönem satışları yüklenemedi:', err);
       setReportRangeSales([]);
@@ -2908,16 +2922,11 @@ export function ReportsModule({
     reportCategoryLookup,
   ]);
 
-  /** İptal edilen ödemeler (beauty_sales.payment_status = cancelled/refunded) */
+  /** İptal edilen ödemeler — Z iptal durumu ile aynı: cancelled / canceled / void. İade ayrı satırdır. */
   const beautyCancelledPaymentRows = useMemo((): BeautyCancelledPaymentRow[] => {
-    const isCancelledPayment = (raw: unknown) => {
-      const st = String(raw ?? '').trim().toLowerCase();
-      return st === 'cancelled' || st === 'canceled' || st === 'refunded';
-    };
-
     return (beautyServiceSales || [])
       .filter((s) => {
-        if (!isCancelledPayment((s as any).payment_status)) return false;
+        if (!isCancelledBeautyPaymentStatus((s as { payment_status?: string }).payment_status)) return false;
         if (beautyMainCategoryFilter || beautySubCategoryFilter) {
           const items = Array.isArray(s.items) ? s.items : [];
           const hasService = items.some((it) => {
@@ -2938,8 +2947,28 @@ export function ReportsModule({
         date: String(s.created_at ?? ''),
         customerName: String(s.customer_name ?? '').trim() || '—',
         paymentMethod: String(s.payment_method ?? '').trim() || '—',
-        amount: Number(s.total ?? 0),
+        amount: beautyCancelledSaleGross(s),
       }));
+  }, [beautyServiceSales, beautyMainCategoryFilter, beautySubCategoryFilter, beautyServicesCatalog]);
+
+  /** Z iptal tutarı ile aynı baz: iptal fiş brütü. İade/refunded ve tahsilatsız randevu girmez. */
+  const beautyCancelledSaleAmount = useMemo(() => {
+    return (beautyServiceSales || []).reduce((sum, s) => {
+      if (!isCancelledBeautyPaymentStatus((s as { payment_status?: string }).payment_status)) return sum;
+      if (beautyMainCategoryFilter || beautySubCategoryFilter) {
+        const items = Array.isArray(s.items) ? s.items : [];
+        const hasService = items.some((it) => {
+          if (String(it.item_type ?? '').toLowerCase() !== 'service') return false;
+          const svc = beautyServicesCatalog.find((x) => String(x.id) === String(it.item_id ?? ''));
+          if (!svc) return false;
+          if (beautyMainCategoryFilter && beautyServiceMainKey(svc) !== beautyMainCategoryFilter) return false;
+          if (beautySubCategoryFilter && beautyServiceSubKey(svc) !== beautySubCategoryFilter) return false;
+          return true;
+        });
+        if (!hasService) return sum;
+      }
+      return sum + beautyCancelledSaleGross(s);
+    }, 0);
   }, [beautyServiceSales, beautyMainCategoryFilter, beautySubCategoryFilter, beautyServicesCatalog]);
 
   const beautyProductCatalogById = useMemo(
@@ -10623,6 +10652,16 @@ export function ReportsModule({
                   </Spin>
                 )}
 
+                {isBeautyCancelledReportTab && (
+                  <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{tm('reportsZCancelAmount')}</div>
+                    <div className="mt-1 text-2xl font-extrabold text-rose-700" data-testid="beauty-cancelled-sale-amount">
+                      {formatLedgerAmount(beautyCancelledSaleAmount, reportCurrency)}
+                    </div>
+                    <p className="mt-2 text-sm text-slate-600">{tm('beautyCancelledSaleAmountHint')}</p>
+                  </div>
+                )}
+
                 {isBeautyCancelledReportTab &&
                   beautyCancelledAppointmentRows.length === 0 &&
                   beautyCancelledPaymentRows.length === 0 && (
@@ -10634,6 +10673,7 @@ export function ReportsModule({
                 {isBeautyCancelledReportTab && beautyCancelledAppointmentRows.length > 0 && (
                   <div className="space-y-4 mt-10">
                     <h3 className="text-xl font-extrabold tracking-tight text-slate-900">{tm('beautyCancelledAppointmentsSection')}</h3>
+                    <p className="text-sm text-slate-600">{tm('beautyCancelledAppointmentsHint')}</p>
                     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm p-2">
                       <ReportColumnTable
                         data={beautyCancelledAppointmentRows}
@@ -10677,6 +10717,7 @@ export function ReportsModule({
                 {isBeautyCancelledReportTab && beautyCancelledPaymentRows.length > 0 && (
                   <div className="space-y-4 mt-10">
                     <h3 className="text-xl font-extrabold tracking-tight text-slate-900">{tm('beautyCancelledPaymentsSection')}</h3>
+                    <p className="text-sm text-slate-600">{tm('beautyCancelledPaymentsHint')}</p>
                     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm p-2">
                       <ReportColumnTable
                         data={beautyCancelledPaymentRows}

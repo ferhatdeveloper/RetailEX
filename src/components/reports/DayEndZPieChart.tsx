@@ -13,6 +13,7 @@ export interface DayEndZPieChartProps {
   netSales: number;
   reservationAmount: number;
   salesReturn: number;
+  cancelAmount: number;
   expense: number;
   discount: number;
   netCash: number;
@@ -46,6 +47,7 @@ export function DayEndZPieChart({
   netSales,
   reservationAmount,
   salesReturn,
+  cancelAmount,
   expense,
   discount,
   netCash,
@@ -60,6 +62,7 @@ export function DayEndZPieChart({
     netSales,
     reservationAmount,
     salesReturn,
+    cancelAmount,
     expense,
     discount,
   });

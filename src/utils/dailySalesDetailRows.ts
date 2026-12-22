@@ -177,12 +177,29 @@ export interface BeautyPeriodFicheInput {
   isDeposit?: boolean | null;
 }
 
+export function isCancelledBeautyPaymentStatus(raw: unknown): boolean {
+  const status = String(raw ?? '').trim().toLowerCase();
+  return status === 'cancelled' || status === 'canceled' || status === 'void';
+}
+
+/** İptal fiş brütü. İndirim düşülmeden önceki tutar; Z iptal satırı ile aynı baz. */
+export function beautyCancelledSaleGross(row: {
+  subtotal?: number | string | null;
+  total?: number | string | null;
+  discount?: number | string | null;
+}): number {
+  const discount = Math.abs(Number(row.discount) || 0);
+  const subtotal = Math.abs(Number(row.subtotal) || 0);
+  const total = Math.abs(Number(row.total) || 0);
+  if (subtotal > 0) return subtotal;
+  return total + discount;
+}
+
 /** İptal edilmiş güzellik fişi listeye girmez. Sağlam fiş satış kaydına döner. */
 export function beautyPeriodFicheToSale(row: BeautyPeriodFicheInput): Sale | null {
   const id = String(row.id ?? '').trim();
   if (!id) return null;
-  const paymentStatus = String(row.payment_status ?? '').trim().toLowerCase();
-  if (paymentStatus === 'cancelled' || paymentStatus === 'canceled' || paymentStatus === 'void') {
+  if (isCancelledBeautyPaymentStatus(row.payment_status)) {
     return null;
   }
   const discount = Math.abs(Number(row.discount) || 0);
@@ -203,6 +220,34 @@ export function beautyPeriodFicheToSale(row: BeautyPeriodFicheInput): Sale | nul
     total: signedGross,
     paymentMethod: String(row.payment_method || row.paymentMethod || 'cash'),
     status: signedGross < 0 ? 'return' : 'completed',
+    notes: row.notes ? String(row.notes) : undefined,
+    isDeposit: row.is_deposit === true || row.isDeposit === true,
+  } as Sale;
+}
+
+/**
+ * ERP aynası olmayan iptal güzellik fişi. Z iptal tutarına girer.
+ * Sağlam fiş ve iade burada dönmez.
+ */
+export function beautyPeriodFicheToCanceledSale(row: BeautyPeriodFicheInput): Sale | null {
+  const id = String(row.id ?? '').trim();
+  if (!id) return null;
+  if (!isCancelledBeautyPaymentStatus(row.payment_status)) return null;
+  const gross = beautyCancelledSaleGross(row);
+  const discount = Math.abs(Number(row.discount) || 0);
+  return {
+    id,
+    receiptNumber: String(row.invoice_number || row.receiptNumber || '').trim(),
+    date: String(row.created_at || row.date || ''),
+    customerId: row.customer_id ? String(row.customer_id) : undefined,
+    customerName: String(row.customer_name || row.customerName || '').trim() || undefined,
+    items: [],
+    subtotal: gross,
+    discount,
+    tax: Number(row.tax) || 0,
+    total: gross,
+    paymentMethod: String(row.payment_method || row.paymentMethod || 'cash'),
+    status: 'cancelled',
     notes: row.notes ? String(row.notes) : undefined,
     isDeposit: row.is_deposit === true || row.isDeposit === true,
   } as Sale;

@@ -2789,10 +2789,10 @@ export const moduleTranslations: Record<string, Record<Language, string>> = {
     ku: 'چاوپێکەوتنە هەڵوەشاوەکان',
   },
   beautyCancelledAppointmentsHint: {
-    tr: 'Aynı tarih ve hizmet filtresiyle tamamen iptal edilmiş randevular. Önceden tahsilat yapılmış olsa bile iptal kaydı burada görünür.',
-    en: 'Fully cancelled appointments for the same date range and service filter. Shown even if payment had been taken before cancellation.',
-    ar: 'نفس نطاق التاريخ والخدمة — المواعيد الملغاة بالكامل.',
-    ku: 'هەمان فلتەری بەروار و خزمەت — تەواو هەڵوەشاو.',
+    tr: 'İptal randevuların randevu tutarı. Bu dip toplam, tahsilatsız iptaller yüzünden gün sonu Z iptal tutarından büyük olabilir. Z ile karşılaştırılacak tutar üstteki İptal tutarıdır.',
+    en: 'Booking amount of cancelled appointments. This footer can be larger than the day-end Z cancelled amount because unpaid cancellations stay on the list. Compare Z with the Cancelled amount KPI above.',
+    ar: 'مبلغ الموعد الملغى. قد يكون هذا المجموع أكبر من مبلغ إلغاء Z بسبب المواعيد الملغاة دون تحصيل. قارن تقرير Z مع مبلغ الإلغاء أعلاه.',
+    ku: 'بڕی چاوپێکەوتنی هەڵوەشاو. ئەم کۆیە دەتوانێت لە بڕی هەڵوەشاندنەوەی Z گەورەتر بێت چونکە هەڵوەشاندنەوەی بێ پارەدان لە لیستدا دەمێنێتەوە. Z لەگەڵ بڕی هەڵوەشاندنەوەی سەرەوە بەراورد بکە.',
   },
   beautyCancelledPaymentsSection: {
     tr: 'İptal edilen ödemeler',
@@ -2801,10 +2801,16 @@ export const moduleTranslations: Record<string, Record<Language, string>> = {
     ku: 'پارەدانە هەڵوەشاوەکان',
   },
   beautyCancelledPaymentsHint: {
-    tr: 'Aynı tarih aralığında ödeme durumu iptal/iade olan güzellik tahsilatları. Hizmet filtresi seçilirse sadece ilgili hizmet kalemi olan kayıtlar listelenir.',
-    en: 'Beauty payments in the same date range with cancelled/refunded payment status. If service filter is selected, only rows containing that service item are shown.',
-    ar: 'مدفوعات الجمال ضمن نفس النطاق الزمني بحالة ملغاة/مستردة.',
-    ku: 'پارەدانەکانی جوانی لە هەمان ماوەی بەروار بە دۆخی هەڵوەشاو/گەڕاوە.',
+    tr: 'Aynı tarih aralığında iptal edilmiş güzellik satış fişleri. Tutar fiş brütüdür ve gün sonu Z iptal tutarı ile aynıdır. İade bu listede yoktur.',
+    en: 'Cancelled beauty sale documents in the same date range. Amount is the document gross and matches the day-end Z cancelled amount. Returns are not listed here.',
+    ar: 'مستندات بيع الجمال الملغاة في نفس النطاق الزمني. المبلغ هو إجمالي المستند ويطابق مبلغ إلغاء Z. المرتجعات ليست في هذه القائمة.',
+    ku: 'پسوولەی فرۆشتنی جوانی هەڵوەشاو لە هەمان ماوە. بڕەکە کۆی پسوولەیە و لەگەڵ بڕی هەڵوەشاندنەوەی Z یەکسانە. گەڕانەوە لەم لیستەدا نییە.',
+  },
+  beautyCancelledSaleAmountHint: {
+    tr: 'İptal tutarı, iptal edilmiş satış fişlerinin brütüdür. Gün sonu Z raporundaki iptal tutarı ile aynıdır. Tahsilatı olmayan iptal randevular randevu listesinde durur; satış iptaline yazılmaz.',
+    en: 'Cancelled amount is the gross of cancelled sale documents. It matches the day-end Z cancelled amount. Appointments cancelled without a collection stay on the appointment list and are not written as a sales cancellation.',
+    ar: 'مبلغ الإلغاء هو إجمالي مستندات البيع الملغاة ويطابق مبلغ الإلغاء في تقرير Z. المواعيد الملغاة بلا تحصيل تبقى في قائمة المواعيد ولا تُحسب إلغاء بيع.',
+    ku: 'بڕی هەڵوەشاندنەوە بریتییە لە کۆی فرۆشتنە هەڵوەشاوەکان و لەگەڵ ڕاپۆرتی Z یەکسانە. چاوپێکەوتنی هەڵوەشاو بەبێ پارەدان لە لیستی چاوپێکەوتندا دەمێنێتەوە و وەک هەڵوەشاندنەوەی فرۆشتن نانوسرێت.',
   },
   beautyReportCrmModalTitle: {
     tr: 'Randevu — CRM',

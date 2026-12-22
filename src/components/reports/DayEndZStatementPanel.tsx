@@ -111,7 +111,7 @@ export function DayEndZStatementPanel({
       label: `${labels.cancelAmount} (${cancelCount} ${labels.cancelCount})`,
       value: formatNumber(cancelAmount, 2, false),
       color: deduct,
-      sliceKey: null,
+      sliceKey: 'cancel',
     },
     {
       key: 'expense',
@@ -184,6 +184,7 @@ export function DayEndZStatementPanel({
           netSales={netSales}
           reservationAmount={reservationAmount}
           salesReturn={salesReturn}
+          cancelAmount={cancelAmount}
           expense={expense}
           discount={discount}
           netCash={netCash}
@@ -196,6 +197,7 @@ export function DayEndZStatementPanel({
             netSales: labels.netSales,
             reservation: labels.reservation,
             salesReturn: labels.salesReturn,
+            cancel: labels.cancelAmount,
             expense: labels.expense,
             discount: labels.discount,
           }}

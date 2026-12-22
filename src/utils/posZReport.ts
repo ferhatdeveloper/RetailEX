@@ -845,6 +845,7 @@ export const DAY_END_Z_PIE_SLICE_ORDER = [
   'netSales',
   'reservation',
   'salesReturn',
+  'cancel',
   'expense',
   'discount',
 ] as const;
@@ -860,11 +861,12 @@ export interface DayEndZPieSlice {
   sharePercent: number;
 }
 
-/** Net satış yeşil, rezervasyon turuncu, iade kırmızı, gider bordo, indirim mor. */
+/** Net satış yeşil, rezervasyon turuncu, iade kırmızı, iptal koyu kırmızı, gider bordo, indirim mor. */
 export const DAY_END_Z_PIE_COLORS: Record<DayEndZPieSliceKey, string> = {
   netSales: '#15803d',
   reservation: '#ea580c',
   salesReturn: '#dc2626',
+  cancel: '#be123c',
   expense: '#9f1239',
   discount: '#7c3aed',
 };
@@ -872,16 +874,17 @@ export const DAY_END_Z_PIE_COLORS: Record<DayEndZPieSliceKey, string> = {
 /**
  * Günün birbirine eklenmeyen parçaları.
  * Dilimler toplanıp brüt, net satış veya net nakit edilmez.
- * Net satış zaten indirim, iade ve gider düşülmüş tutardır.
- * İndirim yalnız sıfırdan büyükse dilim olur. İşlem sayısı dilim değildir.
+ * Net satış zaten indirim, iade, iptal ve gider düşülmüş tutardır.
+ * İptal ve indirim yalnız sıfırdan büyükse dilim olur. İşlem sayısı dilim değildir.
  */
 export function buildDayEndZPieSlices(
-  statement: Pick<DayEndZStatement, 'netSales' | 'reservationAmount' | 'salesReturn' | 'expense' | 'discount'>,
+  statement: Pick<DayEndZStatement, 'netSales' | 'reservationAmount' | 'salesReturn' | 'cancelAmount' | 'expense' | 'discount'>,
 ): DayEndZPieSlice[] {
   const amountOf: Record<DayEndZPieSliceKey, number> = {
     netSales: round2(Number(statement.netSales) || 0),
     reservation: round2(Number(statement.reservationAmount) || 0),
     salesReturn: round2(Number(statement.salesReturn) || 0),
+    cancel: round2(Number(statement.cancelAmount) || 0),
     expense: round2(Number(statement.expense) || 0),
     discount: round2(Number(statement.discount) || 0),
   };
