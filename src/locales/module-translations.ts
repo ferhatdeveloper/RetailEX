@@ -13011,6 +13011,8 @@ export const excelModuleTranslations = {
   bPOSTabServices: { tr: 'Hizmetler', en: 'Services', ar: 'الخدمات', ku: 'خزمەتەکان' },
   bPOSTabPackages: { tr: 'Paketler', en: 'Packages', ar: 'الباقات', ku: 'پاکەیجەکان' },
   bPOSTabProducts: { tr: 'Ürünler', en: 'Products', ar: 'المنتجات', ku: 'بەرهەمەکان' },
+  bPOSMobileTabCatalog: { tr: 'Katalog', en: 'Catalog', ar: 'الكتالوج', ku: 'کاتالۆگ' },
+  bPOSMobileTabCart: { tr: 'Sepet', en: 'Cart', ar: 'السلة', ku: 'سەبەتە' },
   bPrintDraftTabbar: { tr: 'Yazdır', en: 'Print', ar: 'طباعة', ku: 'چاپکردن' },
   bSearchProductsPlaceholder: { tr: 'Ürün, barkod ara...', en: 'Search product, barcode...', ar: 'بحث منتج أو باركود...', ku: 'بەرهەم، بارکۆد بگەڕێ...' },
   bSearchPackagesPlaceholder: { tr: 'Paket ara...', en: 'Search package...', ar: 'بحث باقة...', ku: 'پاکەیج بگەڕێ...' },

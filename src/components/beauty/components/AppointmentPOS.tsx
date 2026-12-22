@@ -16,7 +16,7 @@ import {
     CalendarDays, Clock, Cpu, Activity, AlertTriangle, CheckCircle2, Scissors, Package,
     Sparkles, Receipt, ChevronDown, ChevronUp, MoreHorizontal, ShoppingBag, RefreshCw,
     PanelLeft, Repeat, Percent, ChevronRight, CheckCircle, Wallet, CreditCard,
-    Printer,
+    Printer, ShoppingCart,
 } from 'lucide-react';
 import { useBeautyStore } from '../store/useBeautyStore';
 import { AppointmentStatus, appointmentStatusMatches } from '../../../types/beauty';
@@ -554,6 +554,8 @@ export function AppointmentPOS({
 
     // ── Left panel state ─────────────────────────────────────────────────
     const [tab, setTab] = useState<'services' | 'packages' | 'products'>(isStandaloneProductSales ? 'products' : initialTab);
+    /** Mobil: katalog ile sepet aynı anda sığmaz; sepet satırı ayrı sekmede açılır. */
+    const [mobilePane, setMobilePane] = useState<'catalog' | 'cart'>('catalog');
     /** Ürün sekmesi için mağaza ürünü kategorisi */
     const [category, setCategory] = useState('all');
     /** Hizmet sekmesi — ana / alt kategori (beauty_services.parent_category + category) */
@@ -1526,6 +1528,7 @@ export function AppointmentPOS({
                 staff_id: staffId,
             }];
         });
+        if (isMobile) setMobilePane('cart');
     };
     const addPackage = (pkg: typeof packages[0]) => {
         setCart(c => {
@@ -1533,6 +1536,7 @@ export function AppointmentPOS({
             const fp = pkg.price * (1 - (pkg.discount_pct ?? 0) / 100);
             return [...c, { uid: uid(), type: 'package', item_id: pkg.id, name: pkg.name, unit_price: fp, qty: 1, color: pkg.color }];
         });
+        if (isMobile) setMobilePane('cart');
     };
 
     const addRetailProduct = (p: Product) => {
@@ -1567,6 +1571,7 @@ export function AppointmentPOS({
                 staff_id: staffId,
             }];
         });
+        if (isMobile) setMobilePane('cart');
     };
     const chgQty = (uid: string, d: number) => {
         if (d > 0 && isBlockNegativeStockSaleEnabled()) {
@@ -3787,7 +3792,7 @@ export function AppointmentPOS({
         <div style={{ height: '100%', width: '100%', minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', background: '#f7f6fb', overflow: 'hidden' }}>
 
             {/* ── TOP BAR: tarih + saat + cihaz + durum (altta yalnızca not) ── */}
-            <div style={{ background: '#fff', borderBottom: '1px solid #e5e7eb', padding: isMobile ? '10px 12px' : '10px 20px', display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0, flexWrap: 'wrap' }}>
+            <div style={{ background: '#fff', borderBottom: '1px solid #e5e7eb', padding: isMobile ? '8px 10px' : '10px 20px', display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 14, flexShrink: 0, flexWrap: 'wrap' }}>
                 {onBack && (
                     <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', border: '1px solid #e5e7eb', borderRadius: 5, background: '#f9fafb', color: '#374151', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
                         <ArrowLeft size={13} /> {tm('bPOSBackCalendar')}
@@ -3803,7 +3808,15 @@ export function AppointmentPOS({
                     </p>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, marginLeft: 'auto', flexWrap: 'wrap' }}>
+                <div style={{
+                    display: isMobile ? 'grid' : 'flex',
+                    gridTemplateColumns: isMobile ? '1fr 1fr' : undefined,
+                    alignItems: 'flex-end',
+                    gap: isMobile ? 8 : 10,
+                    marginLeft: isMobile ? 0 : 'auto',
+                    flexWrap: 'wrap',
+                    width: isMobile ? '100%' : undefined,
+                }}>
                     {!isStandaloneProductSales && (
                     <>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -3832,7 +3845,7 @@ export function AppointmentPOS({
                             />
                         </div>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, maxWidth: 220 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, maxWidth: isMobile ? 'none' : 220 }}>
                         <Label>{isDentalMode ? tm('bPosDentalUnitLabel') : tm('bDiagDevice')}</Label>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 5, padding: '4px 8px 4px 10px', minWidth: 0 }}>
                             <Cpu size={12} color="#7c3aed" style={{ flexShrink: 0 }} />
@@ -3861,7 +3874,7 @@ export function AppointmentPOS({
                             </select>
                         </div>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, maxWidth: 200 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, maxWidth: isMobile ? 'none' : 200 }}>
                         <Label>{tm('bStatus')}</Label>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 5, padding: '4px 8px 4px 10px', minWidth: 0 }}>
                             <Activity size={12} color="#7c3aed" style={{ flexShrink: 0 }} />
@@ -4092,13 +4105,80 @@ export function AppointmentPOS({
                 </div>
             )}
 
+            {isMobile && (
+                <div
+                    role="tablist"
+                    aria-label={tm('bAppointmentPOS')}
+                    style={{
+                        display: 'flex',
+                        gap: 8,
+                        padding: '8px 12px',
+                        background: '#fff',
+                        borderBottom: '1px solid #e5e7eb',
+                        flexShrink: 0,
+                    }}
+                >
+                    {([
+                        { id: 'catalog' as const, label: tm('bPOSMobileTabCatalog'), Icon: Scissors },
+                        { id: 'cart' as const, label: tm('bPOSMobileTabCart'), Icon: ShoppingCart },
+                    ]).map(({ id, label, Icon }) => {
+                        const sel = mobilePane === id;
+                        return (
+                            <button
+                                key={id}
+                                type="button"
+                                role="tab"
+                                aria-selected={sel}
+                                onClick={() => setMobilePane(id)}
+                                style={{
+                                    flex: 1,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: 6,
+                                    minHeight: 44,
+                                    borderRadius: 8,
+                                    border: sel ? 'none' : '1px solid #e5e7eb',
+                                    background: sel ? '#7c3aed' : '#f9fafb',
+                                    color: sel ? '#fff' : '#6b7280',
+                                    fontSize: 14,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    touchAction: 'manipulation',
+                                }}
+                            >
+                                <Icon size={18} />
+                                {label}
+                                {id === 'cart' && billableCart.length > 0 && (
+                                    <span style={{
+                                        minWidth: 20,
+                                        height: 20,
+                                        padding: '0 6px',
+                                        borderRadius: 999,
+                                        background: sel ? 'rgba(255,255,255,0.22)' : '#ede9fe',
+                                        color: sel ? '#fff' : '#6d28d9',
+                                        fontSize: 11,
+                                        fontWeight: 800,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                    }}>
+                                        {billableCart.length}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+
             {/* ── BODY ────────────────────────────────────────────── */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: isMobile ? 'column' : 'row', overflow: isMobile ? 'auto' : 'hidden', minHeight: 0 }}>
+            <div style={{ flex: 1, display: 'flex', flexDirection: isMobile ? 'column' : 'row', overflow: 'hidden', minHeight: 0 }}>
 
                 {/* ── LEFT: Item grid ─────────────────────────────── */}
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRight: isMobile ? 'none' : '1px solid #e8e4f0', minHeight: isMobile ? '48dvh' : 0 }}>
+                <div style={{ flex: 1, display: isMobile && mobilePane !== 'catalog' ? 'none' : 'flex', flexDirection: 'column', overflow: 'hidden', borderRight: isMobile ? 'none' : '1px solid #e8e4f0', minHeight: 0 }}>
                     {/* Tabs + search (+ hizmetlerde kategori + varsayılan uzman tek satır) */}
-                    <div style={{ background: '#fff', borderBottom: '1px solid #e5e7eb', padding: '10px 14px', flexShrink: 0 }}>
+                    <div style={{ background: '#fff', borderBottom: '1px solid #e5e7eb', padding: isMobile ? '8px 10px' : '10px 14px', flexShrink: 0 }}>
                         {/* Arama solda, daha büyük dokunma alanı; sekmeler sağda/yanında */}
                         <div style={{ display: 'flex', gap: 10, marginBottom: 0, flexWrap: 'wrap', alignItems: 'center' }}>
                             <div style={{ flex: '1 1 220px', minWidth: 200, maxWidth: 480, position: 'relative' }}>
@@ -4774,14 +4854,15 @@ export function AppointmentPOS({
                 <div
                     style={{
                         width: isMobile ? '100%' : 'clamp(300px, 32vw, 420px)',
-                        height: isMobile ? 'auto' : '100%',
-                        maxHeight: isMobile ? '42dvh' : undefined,
-                        display: 'flex',
+                        height: '100%',
+                        maxHeight: undefined,
+                        display: isMobile && mobilePane !== 'cart' ? 'none' : 'flex',
                         flexDirection: 'column',
                         background: '#fff',
                         overflow: 'hidden',
                         borderTop: isMobile ? '1px solid #e5e7eb' : undefined,
-                        flexShrink: 0,
+                        flex: isMobile ? 1 : undefined,
+                        flexShrink: isMobile ? 1 : 0,
                         minWidth: isMobile ? 0 : 280,
                         minHeight: 0,
                     }}
@@ -5232,12 +5313,10 @@ export function AppointmentPOS({
                     {/* Cart Section (Scrollable) */}
                     <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }} className="custom-scrollbar">
                         {billableCart.length === 0 ? (
-                            isMobile ? null : (
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#d1d5db', gap: 8 }}>
                                 <Sparkles size={32} />
                                 <p style={{ fontSize: 12, fontWeight: 600 }}>{tm('bCartEmptyHint')}</p>
                             </div>
-                            )
                         ) : visualCart.map(line => {
                             // 14.10.2026 — DEPOSIT satırı özel kompakt kart:
                             // kaldır butonu YOK (reservationAmount ile bağlı),
@@ -5408,7 +5487,8 @@ export function AppointmentPOS({
                                                         paddingTop: 10,
                                                         borderTop: '1px solid #f1f5f9',
                                                         display: 'flex',
-                                                        alignItems: 'center',
+                                                        alignItems: isMobile ? 'stretch' : 'center',
+                                                        flexWrap: isMobile ? 'wrap' : 'nowrap',
                                                         gap: 10,
                                                         touchAction: 'manipulation',
                                                         position: 'relative',
@@ -5432,15 +5512,15 @@ export function AppointmentPOS({
                                                                 fontWeight: 700,
                                                                 color: hasStaff ? '#0f172a' : '#b45309',
                                                                 overflow: 'hidden',
-                                                                textOverflow: 'ellipsis',
-                                                                whiteSpace: 'nowrap',
+                                                                textOverflow: isMobile ? 'clip' : 'ellipsis',
+                                                                whiteSpace: isMobile ? 'normal' : 'nowrap',
                                                                 lineHeight: 1.3,
                                                             }}
                                                         >
                                                             {hasStaff ? staffLabel : missingStaffLabel}
                                                         </div>
                                                     </div>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'flex-end' : 'flex-start', gap: 8, flexShrink: 0, width: isMobile ? '100%' : undefined }}>
                                                         <button
                                                             type="button"
                                                             title={tm('bStaffPickModalTitle')}
