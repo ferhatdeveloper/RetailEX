@@ -15,7 +15,7 @@ import {
     ArrowLeft, Plus, Minus, X, Search, User, UserPlus, UserRound, Users, Banknote,
     CalendarDays, Clock, Cpu, Activity, AlertTriangle, CheckCircle2, Scissors, Package,
     Sparkles, Receipt, ChevronDown, ChevronUp, MoreHorizontal, ShoppingBag, RefreshCw,
-    PanelLeft, Repeat, Percent, ChevronRight, CheckCircle, Wallet, CreditCard,
+    PanelLeft, Repeat, Percent, CheckCircle, Wallet, CreditCard,
     Printer, ShoppingCart,
 } from 'lucide-react';
 import { useBeautyStore } from '../store/useBeautyStore';
@@ -427,18 +427,10 @@ interface Props {
     prefillCustomerId?: string;
     existingAppointment?: BeautyAppointment | null;
     onBack?: () => void;      // undefined = standalone POS mode
-    /**
-     * Beauty POS açıldığında `existingAppointment` yoksa, in_progress
-     * randevuları üstte kompakt listeyle gösterir. Kullanıcı bir randevuyu
-     * seçince `onSelectAppointment` çağrılır — parent `existingAppointment`
-     * prop'unu set eder ve POS yeniden render olur.
-     *
-     * Varsayılan: true (POS akışı). `false` yapılırsa liste gizlenir
-     * (örn. SmartScheduler'da zaten randevu seçili olarak açıldığında).
-     */
+    /** Eski POS paneli için korunur; liste artık gösterilmez. */
     showInProgressPanel?: boolean;
     /**
-     * In-progress listesinde kullanıcı bir randevu seçince çağrılır.
+     * Kalan ödeme tamamlanınca parent'a bildirilir.
      * Parent genelde SmartScheduler `editingApt` state'ini günceller.
      */
     onSelectAppointment?: (apt: BeautyAppointment) => void;
@@ -455,7 +447,6 @@ export function AppointmentPOS({
     prefillCustomerId,
     existingAppointment,
     onBack,
-    showInProgressPanel = true,
     onSelectAppointment,
 }: Props) {
     const {
@@ -699,11 +690,6 @@ export function AppointmentPOS({
     const [cancelAptConfirmOpen, setCancelAptConfirmOpen] = useState(false);
     const [cancelAptBusy, setCancelAptBusy] = useState(false);
 
-    // ── In-progress randevu paneli (Peşinatlı sonrası randevu tamamlama) ──
-    /** POS mount'unda yüklenir; kullanıcı bir randevu seçince parent'a `onSelectAppointment` ile bildirilir */
-    const [inProgressAppointments, setInProgressAppointments] = useState<BeautyAppointment[]>([]);
-    const [inProgressLoading, setInProgressLoading] = useState(false);
-    const [inProgressExpanded, setInProgressExpanded] = useState(false);
     /** "Hizmet Ver ve Kapat" inline modal — kalan ödeme tahsilat + tamamlama */
     const [remainerModalOpen, setRemainerModalOpen] = useState(false);
     const [remainerAmountInput, setRemainerAmountInput] = useState('');
@@ -731,44 +717,6 @@ export function AppointmentPOS({
     useEffect(() => {
         void generateNewReceiptNumber();
     }, [generateNewReceiptNumber]);
-
-    // In-progress randevuları mount'ta yükle (Peşinatlı sonrası randevu tamamlama akışı).
-    // Yalnızca `existingAppointment.id` yoksa ve panel açıksa çalışır; aksi halde
-    // SmartScheduler zaten bir randevu yüklemiş demektir.
-    useEffect(() => {
-        if (!showInProgressPanel) return;
-        if (existingAppointment?.id) return;
-        let cancelled = false;
-        setInProgressLoading(true);
-        void beautyService.listInProgressAppointments()
-            .then((rows) => {
-                if (cancelled) return;
-                setInProgressAppointments(rows ?? []);
-            })
-            .catch((err) => {
-                if (cancelled) return;
-                logger.warn?.('AppointmentPOS', 'listInProgressAppointments failed', err);
-                setInProgressAppointments([]);
-            })
-            .finally(() => {
-                if (cancelled) return;
-                setInProgressLoading(false);
-            });
-        return () => { cancelled = true; };
-    }, [showInProgressPanel, existingAppointment?.id]);
-
-    /**
-     * In-progress randevuyu kullanıcı listede seçince parent'a bildir.
-     * Parent (SmartScheduler / BeautyModuleShell) `existingAppointment` prop'unu
-     * set eder → POS yeniden hydrate olur.
-     */
-    const handleSelectInProgressAppointment = useCallback((apt: BeautyAppointment) => {
-        if (typeof onSelectAppointment === 'function') {
-            try { onSelectAppointment(apt); } catch (e) {
-                logger.warn?.('AppointmentPOS', 'onSelectAppointment threw', e);
-            }
-        }
-    }, [onSelectAppointment]);
 
     /**
      * In-progress randevu için "Hizmet Ver ve Kapat" inline akışı.
@@ -825,10 +773,6 @@ export function AppointmentPOS({
             }
             toast.success(tm('bPaymentCompleted') || 'Randevu tamamlandı');
             setRemainerModalOpen(false);
-            try {
-                const rows = await beautyService.listInProgressAppointments();
-                setInProgressAppointments(rows ?? []);
-            } catch { /* sessizce geç */ }
             try {
                 const todayYmd = new Date().toISOString().slice(0, 10);
                 await loadAppointmentsInRange(todayYmd, todayYmd);
@@ -3792,14 +3736,14 @@ export function AppointmentPOS({
         <div style={{ height: '100%', width: '100%', minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', background: '#f7f6fb', overflow: 'hidden' }}>
 
             {/* ── TOP BAR: tarih + saat + cihaz + durum (altta yalnızca not) ── */}
-            <div style={{ background: '#fff', borderBottom: '1px solid #e5e7eb', padding: isMobile ? '8px 10px' : '10px 20px', display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 14, flexShrink: 0, flexWrap: 'wrap' }}>
+            <div style={{ background: '#fff', borderBottom: '1px solid #e5e7eb', padding: isMobile ? '6px 8px' : '10px 20px', display: 'flex', alignItems: 'center', gap: isMobile ? 6 : 14, flexShrink: 0, flexWrap: 'wrap' }}>
                 {onBack && (
-                    <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', border: '1px solid #e5e7eb', borderRadius: 5, background: '#f9fafb', color: '#374151', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                    <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: isMobile ? '4px 8px' : '5px 10px', border: '1px solid #e5e7eb', borderRadius: 5, background: '#f9fafb', color: '#374151', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
                         <ArrowLeft size={13} /> {tm('bPOSBackCalendar')}
                     </button>
                 )}
                 <div style={{ flex: '1 1 140px', minWidth: 0 }}>
-                    <p style={{ fontSize: 14, fontWeight: 800, color: '#111827', margin: 0 }}>
+                    <p style={{ fontSize: isMobile ? 13 : 14, fontWeight: 800, color: '#111827', margin: 0 }}>
                         {onBack
                             ? isDentalMode
                                 ? tm('bAppointmentPOSDental')
@@ -3811,43 +3755,43 @@ export function AppointmentPOS({
                 <div style={{
                     display: isMobile ? 'grid' : 'flex',
                     gridTemplateColumns: isMobile ? '1fr 1fr' : undefined,
-                    alignItems: 'flex-end',
-                    gap: isMobile ? 8 : 10,
+                    alignItems: isMobile ? 'stretch' : 'flex-end',
+                    gap: isMobile ? 4 : 10,
                     marginLeft: isMobile ? 0 : 'auto',
                     flexWrap: 'wrap',
                     width: isMobile ? '100%' : undefined,
                 }}>
                     {!isStandaloneProductSales && (
                     <>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                        <Label>{tm('date')}</Label>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 5, padding: '6px 10px' }}>
-                            <CalendarDays size={12} color="#7c3aed" />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 0 : 3, minWidth: 0 }}>
+                        {!isMobile && <Label>{tm('date')}</Label>}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 6, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 5, padding: isMobile ? '4px 6px' : '6px 10px', minWidth: 0 }}>
+                            <CalendarDays size={12} color="#7c3aed" style={{ flexShrink: 0 }} />
                             <input
                                 type="date"
                                 value={aptDate}
                                 onChange={e => setAptDate(e.target.value)}
                                 aria-label={tm('date')}
-                                style={{ border: 'none', background: 'transparent', fontSize: 12, fontWeight: 700, color: '#4c1d95', outline: 'none' }}
+                                style={{ border: 'none', background: 'transparent', fontSize: isMobile ? 11 : 12, fontWeight: 700, color: '#4c1d95', outline: 'none', minWidth: 0, width: '100%' }}
                             />
                         </div>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                        <Label>{tm('time')}</Label>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 5, padding: '6px 10px' }}>
-                            <Clock size={12} color="#7c3aed" />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 0 : 3, minWidth: 0 }}>
+                        {!isMobile && <Label>{tm('time')}</Label>}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 6, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 5, padding: isMobile ? '4px 6px' : '6px 10px', minWidth: 0 }}>
+                            <Clock size={12} color="#7c3aed" style={{ flexShrink: 0 }} />
                             <input
                                 type="time"
                                 value={aptTime}
                                 onChange={e => setAptTime(e.target.value)}
                                 aria-label={tm('time')}
-                                style={{ border: 'none', background: 'transparent', fontSize: 12, fontWeight: 700, color: '#4c1d95', outline: 'none' }}
+                                style={{ border: 'none', background: 'transparent', fontSize: isMobile ? 11 : 12, fontWeight: 700, color: '#4c1d95', outline: 'none', minWidth: 0, width: '100%' }}
                             />
                         </div>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, maxWidth: isMobile ? 'none' : 220 }}>
-                        <Label>{isDentalMode ? tm('bPosDentalUnitLabel') : tm('bDiagDevice')}</Label>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 5, padding: '4px 8px 4px 10px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 0 : 3, minWidth: 0, maxWidth: isMobile ? 'none' : 220 }}>
+                        {!isMobile && <Label>{isDentalMode ? tm('bPosDentalUnitLabel') : tm('bDiagDevice')}</Label>}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 6, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 5, padding: isMobile ? '3px 6px' : '4px 8px 4px 10px', minWidth: 0 }}>
                             <Cpu size={12} color="#7c3aed" style={{ flexShrink: 0 }} />
                             <select
                                 value={aptDevice}
@@ -3857,14 +3801,15 @@ export function AppointmentPOS({
                                 style={{
                                     border: 'none',
                                     background: 'transparent',
-                                    fontSize: 12,
+                                    fontSize: isMobile ? 11 : 12,
                                     fontWeight: 700,
                                     color: '#4c1d95',
                                     outline: 'none',
                                     cursor: 'pointer',
-                                    minWidth: 100,
-                                    maxWidth: 180,
+                                    minWidth: isMobile ? 0 : 100,
+                                    maxWidth: isMobile ? '100%' : 180,
                                     flex: 1,
+                                    width: isMobile ? '100%' : undefined,
                                 }}
                             >
                                 <option value="">{isDentalMode ? tm('bDeviceSelectPlaceholderDental') : tm('bDeviceSelectPlaceholder')}</option>
@@ -3874,9 +3819,9 @@ export function AppointmentPOS({
                             </select>
                         </div>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, maxWidth: isMobile ? 'none' : 200 }}>
-                        <Label>{tm('bStatus')}</Label>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 5, padding: '4px 8px 4px 10px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 0 : 3, minWidth: 0, maxWidth: isMobile ? 'none' : 200 }}>
+                        {!isMobile && <Label>{tm('bStatus')}</Label>}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 6, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 5, padding: isMobile ? '3px 6px' : '4px 8px 4px 10px', minWidth: 0 }}>
                             <Activity size={12} color="#7c3aed" style={{ flexShrink: 0 }} />
                             <select
                                 value={aptStatus}
@@ -3886,14 +3831,15 @@ export function AppointmentPOS({
                                 style={{
                                     border: 'none',
                                     background: 'transparent',
-                                    fontSize: 12,
+                                    fontSize: isMobile ? 11 : 12,
                                     fontWeight: 700,
                                     color: '#4c1d95',
                                     outline: 'none',
                                     cursor: 'pointer',
-                                    minWidth: 88,
-                                    maxWidth: 160,
+                                    minWidth: isMobile ? 0 : 88,
+                                    maxWidth: isMobile ? '100%' : 160,
                                     flex: 1,
+                                    width: isMobile ? '100%' : undefined,
                                 }}
                             >
                                 {appointmentStatusSelectOptions.map(o => (
@@ -3983,136 +3929,14 @@ export function AppointmentPOS({
                 </div>
             </div>
 
-            {/* ── In-progress randevu paneli (Peşinatlı sonrası randevu tamamlama) ──
-                Yalnızca `existingAppointment.id` yoksa ve panel açıksa gösterilir.
-                POS'un üst çubuğunun hemen altında kompakt liste olarak durur;
-                kullanıcı bir randevuyu seçince parent `onSelectAppointment` ile
-                yüklenir ve POS normal randevu akışına girer. */}
-            {showInProgressPanel && !existingAppointment?.id && (
-                <div
-                    data-testid="beauty-in-progress-panel"
-                    style={{
-                        background: '#fff',
-                        borderBottom: '1px solid #e5e7eb',
-                        padding: isMobile ? '8px 12px' : '8px 20px',
-                        flexShrink: 0,
-                    }}
-                >
-                    <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => setInProgressExpanded((v) => !v)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                setInProgressExpanded((v) => !v);
-                            }
-                        }}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            cursor: 'pointer',
-                            userSelect: 'none',
-                            padding: '4px 0',
-                        }}
-                    >
-                        <Activity size={13} color="#7c3aed" style={{ flexShrink: 0 }} />
-                        <span style={{ fontSize: 12, fontWeight: 800, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                            {tm('bInProgressAppointments') || 'Devam Eden Randevular'}
-                        </span>
-                        <span style={{ background: '#7c3aed', color: '#fff', fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 10, minWidth: 18, textAlign: 'center' }}>
-                            {inProgressAppointments.length}
-                        </span>
-                        <span style={{ marginLeft: 'auto', fontSize: 11, color: '#6b7280' }}>
-                            {inProgressExpanded
-                                ? <ChevronUp size={14} />
-                                : <ChevronDown size={14} />}
-                        </span>
-                    </div>
-                    {inProgressExpanded && (
-                        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                            {inProgressLoading && inProgressAppointments.length === 0 ? (
-                                <div style={{ fontSize: 11, color: '#9ca3af', padding: '6px 0' }}>
-                                    {tm('bLoading') || 'Yükleniyor…'}
-                                </div>
-                            ) : inProgressAppointments.length === 0 ? (
-                                <div style={{ fontSize: 11, color: '#9ca3af', padding: '6px 0' }}>
-                                    {tm('bNoInProgressAppointments') || 'Şu anda devam eden randevu yok.'}
-                                </div>
-                            ) : (
-                                inProgressAppointments.map((apt) => {
-                                    const total = Number(apt.total_price ?? 0);
-                                    const deposit = Number((apt as { deposit_amount?: number }).deposit_amount ?? 0);
-                                    const paidRemainder = Number((apt as { remainder_paid_amount?: number }).remainder_paid_amount ?? 0);
-                                    const remaining = Math.max(0, total - deposit - paidRemainder);
-                                    const timeLabel = String(apt.appointment_time ?? apt.time ?? '').slice(0, 5);
-                                    const customerLabel = String(apt.customer_name ?? '—').trim();
-                                    const serviceLabel = String(apt.service_name ?? '—').trim();
-                                    return (
-                                        <button
-                                            key={apt.id}
-                                            type="button"
-                                            onClick={() => handleSelectInProgressAppointment(apt)}
-                                            data-testid="beauty-in-progress-card"
-                                            style={{
-                                                textAlign: 'left',
-                                                padding: '8px 10px',
-                                                borderRadius: 8,
-                                                border: '1px solid #ede9fe',
-                                                background: '#faf5ff',
-                                                cursor: typeof onSelectAppointment === 'function' ? 'pointer' : 'default',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: 10,
-                                                fontSize: 12,
-                                            }}
-                                            onMouseEnter={(e) => { e.currentTarget.style.background = '#ede9fe'; }}
-                                            onMouseLeave={(e) => { e.currentTarget.style.background = '#faf5ff'; }}
-                                        >
-                                            <span style={{
-                                                fontSize: 11, fontWeight: 800, color: '#5b21b6',
-                                                background: '#ddd6fe', padding: '3px 6px', borderRadius: 4,
-                                                minWidth: 40, textAlign: 'center',
-                                            }}>
-                                                {timeLabel || '—'}
-                                            </span>
-                                            <span style={{ flex: 1, minWidth: 0 }}>
-                                                <span style={{ fontWeight: 700, color: '#111827', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                    {customerLabel}
-                                                </span>
-                                                <span style={{ fontSize: 10, color: '#6b7280', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                    {serviceLabel}
-                                                </span>
-                                            </span>
-                                            <span style={{
-                                                fontSize: 11, fontWeight: 800,
-                                                color: remaining > 0 ? '#7c2d12' : '#15803d',
-                                                background: remaining > 0 ? '#fef3c7' : '#dcfce7',
-                                                padding: '3px 8px', borderRadius: 4, whiteSpace: 'nowrap',
-                                            }}>
-                                                {remaining > 0
-                                                    ? `${(tm('bRemainingAmount') || 'Kalan')}: ${remaining.toLocaleString('tr-TR')}`
-                                                    : (tm('bPaid') || 'Ödendi')}
-                                            </span>
-                                            <ChevronRight size={14} color="#7c3aed" />
-                                        </button>
-                                    );
-                                })
-                            )}
-                        </div>
-                    )}
-                </div>
-            )}
-
             {isMobile && (
                 <div
                     role="tablist"
                     aria-label={tm('bAppointmentPOS')}
                     style={{
                         display: 'flex',
-                        gap: 8,
-                        padding: '8px 12px',
+                        gap: 6,
+                        padding: '6px 10px',
                         background: '#fff',
                         borderBottom: '1px solid #e5e7eb',
                         flexShrink: 0,
@@ -4135,29 +3959,30 @@ export function AppointmentPOS({
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    gap: 6,
-                                    minHeight: 44,
-                                    borderRadius: 8,
+                                    gap: 4,
+                                    minHeight: 32,
+                                    padding: '4px 8px',
+                                    borderRadius: 7,
                                     border: sel ? 'none' : '1px solid #e5e7eb',
                                     background: sel ? '#7c3aed' : '#f9fafb',
                                     color: sel ? '#fff' : '#6b7280',
-                                    fontSize: 14,
+                                    fontSize: 12,
                                     fontWeight: 700,
                                     cursor: 'pointer',
                                     touchAction: 'manipulation',
                                 }}
                             >
-                                <Icon size={18} />
+                                <Icon size={14} />
                                 {label}
                                 {id === 'cart' && billableCart.length > 0 && (
                                     <span style={{
-                                        minWidth: 20,
-                                        height: 20,
-                                        padding: '0 6px',
+                                        minWidth: 16,
+                                        height: 16,
+                                        padding: '0 5px',
                                         borderRadius: 999,
                                         background: sel ? 'rgba(255,255,255,0.22)' : '#ede9fe',
                                         color: sel ? '#fff' : '#6d28d9',
-                                        fontSize: 11,
+                                        fontSize: 10,
                                         fontWeight: 800,
                                         display: 'inline-flex',
                                         alignItems: 'center',
@@ -4178,11 +4003,11 @@ export function AppointmentPOS({
                 {/* ── LEFT: Item grid ─────────────────────────────── */}
                 <div style={{ flex: 1, display: isMobile && mobilePane !== 'catalog' ? 'none' : 'flex', flexDirection: 'column', overflow: 'hidden', borderRight: isMobile ? 'none' : '1px solid #e8e4f0', minHeight: 0 }}>
                     {/* Tabs + search (+ hizmetlerde kategori + varsayılan uzman tek satır) */}
-                    <div style={{ background: '#fff', borderBottom: '1px solid #e5e7eb', padding: isMobile ? '8px 10px' : '10px 14px', flexShrink: 0 }}>
+                    <div style={{ background: '#fff', borderBottom: '1px solid #e5e7eb', padding: isMobile ? '6px 8px' : '10px 14px', flexShrink: 0 }}>
                         {/* Arama solda, daha büyük dokunma alanı; sekmeler sağda/yanında */}
-                        <div style={{ display: 'flex', gap: 10, marginBottom: 0, flexWrap: 'wrap', alignItems: 'center' }}>
-                            <div style={{ flex: '1 1 220px', minWidth: 200, maxWidth: 480, position: 'relative' }}>
-                                <Search size={18} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', pointerEvents: 'none' }} />
+                        <div style={{ display: 'flex', gap: isMobile ? 6 : 10, marginBottom: 0, flexWrap: 'wrap', alignItems: 'center' }}>
+                            <div style={{ flex: isMobile ? '1 1 100%' : '1 1 220px', minWidth: isMobile ? 0 : 200, maxWidth: isMobile ? '100%' : 480, position: 'relative' }}>
+                                <Search size={isMobile ? 15 : 18} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', pointerEvents: 'none' }} />
                                 <input value={svcQ} onChange={e => setSvcQ(e.target.value)}
                                     placeholder={
                                         tab === 'products'
@@ -4196,10 +4021,10 @@ export function AppointmentPOS({
                                     style={{
                                         ...iStyle,
                                         paddingLeft: 40,
-                                        height: 42,
-                                        fontSize: 14,
+                                        height: isMobile ? 34 : 42,
+                                        fontSize: isMobile ? 13 : 14,
                                         borderRadius: 8,
-                                        minHeight: 44,
+                                        minHeight: isMobile ? 34 : 44,
                                     }} />
                             </div>
                             <div
@@ -4229,16 +4054,16 @@ export function AppointmentPOS({
                                         ]
                                 ).map(({ id, label, Icon }) => (
                                     <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setCategory('all'); setSvcQ(''); }} style={{
-                                        display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8,
+                                        display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 6, padding: isMobile ? '4px 10px' : '8px 14px', borderRadius: 8,
                                         border: tab === id ? 'none' : '1px solid #e5e7eb',
                                         background: tab === id ? '#7c3aed' : '#f9fafb',
                                         color: tab === id ? '#fff' : '#6b7280',
-                                        fontSize: 14, fontWeight: 700, cursor: 'pointer',
-                                        minHeight: 44,
+                                        fontSize: isMobile ? 12 : 14, fontWeight: 700, cursor: 'pointer',
+                                        minHeight: isMobile ? 32 : 44,
                                         flexShrink: 0,
                                         touchAction: 'manipulation',
                                     }}>
-                                        <Icon size={18} />{label}
+                                        <Icon size={isMobile ? 14 : 18} />{label}
                                     </button>
                                 ))}
                                 </div>
@@ -4267,14 +4092,14 @@ export function AppointmentPOS({
                                             onClick={() => clearDefaultSpecialist()}
                                             style={{
                                                 ...UZMAN_CHIP_TOUCH,
-                                                minHeight: 44,
-                                                minWidth: 44,
-                                                width: 44,
+                                                minHeight: isMobile ? 32 : 44,
+                                                minWidth: isMobile ? 32 : 44,
+                                                width: isMobile ? 32 : 44,
                                                 padding: 0,
                                                 border: !defaultSpecialistId ? 'none' : '1px solid #d1d5db',
                                                 background: !defaultSpecialistId ? '#0d9488' : '#f3f4f6',
                                                 color: !defaultSpecialistId ? '#fff' : '#6b7280',
-                                                fontSize: 14,
+                                                fontSize: isMobile ? 12 : 14,
                                                 lineHeight: 1,
                                             }}
                                         >
@@ -4291,10 +4116,10 @@ export function AppointmentPOS({
                                                     onClick={() => pickDefaultSpecialist(s.id)}
                                                     style={{
                                                         ...UZMAN_CHIP_TOUCH,
-                                                        minHeight: 44,
-                                                        minWidth: 86,
+                                                        minHeight: isMobile ? 32 : 44,
+                                                        minWidth: isMobile ? 64 : 86,
                                                         maxWidth: 240,
-                                                        padding: '8px 12px',
+                                                        padding: isMobile ? '4px 8px' : '8px 12px',
                                                         justifyContent: 'flex-start',
                                                         textAlign: 'left',
                                                         border: sel ? 'none' : '1px solid #d1d5db',
@@ -4349,14 +4174,16 @@ export function AppointmentPOS({
                                             onClick={() => clearDefaultSpecialist()}
                                             style={{
                                                 ...UZMAN_CHIP_TOUCH,
-                                                width: 44,
-                                                height: 44,
+                                                width: isMobile ? 32 : 44,
+                                                height: isMobile ? 32 : 44,
+                                                minWidth: isMobile ? 32 : 44,
+                                                minHeight: isMobile ? 32 : 44,
                                                 padding: 0,
                                                 flexShrink: 0,
                                                 border: !defaultSpecialistId ? 'none' : '1px solid #e5e7eb',
                                                 background: !defaultSpecialistId ? '#7c3aed' : '#f3f4f6',
                                                 color: !defaultSpecialistId ? '#fff' : '#6b7280',
-                                                fontSize: 14,
+                                                fontSize: isMobile ? 12 : 14,
                                                 lineHeight: 1,
                                             }}
                                         >
@@ -4374,9 +4201,10 @@ export function AppointmentPOS({
                                                     style={{
                                                         ...UZMAN_CHIP_TOUCH,
                                                         flexShrink: sel ? 1 : 0,
-                                                        minWidth: sel ? 72 : 44,
+                                                        minWidth: sel ? (isMobile ? 56 : 72) : (isMobile ? 32 : 44),
+                                                        minHeight: isMobile ? 32 : 44,
                                                         maxWidth: sel ? 280 : undefined,
-                                                        padding: sel ? '8px 12px' : '0 10px',
+                                                        padding: sel ? (isMobile ? '4px 8px' : '8px 12px') : (isMobile ? '0 8px' : '0 10px'),
                                                         justifyContent: sel ? 'flex-start' : 'center',
                                                         textAlign: sel ? 'left' : 'center',
                                                         border: sel ? 'none' : `2px solid ${staffColor}`,
@@ -4435,15 +4263,15 @@ export function AppointmentPOS({
                                         display: 'inline-flex',
                                         alignItems: 'center',
                                         gap: 6,
-                                        padding: '8px 14px',
+                                        padding: isMobile ? '4px 10px' : '8px 14px',
                                         borderRadius: 8,
                                         border: '1px solid #7c3aed',
                                         background: billableCart.length === 0 ? '#f3f4f6' : '#ede9fe',
                                         color: billableCart.length === 0 ? '#9ca3af' : '#5b21b6',
-                                        fontSize: 13,
+                                        fontSize: isMobile ? 12 : 13,
                                         fontWeight: 700,
                                         cursor: billableCart.length === 0 ? 'not-allowed' : 'pointer',
-                                        minHeight: 44,
+                                        minHeight: isMobile ? 32 : 44,
                                         touchAction: 'manipulation',
                                         flexShrink: 0,
                                         whiteSpace: 'nowrap',
@@ -4462,7 +4290,7 @@ export function AppointmentPOS({
                             </div>
                         </div>
                         {tab === 'services' && !useCategorySidebar && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 6 : 8, marginTop: isMobile ? 6 : 8 }}>
                                 <div
                                     role="tablist"
                                     aria-label={tm('bServiceMainCategoryFilter')}
@@ -4491,12 +4319,12 @@ export function AppointmentPOS({
                                                     setSvcFilterLeaf('all');
                                                 }}
                                                 style={{
-                                                    flexShrink: 0, padding: '8px 14px', borderRadius: 8,
+                                                    flexShrink: 0, padding: isMobile ? '4px 10px' : '8px 14px', borderRadius: 8,
                                                     border: sel ? 'none' : '1px solid #e5e7eb',
                                                     background: sel ? '#ede9fe' : '#f9fafb',
                                                     color: sel ? '#7c3aed' : '#6b7280',
-                                                    fontSize: 12, fontWeight: 700, cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.05em',
-                                                    minHeight: 40, touchAction: 'manipulation',
+                                                    fontSize: isMobile ? 11 : 12, fontWeight: 700, cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.05em',
+                                                    minHeight: isMobile ? 30 : 40, touchAction: 'manipulation',
                                                 }}
                                             >
                                                 {mk === 'all' ? tm('bAll') : labelForCategoryKey(mk)}
@@ -4529,12 +4357,12 @@ export function AppointmentPOS({
                                                     aria-selected={sel}
                                                     onClick={() => setSvcFilterLeaf(lk)}
                                                     style={{
-                                                        flexShrink: 0, padding: '6px 12px', borderRadius: 8,
+                                                        flexShrink: 0, padding: isMobile ? '3px 8px' : '6px 12px', borderRadius: 8,
                                                         border: sel ? 'none' : '1px solid #e5e7eb',
                                                         background: sel ? '#ddd6fe' : '#fff',
                                                         color: sel ? '#5b21b6' : '#64748b',
-                                                        fontSize: 11, fontWeight: 700, cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.04em',
-                                                        minHeight: 36, touchAction: 'manipulation',
+                                                        fontSize: isMobile ? 10 : 11, fontWeight: 700, cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.04em',
+                                                        minHeight: isMobile ? 28 : 36, touchAction: 'manipulation',
                                                     }}
                                                 >
                                                     {lk === 'all' ? tm('bAll') : labelForCategoryKey(lk)}
@@ -4563,12 +4391,12 @@ export function AppointmentPOS({
                             >
                                 {['all', ...productCategories].map(cat => (
                                     <button key={cat} role="tab" aria-selected={category === cat} onClick={() => setCategory(cat)} style={{
-                                        flexShrink: 0, padding: '8px 14px', borderRadius: 8,
+                                        flexShrink: 0, padding: isMobile ? '4px 10px' : '8px 14px', borderRadius: 8,
                                         border: category === cat ? 'none' : '1px solid #e5e7eb',
                                         background: category === cat ? '#ccfbf1' : '#f9fafb',
                                         color: category === cat ? '#0d9488' : '#6b7280',
-                                        fontSize: 12, fontWeight: 700, cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.05em',
-                                        minHeight: 40, touchAction: 'manipulation',
+                                        fontSize: isMobile ? 11 : 12, fontWeight: 700, cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.05em',
+                                        minHeight: isMobile ? 30 : 40, touchAction: 'manipulation',
                                     }}>
                                         {cat === 'all' ? tm('bAll') : cat}
                                     </button>
@@ -4869,7 +4697,7 @@ export function AppointmentPOS({
                 >
 
                     {/* Customer Section - Compact & Modern */}
-                    <div style={{ padding: '12px 14px', borderBottom: '1px solid #f3f4f6', flexShrink: 0 }}>
+                    <div style={{ padding: isMobile ? '8px 10px' : '12px 14px', borderBottom: '1px solid #f3f4f6', flexShrink: 0 }}>
                         <div style={{
                             display: 'flex',
                             alignItems: 'center',
@@ -5327,9 +5155,9 @@ export function AppointmentPOS({
                                 key={line.uid}
                                 data-testid={isDeposit ? 'appointment-deposit-line' : undefined}
                                 style={{
-                                    margin: '0 10px 6px',
+                                    margin: isMobile ? '0 8px 4px' : '0 10px 6px',
                                     padding: 0,
-                                    borderRadius: 10,
+                                    borderRadius: isMobile ? 8 : 10,
                                     border: isDeposit
                                         ? '1px solid #e9d5ff'
                                         : '1px solid #e2e8f0',
@@ -5362,16 +5190,16 @@ export function AppointmentPOS({
                                 />
                                 <div style={{ display: 'flex', alignItems: 'stretch', gap: 0, position: 'relative', zIndex: 2 }}>
                                     <div style={{ width: 3, flexShrink: 0 }} aria-hidden />
-                                    <div style={{ flex: 1, minWidth: 0, padding: '7px 10px 7px 8px' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    <div style={{ flex: 1, minWidth: 0, padding: isMobile ? '5px 8px 5px 6px' : '7px 10px 7px 8px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 6 : 8 }}>
                                             <div style={{ flex: 1, minWidth: 0 }}>
                                                 <span style={{
-                                                    fontSize: 9,
+                                                    fontSize: isMobile ? 8 : 9,
                                                     fontWeight: 800,
                                                     letterSpacing: '0.08em',
                                                     color: isDeposit ? '#7e22ce' : '#64748b',
                                                     display: 'block',
-                                                    marginBottom: 2,
+                                                    marginBottom: isMobile ? 1 : 2,
                                                 }}>
                                                     {line.type === 'product'
                                                         ? tm('bLineBadgeProduct')
@@ -5395,7 +5223,7 @@ export function AppointmentPOS({
                                                         style={{
                                                             flex: '1 1 0',
                                                             minWidth: 0,
-                                                            fontSize: 13,
+                                                            fontSize: isMobile ? 12 : 13,
                                                             fontWeight: 800,
                                                             color: '#0f172a',
                                                             overflow: 'hidden',
@@ -5425,22 +5253,22 @@ export function AppointmentPOS({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => chgQty(line.uid, -1)}
-                                                                style={{ width: 22, height: 22, border: '1px solid #e2e8f0', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', background: '#fff', color: '#64748b' }}
+                                                                style={{ width: isMobile ? 20 : 22, height: isMobile ? 20 : 22, border: '1px solid #e2e8f0', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', background: '#fff', color: '#64748b' }}
                                                             >
                                                                 <Minus size={10} />
                                                             </button>
-                                                            <span style={{ fontSize: 12, fontWeight: 800, color: '#1e293b', minWidth: 18, textAlign: 'center' }}>{line.qty}</span>
+                                                            <span style={{ fontSize: isMobile ? 11 : 12, fontWeight: 800, color: '#1e293b', minWidth: 16, textAlign: 'center' }}>{line.qty}</span>
                                                             <button
                                                                 type="button"
                                                                 onClick={() => chgQty(line.uid, 1)}
-                                                                style={{ width: 22, height: 22, border: '1px solid #e2e8f0', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', background: '#fff', color: '#64748b' }}
+                                                                style={{ width: isMobile ? 20 : 22, height: isMobile ? 20 : 22, border: '1px solid #e2e8f0', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', background: '#fff', color: '#64748b' }}
                                                             >
                                                                 <Plus size={10} />
                                                             </button>
                                                         </div>
                                                     )}
                                                     <span style={{
-                                                        fontSize: 13,
+                                                        fontSize: isMobile ? 12 : 13,
                                                         fontWeight: 800,
                                                         color: isDeposit ? '#7e22ce' : '#0f172a',
                                                         fontVariantNumeric: 'tabular-nums',
@@ -5483,13 +5311,13 @@ export function AppointmentPOS({
                                             return (
                                                 <div
                                                     style={{
-                                                        marginTop: 10,
-                                                        paddingTop: 10,
+                                                        marginTop: isMobile ? 5 : 10,
+                                                        paddingTop: isMobile ? 5 : 10,
                                                         borderTop: '1px solid #f1f5f9',
                                                         display: 'flex',
-                                                        alignItems: isMobile ? 'stretch' : 'center',
-                                                        flexWrap: isMobile ? 'wrap' : 'nowrap',
-                                                        gap: 10,
+                                                        alignItems: 'center',
+                                                        flexWrap: 'nowrap',
+                                                        gap: isMobile ? 6 : 10,
                                                         touchAction: 'manipulation',
                                                         position: 'relative',
                                                         zIndex: 5,
@@ -5497,30 +5325,30 @@ export function AppointmentPOS({
                                                 >
                                                     <div style={{ flex: 1, minWidth: 0, paddingRight: 4 }}>
                                                         <div style={{
-                                                            fontSize: 9,
+                                                            fontSize: isMobile ? 8 : 9,
                                                             fontWeight: 800,
                                                             letterSpacing: '0.07em',
                                                             color: '#94a3b8',
-                                                            marginBottom: 3,
+                                                            marginBottom: isMobile ? 1 : 3,
                                                         }}>
                                                             {tm('bStaffName')}
                                                         </div>
                                                         <div
                                                             title={hasStaff ? staffLabel : missingStaffLabel}
                                                             style={{
-                                                                fontSize: 13,
+                                                                fontSize: isMobile ? 12 : 13,
                                                                 fontWeight: 700,
                                                                 color: hasStaff ? '#0f172a' : '#b45309',
                                                                 overflow: 'hidden',
-                                                                textOverflow: isMobile ? 'clip' : 'ellipsis',
-                                                                whiteSpace: isMobile ? 'normal' : 'nowrap',
-                                                                lineHeight: 1.3,
+                                                                textOverflow: 'ellipsis',
+                                                                whiteSpace: 'nowrap',
+                                                                lineHeight: 1.2,
                                                             }}
                                                         >
                                                             {hasStaff ? staffLabel : missingStaffLabel}
                                                         </div>
                                                     </div>
-                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'flex-end' : 'flex-start', gap: 8, flexShrink: 0, width: isMobile ? '100%' : undefined }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: isMobile ? 4 : 8, flexShrink: 0 }}>
                                                         <button
                                                             type="button"
                                                             title={tm('bStaffPickModalTitle')}
@@ -5529,9 +5357,9 @@ export function AppointmentPOS({
                                                                 queueMicrotask(() => setStaffLinePickerUid(line.uid));
                                                             }}
                                                             style={{
-                                                                width: 44,
-                                                                height: 44,
-                                                                borderRadius: 10,
+                                                                width: isMobile ? 32 : 44,
+                                                                height: isMobile ? 32 : 44,
+                                                                borderRadius: isMobile ? 8 : 10,
                                                                 border: `1px solid ${modeAccentSoft}`,
                                                                 background: isProductSalesMode ? '#f0fdfa' : '#faf5ff',
                                                                 cursor: 'pointer',
@@ -5545,7 +5373,7 @@ export function AppointmentPOS({
                                                                 padding: 0,
                                                             }}
                                                         >
-                                                            <Users size={18} />
+                                                            <Users size={isMobile ? 15 : 18} />
                                                         </button>
                                                         {line.type === 'service' && canEditBeautyAppointmentPrice() ? (
                                                         <button
@@ -5559,9 +5387,9 @@ export function AppointmentPOS({
                                                                 });
                                                             }}
                                                             style={{
-                                                                width: 44,
-                                                                height: 44,
-                                                                borderRadius: 10,
+                                                                width: isMobile ? 32 : 44,
+                                                                height: isMobile ? 32 : 44,
+                                                                borderRadius: isMobile ? 8 : 10,
                                                                 border: '1px solid #a7f3d0',
                                                                 background: '#ecfdf5',
                                                                 cursor: 'pointer',
@@ -5575,7 +5403,7 @@ export function AppointmentPOS({
                                                                 padding: 0,
                                                             }}
                                                         >
-                                                            <Banknote size={18} strokeWidth={2.25} />
+                                                            <Banknote size={isMobile ? 15 : 18} strokeWidth={2.25} />
                                                         </button>
                                                         ) : null}
                                                         {line.type === 'service' ? (
@@ -5606,9 +5434,9 @@ export function AppointmentPOS({
                                                                 queueMicrotask(() => setCartLineCommissionUid(line.uid));
                                                             }}
                                                             style={{
-                                                                width: 44,
-                                                                height: 44,
-                                                                borderRadius: 10,
+                                                                width: isMobile ? 32 : 44,
+                                                                height: isMobile ? 32 : 44,
+                                                                borderRadius: isMobile ? 8 : 10,
                                                                 border: '1px solid #fde68a',
                                                                 background: '#fffbeb',
                                                                 cursor: 'pointer',
@@ -5622,7 +5450,7 @@ export function AppointmentPOS({
                                                                 padding: 0,
                                                             }}
                                                         >
-                                                            <Percent size={18} strokeWidth={2.25} />
+                                                            <Percent size={isMobile ? 15 : 18} strokeWidth={2.25} />
                                                         </button>
                                                         ) : null}
                                                         {line.type === 'service' && (
@@ -5634,9 +5462,9 @@ export function AppointmentPOS({
                                                                 queueMicrotask(() => openMonthlyCartModalForUid(line.uid));
                                                             }}
                                                             style={{
-                                                                width: 44,
-                                                                height: 44,
-                                                                borderRadius: 10,
+                                                                width: isMobile ? 32 : 44,
+                                                                height: isMobile ? 32 : 44,
+                                                                borderRadius: isMobile ? 8 : 10,
                                                                 border: '1px solid #bfdbfe',
                                                                 background: '#eff6ff',
                                                                 cursor: 'pointer',
@@ -5650,7 +5478,7 @@ export function AppointmentPOS({
                                                                 padding: 0,
                                                             }}
                                                         >
-                                                            <CalendarDays size={18} strokeWidth={2.25} />
+                                                            <CalendarDays size={isMobile ? 15 : 18} strokeWidth={2.25} />
                                                         </button>
                                                         )}
                                                     </div>
