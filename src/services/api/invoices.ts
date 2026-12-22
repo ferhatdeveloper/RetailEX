@@ -525,6 +525,285 @@ async function removeCashRegisterLinesForSaleFiche(
   }
 }
 
+type CashLineSnapshotRow = {
+  register_id?: string | null;
+  amount?: unknown;
+  sign?: unknown;
+  fiche_no?: string | null;
+  date?: unknown;
+  definition?: string | null;
+  transaction_type?: string | null;
+  customer_id?: string | null;
+  party_id?: string | null;
+  payment_method?: string | null;
+  cashier?: string | null;
+  created_by_user_id?: string | null;
+  currency_code?: string | null;
+  exchange_rate?: unknown;
+  f_amount?: unknown;
+};
+
+/** Fatura hâlâ nakit/kart tahsilatı taşıyorsa kasa satırı yeniden yazılmalı. */
+export function invoiceStillPostsCashRegister(inv: {
+  payment_method?: string | null;
+  header_fields?: unknown;
+} | null | undefined): boolean {
+  if (!inv) return false;
+  const hf = (inv.header_fields && typeof inv.header_fields === 'object' && !Array.isArray(inv.header_fields))
+    ? (inv.header_fields as Record<string, unknown>)
+    : {};
+  const payments = Array.isArray(hf.payments) ? hf.payments : [];
+  if (payments.some((row) => {
+    const method = String((row as { method?: string })?.method || '');
+    const amount = Math.abs(Number((row as { amount?: unknown })?.amount) || 0);
+    return amount > 0 && paymentMethodImpliesCashInKasa(method);
+  })) {
+    return true;
+  }
+  return paymentMethodImpliesCashInKasa(inv.payment_method);
+}
+
+/**
+ * Düzenle kaydı ödeme satırını boş gönderirse, fatura hâlâ peşinse
+ * önceki kasa ödemesini koru. Kullanıcı veresiyeye çektiyse dokunma.
+ */
+export function keepExistingCashPaymentsOnInvoiceUpdate<T extends {
+  payment_method?: string | null;
+  header_fields?: unknown;
+}>(
+  existing: { payment_method?: string | null; header_fields?: unknown } | null | undefined,
+  incoming: T,
+): T {
+  if (!existing || !incoming) return incoming;
+  const incomingHf = (incoming.header_fields && typeof incoming.header_fields === 'object' && !Array.isArray(incoming.header_fields))
+    ? { ...(incoming.header_fields as Record<string, unknown>) }
+    : null;
+  if (!incomingHf) return incoming;
+  const incomingPayments = Array.isArray(incomingHf.payments) ? incomingHf.payments : [];
+  const incomingHasAmount = incomingPayments.some((row) => Math.abs(Number((row as { amount?: unknown })?.amount) || 0) > 0);
+  if (incomingHasAmount) return incoming;
+
+  const incomingMethod = incoming.payment_method ?? existing.payment_method;
+  if (incoming.payment_method != null && !paymentMethodImpliesCashInKasa(incoming.payment_method)) {
+    return incoming;
+  }
+  if (!invoiceStillPostsCashRegister(existing) || !paymentMethodImpliesCashInKasa(incomingMethod)) {
+    return incoming;
+  }
+
+  const existingHf = (existing.header_fields && typeof existing.header_fields === 'object' && !Array.isArray(existing.header_fields))
+    ? (existing.header_fields as Record<string, unknown>)
+    : {};
+  const existingPayments = Array.isArray(existingHf.payments) ? existingHf.payments : [];
+  if (existingPayments.length === 0) return incoming;
+
+  return {
+    ...incoming,
+    payment_method: incoming.payment_method ?? existing.payment_method,
+    header_fields: {
+      ...incomingHf,
+      payments: existingPayments,
+      ...(incomingHf.cash_register_id == null && existingHf.cash_register_id != null
+        ? { cash_register_id: existingHf.cash_register_id }
+        : {}),
+      ...(incomingHf.cash_register_name == null && existingHf.cash_register_name != null
+        ? { cash_register_name: existingHf.cash_register_name }
+        : {}),
+    },
+  };
+}
+
+async function snapshotCashLinesForSaleFiche(
+  ficheNo: string,
+  opt: { firmNr: string; periodNr: string },
+): Promise<CashLineSnapshotRow[]> {
+  const trimmed = String(ficheNo || '').trim();
+  if (!trimmed) return [];
+  const likePat = `${trimmed}-%`;
+  if (DB_SETTINGS.connectionProvider === 'rest_api') {
+    try {
+      const { postgrest } = await import('./postgrestClient');
+      const fn = String(opt.firmNr).trim().padStart(3, '0').slice(0, 10);
+      const pn = String(opt.periodNr).trim().padStart(2, '0').slice(0, 10);
+      const cashPath = `/rex_${fn}_${pn}_cash_lines`;
+      const selectCols = 'register_id,amount,sign,fiche_no,date,definition,transaction_type,customer_id,party_id,payment_method,cashier,created_by_user_id,currency_code,exchange_rate,f_amount';
+      const exact = await postgrest.get<CashLineSnapshotRow[]>(
+        cashPath,
+        { select: selectCols, fiche_no: `eq.${trimmed}`, limit: '500' },
+        { schema: 'public' },
+      );
+      const prefixed = await postgrest.get<CashLineSnapshotRow[]>(
+        cashPath,
+        { select: selectCols, fiche_no: `like.${trimmed}-*`, limit: '500' },
+        { schema: 'public' },
+      );
+      const byFiche = new Map<string, CashLineSnapshotRow>();
+      for (const row of [...(Array.isArray(exact) ? exact : []), ...(Array.isArray(prefixed) ? prefixed : [])]) {
+        const key = String(row?.fiche_no || '').trim();
+        if (key) byFiche.set(key, row);
+      }
+      return [...byFiche.values()];
+    } catch (e) {
+      console.warn('[InvoicesAPI] cash snapshot (rest):', e);
+      return [];
+    }
+  }
+  try {
+    const { rows } = await postgres.query<CashLineSnapshotRow>(
+      `SELECT register_id, amount, sign, fiche_no, date, definition, transaction_type,
+              customer_id, party_id, payment_method, cashier, created_by_user_id,
+              currency_code, exchange_rate, f_amount
+         FROM cash_lines
+        WHERE fiche_no::text = $1::text OR fiche_no::text LIKE $2::text`,
+      [trimmed, likePat],
+      { firmNr: opt.firmNr, periodNr: opt.periodNr },
+    );
+    return Array.isArray(rows) ? rows : [];
+  } catch (e) {
+    console.warn('[InvoicesAPI] cash snapshot (sql):', e);
+    return [];
+  }
+}
+
+async function saleFicheHasCashLines(
+  ficheNo: string,
+  opt: { firmNr: string; periodNr: string },
+): Promise<boolean> {
+  const rows = await snapshotCashLinesForSaleFiche(ficheNo, opt);
+  return rows.length > 0;
+}
+
+async function restoreCashLineCariAfterSnapshot(
+  line: CashLineSnapshotRow,
+  firmNr: string,
+): Promise<void> {
+  const tt = String(line.transaction_type || '').toUpperCase().trim();
+  if (tt !== 'CH_TAHSILAT' && tt !== 'CH_ODEME') return;
+  const amt = Math.abs(parseFloat(String(line.amount ?? 0)) || 0);
+  if (!amt) return;
+  const custId = line.customer_id && isValidUuid(line.customer_id) ? String(line.customer_id) : '';
+  if (!custId) return;
+  const applied = cariCashStoredBalanceDelta(amt, tt, 'customer');
+  if (!applied) return;
+  await customerAPI.addBalance(custId, applied).catch((e) => {
+    console.warn('[InvoicesAPI] kasa satırı cari geri yükleme:', e);
+  });
+}
+
+/** Güncelleme kasa satırını sildiyse ve fatura hâlâ peşinse önceki satırı geri koy. */
+async function restoreCashLinesSnapshot(
+  rows: CashLineSnapshotRow[],
+  opt: { firmNr: string; periodNr: string },
+): Promise<void> {
+  if (!rows.length) return;
+  const firmPad = String(opt.firmNr).padStart(3, '0');
+  if (DB_SETTINGS.connectionProvider === 'rest_api') {
+    const { postgrest } = await import('./postgrestClient');
+    const pn = String(opt.periodNr).padStart(2, '0');
+    const cashPath = `/rex_${firmPad}_${pn}_cash_lines`;
+    const regPath = `/rex_${firmPad}_cash_registers`;
+    for (const line of rows) {
+      const ficheNo = String(line.fiche_no || '').trim();
+      const registerId = line.register_id ? String(line.register_id) : '';
+      const amount = Math.abs(parseFloat(String(line.amount ?? 0)) || 0);
+      const sign = parseInt(String(line.sign ?? 1), 10) || 1;
+      if (!ficheNo || !registerId || !(amount > 0)) continue;
+      try {
+        await postgrest.post(cashPath, {
+          firm_nr: String(opt.firmNr),
+          period_nr: String(opt.periodNr),
+          register_id: registerId,
+          fiche_no: ficheNo,
+          date: line.date || new Date().toISOString(),
+          amount,
+          sign,
+          definition: line.definition || '',
+          transaction_type: line.transaction_type || 'KASA_GIRIS',
+          customer_id: line.customer_id || null,
+          party_id: line.party_id || null,
+          payment_method: line.payment_method || null,
+          currency_code: line.currency_code || 'YEREL',
+          exchange_rate: Number(line.exchange_rate) || 1,
+          f_amount: Number(line.f_amount) || 0,
+        }, { schema: 'public', prefer: 'return=minimal' });
+      } catch (e) {
+        console.warn('[InvoicesAPI] cash restore insert (rest):', e);
+        continue;
+      }
+      const delta = amount * sign;
+      try {
+        const cur = await postgrest.get<any[]>(
+          regPath,
+          { select: 'balance', id: `eq.${registerId}`, limit: 1 },
+          { schema: 'public' },
+        );
+        const balance = Number(Array.isArray(cur) ? cur[0]?.balance : 0) || 0;
+        await postgrest.patch(
+          `${regPath}?id=eq.${encodeURIComponent(registerId)}`,
+          { balance: balance + delta },
+          { schema: 'public', prefer: 'return=minimal' },
+        );
+      } catch (e) {
+        console.warn('[InvoicesAPI] cash restore balance (rest):', e);
+      }
+      await restoreCashLineCariAfterSnapshot(line, opt.firmNr);
+    }
+    return;
+  }
+
+  for (const line of rows) {
+    const ficheNo = String(line.fiche_no || '').trim();
+    const registerId = line.register_id ? String(line.register_id) : '';
+    const amount = Math.abs(parseFloat(String(line.amount ?? 0)) || 0);
+    const sign = parseInt(String(line.sign ?? 1), 10) || 1;
+    if (!ficheNo || !registerId || !(amount > 0)) continue;
+    try {
+      await postgres.query(
+        `INSERT INTO cash_lines (
+           firm_nr, period_nr, register_id, fiche_no, date, amount, sign,
+           definition, transaction_type, customer_id, party_id,
+           currency_code, exchange_rate, f_amount, payment_method
+         ) VALUES (
+           $1::text, $2::text, $3::text::uuid, $4::text, $5::text, $6::numeric, $7::integer,
+           $8::text, $9::text, $10::text::uuid, $11::text::uuid,
+           $12::text, $13::numeric, $14::numeric, $15::text
+         )
+         ON CONFLICT (fiche_no) DO NOTHING`,
+        [
+          String(opt.firmNr),
+          String(opt.periodNr),
+          registerId,
+          ficheNo,
+          line.date || new Date().toISOString(),
+          amount,
+          sign,
+          line.definition || '',
+          line.transaction_type || 'KASA_GIRIS',
+          line.customer_id || null,
+          line.party_id || null,
+          line.currency_code || 'YEREL',
+          Number(line.exchange_rate) || 1,
+          Number(line.f_amount) || 0,
+          line.payment_method || null,
+        ],
+        { firmNr: opt.firmNr, periodNr: opt.periodNr },
+      );
+    } catch (e) {
+      console.warn('[InvoicesAPI] cash restore insert (sql):', e);
+      continue;
+    }
+    const delta = amount * sign;
+    await postgres.query(
+      `UPDATE cash_registers SET balance = COALESCE(balance, 0)::numeric + $1::numeric WHERE id = $2::uuid`,
+      [String(delta), registerId],
+      { firmNr: opt.firmNr },
+    ).catch((e) => {
+      console.warn('[InvoicesAPI] cash restore balance (sql):', e);
+    });
+    await restoreCashLineCariAfterSnapshot(line, opt.firmNr);
+  }
+}
+
 /** ERP soft-delete sonrası güzellik satışı + sadakat geri alma (orphan KPI/geçmiş önler). */
 async function voidBeautySalesForDeletedInvoice(opts: {
   invoiceNo?: string | null;
@@ -1312,7 +1591,11 @@ async function writeAccountMovementsForInvoice(inv: Invoice, firmNr: string): Pr
   }
 }
 
-async function writeCashRegisterLineForInvoice(inv: Invoice, firmNr: string): Promise<void> {
+async function writeCashRegisterLineForInvoice(
+  inv: Invoice,
+  firmNr: string,
+  opts?: { rewriteAfterRevert?: boolean },
+): Promise<void> {
   const returnPlan = planInvoiceCashPosting(invoiceCashInputFromInvoice(inv));
   if (returnPlan.kind === 'sale_return' || returnPlan.kind === 'purchase_return') {
     if (
@@ -1472,14 +1755,16 @@ async function writeCashRegisterLineForInvoice(inv: Invoice, firmNr: string): Pr
 
   // Çoklu ödeme: her payment satırı kendi kasa INSERT'ini yapar.
   if (paymentsRaw && paymentsRaw.length > 0) {
-    const mixedCredit = paymentsRaw.some((row: { method?: string }) =>
-      paymentMethodImpliesCustomerDebt(String(row?.method || '')),
+    const mixedCredit = paymentsRaw.some((row: { method?: string; amount?: number }) =>
+      paymentMethodImpliesCustomerDebt(String(row?.method || ''))
+      && Math.abs(Number(row?.amount || 0)) > 0,
     );
     if (mixedCredit) {
       // Karma veresiye: belge tutarı zaten cari borç (payment_method=Veresiye).
       // Fatura formundan gelen peşin satırlar CH_TAHSILAT ile kasaya + cari düşüş.
       // POS (sales.ts) aynı tahsilatı create sonrası yazar — burada atlanır.
-      if (purchaseSide || !invoiceShouldPostMixedPrepaidTahsilat(inv)) {
+      // Güncellemede kasa satırı önce silindiği için POS peşin kısmı yeniden yazılır.
+      if (purchaseSide || (!opts?.rewriteAfterRevert && !invoiceShouldPostMixedPrepaidTahsilat(inv))) {
         return;
       }
       if (await invoiceFicheHasChTahsilat(ficheNo, firmNr, periodNr, isRest)) {
@@ -2031,7 +2316,7 @@ async function applyInvoiceLedgerSideEffects(merged: Invoice, firmNr: string, pe
     await applyInvoiceBalanceSideEffectsSql(merged, firmNr, queryOpts, 1);
   }
 
-  await writeCashRegisterLineForInvoice(merged, firmNr);
+  await writeCashRegisterLineForInvoice(merged, firmNr, { rewriteAfterRevert: true });
 }
 
 function shouldTryRestApiCreateFallback(error: unknown): boolean {
@@ -3963,6 +4248,7 @@ export const invoicesAPI = {
       const cleanId = String(id || '').trim();
       const existingFull = await this.getById(cleanId);
       if (!existingFull) throw new Error('Fatura bulunamadı');
+      invoice = keepExistingCashPaymentsOnInvoiceUpdate(existingFull, invoice);
       const fn0 = normalizeFirmNrForRow((existingFull as any).firma_id ?? ERP_SETTINGS.firmNr);
       const pn0 = normalizePeriodNrForRow((existingFull as any).donem_id ?? ERP_SETTINGS.periodNr);
       const resyncLedger = Array.isArray(invoice.items);
@@ -4005,8 +4291,12 @@ export const invoicesAPI = {
         });
       }
 
+      const cashSnapOpts = buildCashLinePgOpts(fn0, pn0);
+      const cashSnapFiche = String(existingFull.invoice_no || '').trim();
+      let cashSnap: CashLineSnapshotRow[] = [];
       if (resyncLedger) {
         try {
+          if (cashSnapFiche) cashSnap = await snapshotCashLinesForSaleFiche(cashSnapFiche, cashSnapOpts);
           await revertInvoiceLedgerSideEffects(existingFull, fn0, pn0);
         } catch (e) {
           console.warn('[InvoicesAPI] update ledger revert:', e);
@@ -4200,6 +4490,17 @@ export const invoicesAPI = {
           } catch (e) {
             console.warn('[InvoicesAPI] update ledger apply:', e);
           }
+          try {
+            if (
+              cashSnap.length > 0
+              && invoiceStillPostsCashRegister(mergedRest)
+              && !(await saleFicheHasCashLines(cashSnapFiche || String(mergedRest.invoice_no || ''), cashSnapOpts))
+            ) {
+              await restoreCashLinesSnapshot(cashSnap, cashSnapOpts);
+            }
+          } catch (e) {
+            console.warn('[InvoicesAPI] update cash restore:', e);
+          }
         }
         if (mergedRest) {
           if (isNewCancel) {
@@ -4256,9 +4557,22 @@ export const invoicesAPI = {
         fields.push(`paid_amount = $${i++}`);
         values.push(Number((invoice as any).paid_amount));
       }
-      if ((invoice as Record<string, unknown>).is_cancelled === true) {
+        if ((invoice as Record<string, unknown>).is_cancelled === true) {
         fields.push(`is_cancelled = $${i++}`);
         values.push(true);
+      }
+      if ((invoice as Record<string, unknown>).header_fields !== undefined) {
+        const prevHf = invoiceHeaderFieldsRecord(existingFull);
+        const incomingHf = invoiceHeaderFieldsRecord(invoice as Invoice);
+        const nextHf = {
+          ...incomingHf,
+          ...(prevHf.insertion_at != null ? { insertion_at: prevHf.insertion_at } : {}),
+          ...(prevHf.is_back_dated != null ? { is_back_dated: prevHf.is_back_dated } : {}),
+          ...(prevHf.back_dated_at != null ? { back_dated_at: prevHf.back_dated_at } : {}),
+          ...(prevHf.back_dated_by_user_id != null ? { back_dated_by_user_id: prevHf.back_dated_by_user_id } : {}),
+        };
+        fields.push(`header_fields = $${i++}::jsonb`);
+        values.push(JSON.stringify(nextHf));
       }
 
       const sqlOpts = { firmNr: fn0, periodNr: pn0 };
@@ -4331,6 +4645,17 @@ export const invoicesAPI = {
           await applyInvoiceLedgerSideEffects(mergedSql, fn0, pn0);
         } catch (e) {
           console.warn('[InvoicesAPI] update ledger apply (SQL):', e);
+        }
+        try {
+          if (
+            cashSnap.length > 0
+            && invoiceStillPostsCashRegister(mergedSql)
+            && !(await saleFicheHasCashLines(cashSnapFiche || String(mergedSql.invoice_no || ''), cashSnapOpts))
+          ) {
+            await restoreCashLinesSnapshot(cashSnap, cashSnapOpts);
+          }
+        } catch (e) {
+          console.warn('[InvoicesAPI] update cash restore (SQL):', e);
         }
       }
       if (mergedSql) {
