@@ -448,7 +448,7 @@ export const staticMenuSections = getStaticMenuSections({
         currentAccountReports: 'Cari Hesap Raporları',
         cariExtractReport: 'Cari Ekstre',
         cariDebtorsReport: 'Borçlu Müşteriler',
-        cariCreditorsReport: 'Alacaklı Tedarikçiler',
+        cariCreditorsReport: 'Alacaklı Cariler',
         cashReports: 'Kasa Raporları',
         bankReports: 'Banka Raporları',
         trialBalanceReport: 'Mizan Raporu',

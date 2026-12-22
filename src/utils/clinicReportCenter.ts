@@ -6,8 +6,12 @@
  * Ürün iadesi eksi yöndedir ve bir kez düşülür. SMM ve stok maliyeti
  * bu raporların geliri değildir.
  */
-import type { BeautyAppointment } from '../types/beauty';
+import type { BeautyAppointment, BeautySale } from '../types/beauty';
 import { allocateBeautyVisitDeposits } from './beautyDepositAllocation';
+import {
+  beautySaleReceiptByAppointmentId,
+  resolveBeautyAppointmentReceiptNumber,
+} from './beautyAppointmentReceipt';
 import {
   beautyServiceReportGrandMoney,
   beautyServiceReportLineMoney,
@@ -46,6 +50,8 @@ export type ClinicMirrorSale = {
   paymentMethod?: string | null;
   notes?: string | null;
   isDeposit?: boolean | null;
+  invoiceNumber?: string | null;
+  linkedAppointmentId?: string | null;
   customerId?: string | null;
   customerName?: string | null;
   createdAt?: string | null;
@@ -131,6 +137,17 @@ export type ClinicServiceRow = {
   lastDate: string;
 };
 
+export type ClinicServiceLineRow = {
+  id: string;
+  date: string;
+  time: string;
+  receiptNumber: string;
+  customerName: string;
+  staffName: string;
+  serviceName: string;
+  amount: number;
+};
+
 export type ClinicInstitutionRow = {
   id: string;
   branchName: string;
@@ -186,6 +203,7 @@ export type ClinicAppointmentRow = {
   id: string;
   date: string;
   time: string;
+  receiptNumber: string;
   customerName: string;
   staffName: string;
   serviceName: string;
@@ -244,6 +262,7 @@ export type ClinicMirrorModel = {
   collectionRate: number | null;
   overdueAmount: number;
   services: ClinicServiceRow[];
+  serviceLines: ClinicServiceLineRow[];
   movements: ClinicMoneyMovement[];
   debtors: ClinicDebtorRow[];
   institutions: ClinicInstitutionRow[];
@@ -367,12 +386,35 @@ export function buildClinicMirrorReports(input: ClinicMirrorInput): ClinicMirror
   const completed = appointments.filter((row) => isCompletedAppointmentStatus(row.status));
   const depositById = allocateBeautyVisitDeposits(completed);
 
+  const receiptByAppointmentId = beautySaleReceiptByAppointmentId(
+    (input.sales || []).map((sale) => ({
+      invoice_number: String(sale.invoiceNumber ?? '').trim(),
+      linked_appointment_id: sale.linkedAppointmentId,
+      notes: sale.notes,
+      payment_status: sale.paymentStatus,
+    })) as BeautySale[],
+  );
+  const receiptOf = (row: BeautyAppointment): string =>
+    resolveBeautyAppointmentReceiptNumber(row, receiptByAppointmentId) || '—';
+
   const serviceLines = completed.map((row) => {
     const share = depositById.get(String(row.id ?? '').trim()) ?? num(row.deposit_amount);
     const money = beautyServiceReportLineMoney(row.total_price, share);
     return { row, money };
   });
   const serviceGrand = beautyServiceReportGrandMoney(serviceLines.map((line) => line.money));
+  const serviceLineRows: ClinicServiceLineRow[] = serviceLines
+    .map((line) => ({
+      id: String(line.row.id ?? ''),
+      date: appointmentDay(line.row),
+      time: appointmentTime(line.row),
+      receiptNumber: receiptOf(line.row),
+      customerName: String(line.row.customer_name ?? '').trim() || '—',
+      staffName: staffNameOf(line.row) || '—',
+      serviceName: String(line.row.service_name ?? '').trim() || '—',
+      amount: round2(line.money.lineTotal),
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
 
   const staffNameById = new Map<string, string>();
   for (const person of input.specialists || []) {
@@ -728,6 +770,7 @@ export function buildClinicMirrorReports(input: ClinicMirrorInput): ClinicMirror
       id: String(row.id ?? ''),
       date: appointmentDay(row),
       time: appointmentTime(row),
+      receiptNumber: receiptOf(row),
       customerName: String(row.customer_name ?? '').trim() || '—',
       staffName: staffNameOf(row) || '—',
       serviceName: String(row.service_name ?? '').trim() || '—',
@@ -837,6 +880,7 @@ export function buildClinicMirrorReports(input: ClinicMirrorInput): ClinicMirror
     collectionRate,
     overdueAmount,
     services,
+    serviceLines: serviceLineRows,
     movements,
     debtors: debtors.filter((row) => Math.abs(row.serviceDebt) > 0.004 || Math.abs(row.productNet) > 0.004 || Math.abs(row.openAmount) > 0.004),
     institutions,

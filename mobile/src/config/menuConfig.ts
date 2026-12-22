@@ -241,7 +241,7 @@ export const MENU_SECTIONS: MenuSection[] = [
           { id: 'mizan', label: 'Cari Bakiye Özeti', screen: 'mizan' },
           { id: 'aging', label: 'Cari Yaşlandırma', screen: 'aging' },
           { id: 'cari-debtors', label: 'Borçlu Müşteriler', screen: 'cari-debtors' },
-          { id: 'cari-creditors', label: 'Alacaklı Tedarikçiler', screen: 'cari-creditors' },
+          { id: 'cari-creditors', label: 'Alacaklı Cariler', screen: 'cari-creditors' },
         ],
       },
       {

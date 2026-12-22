@@ -1039,7 +1039,7 @@ export function ReportMizanScreen() {
           side === 'debtors'
             ? 'Borçlu Müşteriler'
             : side === 'creditors'
-              ? 'Alacaklı Tedarikçiler'
+              ? 'Alacaklı Cariler'
               : 'Cari Bakiye Özeti'
         }
         subtitle={`${orgLabel} · ${filtered.length} hesap · yasal GL mizanı değil`}

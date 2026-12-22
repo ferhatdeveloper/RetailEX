@@ -47,8 +47,11 @@ const MENU_LABELS = [
   'Gelir-Gider',
   'Alacak ve Tahsilat',
   'Hizmet',
+  'Kategori Bazlı',
   'Müşteri',
   'Randevu',
+  'Detaylı Randevu',
+  'Uzun Zamandır Gelmeyen',
   'Personel Performans',
   'Denetim',
   'Tüm raporlar',
@@ -131,6 +134,8 @@ describe('Klinik rapor merkezi ekranı', () => {
     expect(screen.getAllByText('110.000').length).toBeGreaterThan(0);
     expect(screen.queryByText('130.000')).toBeNull();
     expect(screen.queryByText('140.000')).toBeNull();
+    expect(screen.getByText('Verilen hizmetler')).toBeTruthy();
+    expect(screen.getAllByText('Fiş No').length).toBeGreaterThan(0);
   });
 
   it('sorgular düşerse yükleme biter ve hata metni kalır', async () => {

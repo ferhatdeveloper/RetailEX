@@ -70,11 +70,13 @@ export function isCariDebtorsReportRow(cardType: ExtCardType, balance: number): 
 }
 
 /**
- * Alacaklı cariler raporu satırı — yalnızca alacaklı tedarikçi (seller).
- * Partner / personel / müşteri (kredi bakiyesi dahil) bu rapora girmez.
+ * Alacaklı cariler raporu satırı — müşteri, tedarikçi veya personel;
+ * bakiye yönü alacaklı (bizim borcumuz / onlar alacaklı).
+ * Partner bu rapora girmez.
  */
 export function isCariCreditorsReportRow(cardType: ExtCardType, balance: number): boolean {
-  return cardType === 'supplier' && isCariCreditorBalance(cardType, balance);
+  if (cardType !== 'customer' && cardType !== 'supplier' && cardType !== 'employee') return false;
+  return isCariCreditorBalance(cardType, balance);
 }
 
 export function getCariBalanceDirection(

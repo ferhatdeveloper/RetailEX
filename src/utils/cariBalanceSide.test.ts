@@ -75,17 +75,18 @@ describe('isCariDebtorsReportRow / isCariCreditorsReportRow (rapor iş kuralı)'
     expect(isCariDebtorsReportRow('employee', -40)).toBe(false);
   });
 
-  it('alacaklı raporu: yalnızca alacaklı tedarikçi (seller)', () => {
+  it('alacaklı raporu: alacaklı tedarikçi (seller)', () => {
     expect(isCariCreditorsReportRow('supplier', 800)).toBe(true);
     expect(isCariCreditorsReportRow('supplier', -300)).toBe(false);
     expect(isCariCreditorsReportRow('supplier', 0)).toBe(false);
   });
 
-  it('alacaklı raporu: müşteri / partner / personel hariç', () => {
-    // Müşteri − = ledger’da alacaklı ama rapor tedarikçiye kilitli
-    expect(isCariCreditorsReportRow('customer', -200)).toBe(false);
+  it('alacaklı raporu: alacaklı müşteri ve personel dahil, borçlu ve partner hariç', () => {
+    expect(isCariCreditorsReportRow('customer', -200)).toBe(true);
     expect(isCariCreditorsReportRow('customer', 1500)).toBe(false);
+    expect(isCariCreditorsReportRow('employee', 40)).toBe(true);
+    expect(isCariCreditorsReportRow('employee', -40)).toBe(false);
     expect(isCariCreditorsReportRow('partner', -50)).toBe(false);
-    expect(isCariCreditorsReportRow('employee', 40)).toBe(false);
+    expect(isCariCreditorsReportRow('partner', 80)).toBe(false);
   });
 });

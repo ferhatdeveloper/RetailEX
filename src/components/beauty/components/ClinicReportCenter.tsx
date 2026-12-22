@@ -35,6 +35,7 @@ import {
   type ClinicMirrorModel,
   type ClinicMirrorReportId,
   type ClinicMoneyMovement,
+  type ClinicServiceLineRow,
   type ClinicServiceRow,
   type ClinicStaffRow,
 } from '../../../utils/clinicReportCenter';
@@ -332,6 +333,8 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
             paymentMethod: sale.payment_method,
             notes: sale.notes,
             isDeposit: sale.is_deposit === true,
+            invoiceNumber: sale.invoice_number,
+            linkedAppointmentId: sale.linked_appointment_id,
             customerId: sale.customer_id,
             customerName: sale.customer_name,
             createdAt: sale.created_at,
@@ -605,6 +608,30 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
     [tm],
   );
 
+  const serviceLineColumns = useMemo<ReportColumnTableCol<ClinicServiceLineRow>[]>(
+    () => [
+      { key: 'receiptNumber', header: tm('receiptFicheNo'), size: 140 },
+      {
+        key: 'date',
+        header: tm('bCrcColDateTime'),
+        size: 150,
+        cell: (row) => `${row.date}${row.time ? ` ${row.time}` : ''}`,
+      },
+      { key: 'customerName', header: tm('bCrcColCustomer'), size: 180 },
+      { key: 'staffName', header: tm('bCrcColStaff'), size: 160 },
+      { key: 'serviceName', header: tm('bCrcColService'), size: 180 },
+      {
+        key: 'amount',
+        header: tm('bCrcColRevenue'),
+        type: 'currency',
+        footerSum: true,
+        footerFormat: (n) => money(n),
+        cell: (row) => money(row.amount),
+      },
+    ],
+    [tm],
+  );
+
   const appointmentColumns = useMemo<ReportColumnTableCol<ClinicAppointmentRow>[]>(
     () => [
       {
@@ -613,6 +640,7 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
         size: 150,
         cell: (row) => `${row.date}${row.time ? ` ${row.time}` : ''}`,
       },
+      { key: 'receiptNumber', header: tm('receiptFicheNo'), size: 140 },
       { key: 'customerName', header: tm('bCrcColCustomer'), size: 180 },
       { key: 'staffName', header: tm('bCrcColStaff'), size: 160 },
       { key: 'serviceName', header: tm('bCrcColService'), size: 180 },
@@ -709,6 +737,13 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
     return rows.filter((row) => hit(query, [row.serviceName]));
   }, [activeOnly, periodOnly, query, view.serviceCatalog, view.services]);
 
+  const serviceLineRows = useMemo(() => {
+    const inactive = new Set(view.serviceCatalog.filter((row) => !row.isActive).map((row) => row.name));
+    let rows = view.serviceLines || [];
+    if (activeOnly) rows = rows.filter((row) => !inactive.has(row.serviceName));
+    return rows.filter((row) => hit(query, [row.serviceName, row.customerName, row.staffName, row.receiptNumber]));
+  }, [activeOnly, query, view.serviceCatalog, view.serviceLines]);
+
   const institutionRows = view.institutions.filter((row) => hit(query, [row.branchName, row.phone]));
   const movementRows = view.movements.filter((row) => {
     if (kindFilter !== 'all' && row.kind !== kindFilter) return false;
@@ -729,7 +764,7 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
   ).filter((row) => hit(query, [row.customerName]));
   const appointmentRows = view.appointments.filter((row) => {
     if (statusFilter !== 'all' && row.status !== statusFilter) return false;
-    return hit(query, [row.customerName, row.staffName, row.serviceName, statusLabel(row.status)]);
+    return hit(query, [row.customerName, row.staffName, row.serviceName, row.receiptNumber, statusLabel(row.status)]);
   });
   const staffRows = view.staff
     .filter((row) => (activeOnly ? row.isActive : true))
@@ -1379,11 +1414,19 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
           )
         ) : null}
         {reportId === 'service' ? (
-          serviceRows.length === 0 ? (
-            <p className="py-8 text-center text-sm font-semibold text-slate-500">{tm('bCrcNoServiceRow')}</p>
-          ) : (
-            <ReportColumnTable data={serviceRows} columns={serviceColumns} storageNamespace="clinic-crc-service" />
-          )
+          <>
+            {serviceRows.length === 0 ? (
+              <p className="py-8 text-center text-sm font-semibold text-slate-500">{tm('bCrcNoServiceRow')}</p>
+            ) : (
+              <ReportColumnTable data={serviceRows} columns={serviceColumns} storageNamespace="clinic-crc-service" />
+            )}
+            <h3 className="mb-2 mt-4 text-sm font-extrabold text-slate-800">{tm('bCrcServiceLinesTitle')}</h3>
+            {serviceLineRows.length === 0 ? (
+              <p className="py-6 text-center text-sm font-semibold text-slate-500">{tm('bCrcNoServiceRow')}</p>
+            ) : (
+              <ReportColumnTable data={serviceLineRows} columns={serviceLineColumns} storageNamespace="clinic-crc-service-lines" />
+            )}
+          </>
         ) : null}
         {reportId === 'customer' && customerTab === 'vip' ? (
           vipRows.length === 0 ? (

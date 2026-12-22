@@ -122,5 +122,8 @@ describe('cari borçlu / alacaklı işareti web ile aynı', () => {
     expect(isCreditorsReportRow('supplier', 10)).toBe(isCariCreditorsReportRow('supplier', 10));
     expect(isCreditorsReportRow('supplier', -3)).toBe(isCariCreditorsReportRow('supplier', -3));
     expect(isCreditorsReportRow('customer', 10)).toBe(isCariCreditorsReportRow('customer', 10));
+    expect(isCreditorsReportRow('customer', -4)).toBe(isCariCreditorsReportRow('customer', -4));
+    expect(isCreditorsReportRow('employee', 40)).toBe(isCariCreditorsReportRow('employee', 40));
+    expect(isCreditorsReportRow('employee', -40)).toBe(isCariCreditorsReportRow('employee', -40));
   });
 });

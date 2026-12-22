@@ -1,10 +1,10 @@
 /**
- * Borçlu müşteriler / Alacaklı tedarikçiler raporları.
+ * Borçlu müşteriler / Alacaklı cariler raporları.
  *
  * İş kuralı:
  * - Borçlu → yalnızca müşteri (buyer) + borçlu bakiye (bizim alacağımız)
- * - Alacaklı → yalnızca tedarikçi (seller) + alacaklı bakiye (bizim borcumuz)
- * Partner / personel ve ters yön bakiyeleri bu raporlara girmez.
+ * - Alacaklı → müşteri, tedarikçi veya personel + alacaklı bakiye (bizim borcumuz)
+ * Partner bu raporlara girmez. Alacaklı raporda cari türü filtresi vardır.
  *
  * Bakiye kaynağı: `erpReportsAPI.getCariBalances` → Cari Hesaplar ledger (`accountBalance`).
  */
@@ -39,6 +39,8 @@ import { ReportKpiStrip } from './shared/ReportKpiStrip';
 
 export type CariBalanceSideMode = 'debtor' | 'creditor';
 
+type CreditorCardFilter = 'all' | 'customer' | 'supplier' | 'employee';
+
 type GridRow = CariBalanceRow & {
   typeLabel: string;
   sideLabel: string;
@@ -52,6 +54,12 @@ function cariTypeLabel(tm: (k: string) => string, cardType: string): string {
   if (cardType === 'employee') return tm('erpCardEmployees');
   if (cardType === 'partner') return tm('erpCardPartners');
   return tm('erpCardCustomers');
+}
+
+/** Alacaklı tutar: müşteri eksi bakiye, tedarikçi/personel artı bakiye. */
+function creditorPayableAmount(cardType: string, balance: number): number {
+  if (cardType === 'customer' || cardType === 'partner') return balance < 0 ? -balance : 0;
+  return balance > 0 ? balance : 0;
 }
 
 function exportCsv(fileName: string, headers: string[], rows: string[][]) {
@@ -127,16 +135,16 @@ export function CariDebtorCreditorReport({ mode }: { mode: CariBalanceSideMode }
 
   const [rows, setRows] = useState<CariBalanceRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [cardFilter, setCardFilter] = useState<CreditorCardFilter>('all');
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const list = await erpReportsAPI.getCariBalances({
-        // getCariBalances balanceSide ile kart türünü kilitler (müşteri / tedarikçi)
         onlyNonZero: true,
         balanceSide: mode,
+        cardType: mode === 'creditor' ? 'all' : 'customer',
       });
-      // Savunmacı ikinci filtre — API ile aynı iş kuralı
       setRows(
         list.filter((r) =>
           mode === 'debtor'
@@ -157,9 +165,14 @@ export function CariDebtorCreditorReport({ mode }: { mode: CariBalanceSideMode }
     void load();
   }, [load, selectedFirm?.firm_nr]);
 
+  const visibleRows = useMemo(() => {
+    if (mode !== 'creditor' || cardFilter === 'all') return rows;
+    return rows.filter((r) => r.cardType === cardFilter);
+  }, [rows, mode, cardFilter]);
+
   const gridRows: GridRow[] = useMemo(
     () =>
-      rows.map((r) => {
+      visibleRows.map((r) => {
         const dir = getCariBalanceDirection(r.cardType, r.balance, tm);
         return {
           ...r,
@@ -170,18 +183,24 @@ export function CariDebtorCreditorReport({ mode }: { mode: CariBalanceSideMode }
           absBalance: Math.abs(r.balance),
         };
       }),
-    [rows, tm, currency, mode],
+    [visibleRows, tm, currency, mode],
   );
 
   const totals = useMemo(() => {
     let sumSigned = 0;
     let sumAbs = 0;
-    for (const r of rows) {
-      sumSigned += r.balance;
-      sumAbs += Math.abs(r.balance);
+    for (const r of visibleRows) {
+      if (mode === 'creditor') {
+        const payable = creditorPayableAmount(r.cardType, r.balance);
+        sumSigned += payable;
+        sumAbs += payable;
+      } else {
+        sumSigned += r.balance;
+        sumAbs += Math.abs(r.balance);
+      }
     }
-    return { count: rows.length, sumSigned, sumAbs };
-  }, [rows]);
+    return { count: visibleRows.length, sumSigned, sumAbs };
+  }, [visibleRows, mode]);
 
   const tableCls = darkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200';
   const isDebtor = mode === 'debtor';
@@ -233,7 +252,7 @@ export function CariDebtorCreditorReport({ mode }: { mode: CariBalanceSideMode }
       onRefresh={() => void load()}
       onExport={() =>
         exportCsv(
-          isDebtor ? 'borclu_musteriler' : 'alacakli_tedarikciler',
+          isDebtor ? 'borclu_musteriler' : 'alacakli_cariler',
           [
             tm('erpColCode') || 'Kod',
             tm('erpColAccount') || 'Unvan',
@@ -253,6 +272,39 @@ export function CariDebtorCreditorReport({ mode }: { mode: CariBalanceSideMode }
         )
       }
     >
+      {!isDebtor ? (
+        <div className={`rounded-lg border p-3 ${tableCls}`}>
+          <p className={`mb-2 text-xs font-semibold ${darkMode ? 'text-gray-300' : 'text-gray-600'}`}>
+            {tm('cariCreditorsTypeFilter')}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {([
+              ['all', tm('erpCardAll')],
+              ['customer', tm('customer')],
+              ['supplier', tm('supplier')],
+              ['employee', tm('erpCardEmployees')],
+            ] as const).map(([id, label]) => {
+              const active = cardFilter === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setCardFilter(id)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${
+                    active
+                      ? 'border-orange-500 bg-orange-500 text-white'
+                      : darkMode
+                        ? 'border-gray-600 hover:bg-gray-700'
+                        : 'border-gray-300 hover:bg-gray-50'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
       <ReportKpiStrip
         columns={3}
         itemClassName={tableCls}
@@ -284,7 +336,8 @@ export function CariDebtorCreditorReport({ mode }: { mode: CariBalanceSideMode }
           footerSumColumns={[
             {
               columnId: 'balance',
-              getValue: (r: GridRow) => Number(r.balance) || 0,
+              getValue: (r: GridRow) =>
+                isDebtor ? Number(r.balance) || 0 : creditorPayableAmount(r.cardType, r.balance),
               format: (n: number) => formatLedgerAmount(n, currency),
             },
           ]}

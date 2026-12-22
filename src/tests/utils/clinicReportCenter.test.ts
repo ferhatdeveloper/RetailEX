@@ -70,6 +70,7 @@ function sample(returns = [productReturn()]): ClinicMirrorInput {
         service_name: 'HAIR CUT',
         total_price: 50_000,
         deposit_amount: 9_000,
+        remainder_sale_fiche_no: 'BEA-2026-00008',
       }),
       appointment({
         id: 'a2',
@@ -118,8 +119,11 @@ describe('klinik rapor merkezi', () => {
       'income',
       'receivable',
       'service',
+      'categoryBreakdown',
       'customer',
       'appointment',
+      'appointmentDetail',
+      'inactiveCustomers',
       'staff',
       'audit',
     ]);
@@ -165,5 +169,28 @@ describe('klinik rapor merkezi', () => {
     expect(once.staff.find((row) => row.staffName === 'Uzman')?.revenue).toBe(120_000);
     expect(once.topCustomers[0]?.revenue).toBe(120_000);
     expect(once.topCustomers[0]?.depositAmount).toBe(20_000);
+    expect(once.serviceLines.find((row) => row.id === 'a1')?.receiptNumber).toBe('BEA-2026-00008');
+    expect(once.appointments.find((row) => row.id === 'a1')?.receiptNumber).toBe('BEA-2026-00008');
+  });
+
+  it('randevu fiş alanı boşsa bağlı satış fişini yazar', () => {
+    const input = sample();
+    input.appointments[0] = appointment({
+      id: 'a1',
+      service_name: 'HAIR CUT',
+      total_price: 50_000,
+      deposit_amount: 9_000,
+    });
+    input.sales = [
+      {
+        ...input.sales[0],
+        invoiceNumber: 'BEA-2026-00008',
+        linkedAppointmentId: 'a1',
+        notes: 'rex_appt:a1',
+      },
+    ];
+    const once = buildClinicMirrorReports(input);
+    expect(once.appointments.find((row) => row.id === 'a1')?.receiptNumber).toBe('BEA-2026-00008');
+    expect(once.serviceLines.find((row) => row.id === 'a1')?.receiptNumber).toBe('BEA-2026-00008');
   });
 });

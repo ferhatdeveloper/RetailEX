@@ -1426,8 +1426,8 @@ export const erpReportsAPI = {
     /**
      * Borçlu / alacaklı rapor filtresi (iş kuralı):
      * - debtor → yalnızca borçlu müşteri (buyer; bizim alacağımız)
-     * - creditor → yalnızca alacaklı tedarikçi (seller; bizim borcumuz)
-     * Partner / personel ve ters yöndeki bakiyeler hariç. `cardType` override edilir.
+     * - creditor → alacaklı müşteri / tedarikçi / personel (bizim borcumuz)
+     * Partner hariç. Creditor için `cardType` daraltır (all = üç tür).
      */
     balanceSide?: 'debtor' | 'creditor';
     cariFilter?: string;
@@ -1435,12 +1435,14 @@ export const erpReportsAPI = {
     const onlyNonZero = opts?.onlyNonZero !== false;
     const onlyDebit = opts?.onlyDebit === true;
     const balanceSide = opts?.balanceSide;
-    // Rapor iş kuralı: borçlu=müşteri, alacaklı=tedarikçi (partner/personel yok)
+    const creditorCard = opts?.cardType ?? 'all';
     const want: 'customer' | 'supplier' | 'employee' | 'all' =
       balanceSide === 'debtor'
         ? 'customer'
         : balanceSide === 'creditor'
-          ? 'supplier'
+          ? creditorCard === 'customer' || creditorCard === 'supplier' || creditorCard === 'employee'
+            ? creditorCard
+            : 'all'
           : (opts?.cardType ?? 'all');
     const rawFilter = String(opts?.cariFilter ?? '').trim();
     const filterKey = normalizeTrText(rawFilter);
