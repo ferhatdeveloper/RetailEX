@@ -7,6 +7,7 @@ import {
   extraReservationCustomerCollections,
   resolvePosCheckoutSettlement,
   saleCollectedSplit,
+  paymentMethodForCollectedSplit,
   splitPaymentRows,
 } from '../../utils/saleCollectedAmounts';
 
@@ -72,6 +73,22 @@ describe('saleCollectedSplit — belge vs tahsilat', () => {
     const s = saleCollectedSplit({ total: 80, paymentMethod: '' });
     expect(s.cash).toBe(0);
     expect(s.remaining).toBe(80);
+  });
+
+  it('boş yöntem + tahsilat belgeyi kapatınca nakit sayılır', () => {
+    expect(paymentMethodForCollectedSplit('', 40000, 40000, 0)).toBe('cash');
+    const split = splitPaymentRows(40000, null, paymentMethodForCollectedSplit('', 40000, 40000, 0));
+    expect(split.collected).toBe(40000);
+    expect(split.remaining).toBe(0);
+    expect(dailyPaymentKind({
+      total: 40000,
+      paymentMethod: String(paymentMethodForCollectedSplit('', 40000, 40000, 0)),
+    }).kind).toBe('cash');
+  });
+
+  it('boş yöntem tahsilat alanı yoksa cari kalır', () => {
+    expect(paymentMethodForCollectedSplit('', 40000, null, null)).toBe('');
+    expect(paymentMethodForCollectedSplit('', 40000, 0, 0)).toBe('');
   });
 
   // Bug fix 2026-10-13 (aqua güzellik): iskonto cari borç DEĞİLDİR.

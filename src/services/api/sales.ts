@@ -13,6 +13,7 @@ import { batchCalculateFIFOCost } from '../../hooks/useFIFOCost';
 import { fetchKasalar, createKasaIslemi, type KasaIslemi } from './kasa';
 import { normalizeWeightProductQuantity, resolveStockQuantityFromLine } from '../../utils/scaleQuantity';
 import { normalizePaymentMethodBucket, paymentMethodImpliesCustomerDebt } from '../../utils/paymentMethodUtils';
+import { paymentMethodForCollectedSplit } from '../../utils/saleCollectedAmounts';
 import { dbItemTypeToInvoiceLine } from '../../utils/invoiceLineType';
 import {
   currentLoginUserId,
@@ -1073,7 +1074,15 @@ export function mapInvoiceToSale(invoice: Invoice): Sale {
     tax: invoice.tax,
     total: signedTotal,
     profit: invoice.gross_profit || 0,
-    paymentMethod: normalizePaymentMethodBucket(invoice.payment_method),
+    paymentMethod: normalizePaymentMethodBucket(
+      paymentMethodForCollectedSplit(
+        invoice.payment_method,
+        amount,
+        (invoice as Invoice & { paid_amount?: unknown; paidAmount?: unknown }).paid_amount
+          ?? (invoice as Invoice & { paidAmount?: unknown }).paidAmount,
+        (invoice as Invoice & { credit_amount?: unknown }).credit_amount,
+      ),
+    ),
     payments: headerPayments?.map((p) => ({
       method: String(p.method || ''),
       amount: Number(p.amount) || 0,

@@ -124,4 +124,26 @@ describe('mapInvoiceToSale — Ciro brüt (Bug 29)', () => {
     const sale = mapInvoiceToSale(inv);
     expect(sale.total).toBe(0);
   });
+
+  it('boş ödeme yöntemi + tam tahsilat günlük raporda nakit kalır', () => {
+    const inv = baseInvoice({
+      total_net: 40000,
+      total_amount: 40000,
+      payment_method: '',
+      paid_amount: 40000,
+      credit_amount: 0,
+    } as Partial<Invoice>);
+    const sale = mapInvoiceToSale(inv);
+    expect(sale.paymentMethod).toBe('cash');
+  });
+
+  it('boş ödeme yöntemi tahsilat yoksa veresiye kalır', () => {
+    const inv = baseInvoice({
+      total_net: 40000,
+      total_amount: 40000,
+      payment_method: '',
+    });
+    const sale = mapInvoiceToSale(inv);
+    expect(sale.paymentMethod).toBe('credit');
+  });
 });

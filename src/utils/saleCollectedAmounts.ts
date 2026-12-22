@@ -61,6 +61,33 @@ function toLocalAmount(amount: number, currency?: string): number {
   return Math.abs(Number(amount) || 0) * rate;
 }
 
+/**
+ * Ödeme yöntemi boş/NULL kalmış ama tahsilat kapanmış peşin satış.
+ * Güzellik POS aynasında `payment_method` yazılmayınca kolon boş kalır;
+ * `paid_amount` belgeyi karşılıyor ve `credit_amount` ~0 ise satış nakittir.
+ * Tahsilat alanı yoksa boş yöntem eski kuralda kalır: ödenmemiş cari.
+ */
+export function paymentMethodForCollectedSplit(
+  paymentMethod: unknown,
+  documentTotal: number,
+  paidAmount?: unknown,
+  creditAmount?: unknown,
+): unknown {
+  if (String(paymentMethod ?? '').trim()) return paymentMethod;
+  if (paidAmount == null || paidAmount === '') return paymentMethod;
+  const total = Math.abs(Number(documentTotal) || 0);
+  const paid = Math.abs(Number(paidAmount) || 0);
+  if (!(total > 0) || paid + ROUNDING_TOLERANCE_IQD < total) return paymentMethod;
+  if (
+    creditAmount != null
+    && creditAmount !== ''
+    && Math.abs(Number(creditAmount) || 0) > ROUNDING_TOLERANCE_IQD
+  ) {
+    return paymentMethod;
+  }
+  return 'cash';
+}
+
 export function splitPaymentRows(
   documentTotal: number,
   payments?: SalePaymentRow[] | null,

@@ -70,6 +70,8 @@ function mapSalesRowToEkstre(r: any) {
     notes: r.notes,
     is_cancelled: cancelled,
     payment_method: r.payment_method,
+    paid_amount: r.paid_amount != null ? Number(r.paid_amount) : undefined,
+    credit_amount: r.credit_amount != null ? Number(r.credit_amount) : undefined,
   };
 }
 
@@ -806,7 +808,7 @@ export const supplierAPI = {
         const salesByIdQuery: Record<string, string> = {
           // id alanı Cari Ekstresi panelindeki "Sil" butonu için zorunlu
           // (opening_balance satırları hard-delete edilebilmesi için DB PK gerekli).
-          select: 'id,fiche_no,date,trcode,fiche_type,net_amount,currency,currency_rate,notes,is_cancelled,customer_id,customer_name,payment_method,status',
+          select: 'id,fiche_no,date,trcode,fiche_type,net_amount,currency,currency_rate,notes,is_cancelled,customer_id,customer_name,payment_method,status,paid_amount,credit_amount',
           customer_id: `eq.${accountId}`,
           is_cancelled: 'eq.false',
           order: 'date.asc',
@@ -838,7 +840,7 @@ export const supplierAPI = {
         const nameSalesQuery: Record<string, string> | null = nameTrim
           ? {
               // id alanı: opening_balance hard-delete için gerekli
-              select: 'id,fiche_no,date,trcode,fiche_type,net_amount,currency,currency_rate,notes,customer_id,customer_name,is_cancelled,payment_method',
+              select: 'id,fiche_no,date,trcode,fiche_type,net_amount,currency,currency_rate,notes,customer_id,customer_name,is_cancelled,payment_method,paid_amount,credit_amount',
               customer_name: `not.is.null`,
               order: 'date.asc',
               limit: '5000',
@@ -932,6 +934,7 @@ export const supplierAPI = {
         SELECT id, fiche_no, date, trcode, fiche_type, net_amount AS total_amount, currency,
                COALESCE(currency_rate, 1) AS currency_rate, notes,
                COALESCE(is_cancelled, false) AS is_cancelled, payment_method,
+               paid_amount, credit_amount,
                NULL::text AS special_code,
                NULL::numeric AS cash_original_amount
         FROM sales t
@@ -949,6 +952,7 @@ export const supplierAPI = {
                currency_code AS currency,
                COALESCE(exchange_rate, 1) AS currency_rate, definition AS notes,
                false AS is_cancelled, NULL::text AS payment_method,
+               NULL::numeric AS paid_amount, NULL::numeric AS credit_amount,
                UPPER(TRIM(COALESCE(special_code, ''))) AS special_code,
                ABS(COALESCE(amount, 0)) AS cash_original_amount
         FROM cash_lines t

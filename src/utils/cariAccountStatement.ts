@@ -1,6 +1,6 @@
 /** Cari hesap ekstresi — ortak yardımcılar */
 
-import { splitPaymentRows } from './saleCollectedAmounts';
+import { paymentMethodForCollectedSplit, splitPaymentRows } from './saleCollectedAmounts';
 import { receiptNotesForDisplay } from './receiptNotes';
 import { ekstreReservationDescription } from './reservationSaleFiche';
 
@@ -409,7 +409,7 @@ export function buildEkstreRows(
     const saleSplit = splitPaymentRows(
       amount,
       Array.isArray(row.payments) ? (row.payments as Array<{ method?: string; amount?: number; currency?: string }>) : null,
-      row.payment_method,
+      paymentMethodForCollectedSplit(row.payment_method, amount, row.paid_amount, row.credit_amount),
     );
     if (Math.abs(saleSplit.remaining) > 1e-9) continue;
     const key = `${String(row.fiche_no ?? '').trim()}|${Math.round(Math.abs(amount) * 100) / 100}`;
@@ -426,7 +426,7 @@ export function buildEkstreRows(
     const saleSplit = splitPaymentRows(
       amount,
       Array.isArray(row.payments) ? (row.payments as Array<{ method?: string; amount?: number; currency?: string }>) : null,
-      row.payment_method,
+      paymentMethodForCollectedSplit(row.payment_method, amount, row.paid_amount, row.credit_amount),
     );
     const absAmt = Math.abs(amount);
     const isCustomerCashSale =

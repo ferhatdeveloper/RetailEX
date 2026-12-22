@@ -3385,8 +3385,8 @@ export const invoicesAPI = {
               customer_id, customer_name, total_net, total_vat, total_discount, net_amount,
               total_gross, paid_amount,
               total_cost, gross_profit, profit_margin, currency, currency_rate,
-              status, notes
-          ) VALUES ($1::text::uuid, $2::text, $3::text, $4::text, $5::text::timestamptz, $6::text, $7::text::int, $8::text::uuid, $9::text, $10::text::numeric, $11::text::numeric, $12::text::numeric, $13::text::numeric, $14::text::numeric, $15::text::numeric, $16::text::numeric, $17::text::numeric, $18::text::numeric, $19::text, $20::text::numeric, $21::text, $22::text) RETURNING id`,
+              status, notes, payment_method
+          ) VALUES ($1::text::uuid, $2::text, $3::text, $4::text, $5::text::timestamptz, $6::text, $7::text::int, $8::text::uuid, $9::text, $10::text::numeric, $11::text::numeric, $12::text::numeric, $13::text::numeric, $14::text::numeric, $15::text::numeric, $16::text::numeric, $17::text::numeric, $18::text::numeric, $19::text, $20::text::numeric, $21::text, $22::text, $23::text) RETURNING id`,
           [
             newId,
             String(firmNr),
@@ -3410,7 +3410,8 @@ export const invoicesAPI = {
             String(invoice.currency || 'IQD'),
             Number(invoice.currency_rate || 1),
             String((invoice as any).status || 'completed'),
-            String(invoice.notes || '')
+            String(invoice.notes || ''),
+            String((invoice as any).payment_method || 'Nakit'),
           ],
           queryOptions
         );
@@ -3429,6 +3430,17 @@ export const invoicesAPI = {
           queryOptions,
         ).catch(() => { /* legacy şemada kolon yoksa yoksay */ });
       }
+
+      // Enhanced INSERT düşünce legacy yol payment_method yazmazsa kolon boş kalır.
+      // Boş yöntem rapor ve ekstrede veresiye okunur; kasa ise tahsilatı yazar.
+      const paymentMethodWrite = String((invoice as any).payment_method || 'Nakit').trim() || 'Nakit';
+      await postgres.query(
+        `UPDATE sales SET payment_method = $1::text
+          WHERE id = $2::text::uuid
+            AND (payment_method IS NULL OR TRIM(payment_method) = '')`,
+        [paymentMethodWrite, invoiceId],
+        queryOptions,
+      ).catch(() => { /* kolon yoksa yoksay */ });
 
       // 2. Insert invoice items (tek INSERT) + 3. stok güncellemeleri paralel
       if (invoice.items && invoice.items.length > 0) {
