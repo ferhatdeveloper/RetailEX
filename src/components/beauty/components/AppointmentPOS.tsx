@@ -569,7 +569,8 @@ export function AppointmentPOS({
     }, [categoryRailMode]);
 
     const showCategoryRailToggle = tab === 'services' || tab === 'products';
-    const useCategorySidebar = showCategoryRailToggle && categoryRailMode === 'sidebar';
+    /** Mobilde sol kategori şeridi yok; kategoriler yatay sekme satırında kalır. */
+    const useCategorySidebar = !isMobile && showCategoryRailToggle && categoryRailMode === 'sidebar';
     const isProductSalesMode = tab === 'products';
     const modeAccent = isProductSalesMode ? '#0d9488' : '#7c3aed';
     const modeAccentSoft = isProductSalesMode ? '#ccfbf1' : '#ede9fe';
@@ -4095,7 +4096,7 @@ export function AppointmentPOS({
             <div style={{ flex: 1, display: 'flex', flexDirection: isMobile ? 'column' : 'row', overflow: isMobile ? 'auto' : 'hidden', minHeight: 0 }}>
 
                 {/* ── LEFT: Item grid ─────────────────────────────── */}
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRight: isMobile ? 'none' : '1px solid #e8e4f0', minHeight: 0 }}>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRight: isMobile ? 'none' : '1px solid #e8e4f0', minHeight: isMobile ? '48dvh' : 0 }}>
                     {/* Tabs + search (+ hizmetlerde kategori + varsayılan uzman tek satır) */}
                     <div style={{ background: '#fff', borderBottom: '1px solid #e5e7eb', padding: '10px 14px', flexShrink: 0 }}>
                         {/* Arama solda, daha büyük dokunma alanı; sekmeler sağda/yanında */}
@@ -4121,7 +4122,23 @@ export function AppointmentPOS({
                                         minHeight: 44,
                                     }} />
                             </div>
-                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '1 1 auto', minWidth: 0 }}>
+                            <div
+                                style={{
+                                display: 'flex',
+                                gap: 8,
+                                flexWrap: isMobile ? 'nowrap' : 'wrap',
+                                alignItems: 'center',
+                                flex: '1 1 auto',
+                                minWidth: 0,
+                                overflowX: isMobile ? 'auto' : undefined,
+                                scrollbarWidth: isMobile ? 'none' : undefined,
+                                WebkitOverflowScrolling: isMobile ? 'touch' : undefined,
+                            }}>
+                                <div
+                                    role="tablist"
+                                    aria-label={tm('bAppointmentPOS')}
+                                    style={{ display: 'flex', gap: 8, flexWrap: isMobile ? 'nowrap' : 'wrap', alignItems: 'center', flexShrink: 0 }}
+                                >
                                 {(
                                     isStandaloneProductSales
                                         ? [{ id: 'products' as const, label: tm('bPOSTabProducts'), Icon: ShoppingBag }]
@@ -4131,18 +4148,20 @@ export function AppointmentPOS({
                                             { id: 'products' as const, label: tm('bPOSTabProducts'), Icon: ShoppingBag },
                                         ]
                                 ).map(({ id, label, Icon }) => (
-                                    <button key={id} onClick={() => { setTab(id); setCategory('all'); setSvcQ(''); }} style={{
+                                    <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setCategory('all'); setSvcQ(''); }} style={{
                                         display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8,
                                         border: tab === id ? 'none' : '1px solid #e5e7eb',
                                         background: tab === id ? '#7c3aed' : '#f9fafb',
                                         color: tab === id ? '#fff' : '#6b7280',
                                         fontSize: 14, fontWeight: 700, cursor: 'pointer',
                                         minHeight: 44,
+                                        flexShrink: 0,
                                         touchAction: 'manipulation',
                                     }}>
                                         <Icon size={18} />{label}
                                     </button>
                                 ))}
+                                </div>
                                 {isStandaloneProductSales && activeSpecialists.length > 0 && (
                                     <div
                                         title={tm('bProductSalesStaff')}
@@ -4308,7 +4327,7 @@ export function AppointmentPOS({
                                         })}
                                     </div>
                                 )}
-                                {!isStandaloneProductSales && showCategoryRailToggle && (
+                                {!isMobile && !isStandaloneProductSales && showCategoryRailToggle && (
                                     <button
                                         type="button"
                                         onClick={() => setCategoryRailMode(m => (m === 'chips' ? 'sidebar' : 'chips'))}
@@ -4364,13 +4383,29 @@ export function AppointmentPOS({
                         </div>
                         {tab === 'services' && !useCategorySidebar && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-                                <div style={{ display: 'flex', gap: 6, overflowX: 'auto', flexWrap: 'wrap', flex: '1 1 120px', minWidth: 0, scrollbarWidth: 'none' }}>
+                                <div
+                                    role="tablist"
+                                    aria-label={tm('bServiceMainCategoryFilter')}
+                                    style={{
+                                        display: 'flex',
+                                        gap: 6,
+                                        overflowX: 'auto',
+                                        flexWrap: isMobile ? 'nowrap' : 'wrap',
+                                        alignItems: 'center',
+                                        flex: '0 0 auto',
+                                        minWidth: 0,
+                                        scrollbarWidth: 'none',
+                                        WebkitOverflowScrolling: 'touch',
+                                    }}
+                                >
                                     {['all', ...serviceMainKeys].map(mk => {
                                         const sel = svcFilterMain === mk;
                                         return (
                                             <button
                                                 key={mk}
                                                 type="button"
+                                                role="tab"
+                                                aria-selected={sel}
                                                 onClick={() => {
                                                     setSvcFilterMain(mk);
                                                     setSvcFilterLeaf('all');
@@ -4390,13 +4425,28 @@ export function AppointmentPOS({
                                     })}
                                 </div>
                                 {svcFilterMain !== 'all' && serviceSubKeysForMain.length > 1 && (
-                                    <div style={{ display: 'flex', gap: 6, overflowX: 'auto', flexWrap: 'wrap', scrollbarWidth: 'none' }}>
+                                    <div
+                                        role="tablist"
+                                        aria-label={tm('bServiceSubCategoryFilter')}
+                                        style={{
+                                            display: 'flex',
+                                            gap: 6,
+                                            overflowX: 'auto',
+                                            flexWrap: isMobile ? 'nowrap' : 'wrap',
+                                            alignItems: 'center',
+                                            flex: '0 0 auto',
+                                            scrollbarWidth: 'none',
+                                            WebkitOverflowScrolling: 'touch',
+                                        }}
+                                    >
                                         {['all', ...serviceSubKeysForMain].map(lk => {
                                             const sel = svcFilterLeaf === lk;
                                             return (
                                                 <button
                                                     key={lk}
                                                     type="button"
+                                                    role="tab"
+                                                    aria-selected={sel}
                                                     onClick={() => setSvcFilterLeaf(lk)}
                                                     style={{
                                                         flexShrink: 0, padding: '6px 12px', borderRadius: 8,
@@ -4416,9 +4466,23 @@ export function AppointmentPOS({
                             </div>
                         )}
                         {tab === 'products' && !useCategorySidebar && (
-                            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', marginTop: 8 }}>
+                            <div
+                                role="tablist"
+                                aria-label={tm('bCategorySidebarHeading')}
+                                style={{
+                                    display: 'flex',
+                                    gap: 6,
+                                    overflowX: 'auto',
+                                    flexWrap: isMobile ? 'nowrap' : 'wrap',
+                                    alignItems: 'center',
+                                    flex: '0 0 auto',
+                                    scrollbarWidth: 'none',
+                                    marginTop: 8,
+                                    WebkitOverflowScrolling: 'touch',
+                                }}
+                            >
                                 {['all', ...productCategories].map(cat => (
-                                    <button key={cat} onClick={() => setCategory(cat)} style={{
+                                    <button key={cat} role="tab" aria-selected={category === cat} onClick={() => setCategory(cat)} style={{
                                         flexShrink: 0, padding: '8px 14px', borderRadius: 8,
                                         border: category === cat ? 'none' : '1px solid #e5e7eb',
                                         background: category === cat ? '#ccfbf1' : '#f9fafb',
@@ -4576,7 +4640,7 @@ export function AppointmentPOS({
                             </aside>
                         )}
                     {/* Grid */}
-                    <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '10px 12px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 148px), 1fr))', gap: 8, alignContent: 'start' }} className="custom-scrollbar">
+                    <div style={{ flex: 1, minWidth: 0, minHeight: isMobile ? 160 : 0, overflowY: 'auto', padding: '10px 12px', display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(min(100%, 148px), 1fr))', gridAutoRows: 'max-content', gap: 8, alignContent: 'start' }} className="custom-scrollbar">
                         {tab === 'services' && filteredSvcs.map(svc => {
                             const catPath = beautyServiceCategoryPathLabel(svc, beautyCategoryMasters, posServiceCategoryLabels);
                             const pathLine = `${catPath} · ${svc.duration_min}${tm('bDkSuffix')}`;
@@ -4586,7 +4650,7 @@ export function AppointmentPOS({
                                 borderTop: `3px solid ${svc.color ?? '#7c3aed'}`,
                                 borderRadius: 7, padding: '10px', textAlign: 'left', cursor: 'pointer',
                                 transition: 'box-shadow 0.1s',
-                                overflow: 'hidden', minWidth: 0, maxWidth: '100%',
+                                overflow: 'hidden', minWidth: 0, maxWidth: '100%', minHeight: 76, alignSelf: 'start',
                             }}
                                 onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 0 0 2px rgba(124,58,237,0.15)')}
                                 onMouseLeave={e => (e.currentTarget.style.boxShadow = 'none')}
@@ -4620,7 +4684,7 @@ export function AppointmentPOS({
                                     background: '#fff', border: '1px solid #e8e4f0',
                                     borderTop: `3px solid ${pkg.color ?? '#7c3aed'}`,
                                     borderRadius: 7, padding: '10px', textAlign: 'left', cursor: 'pointer',
-                                    overflow: 'hidden', minWidth: 0, maxWidth: '100%',
+                                    overflow: 'hidden', minWidth: 0, maxWidth: '100%', minHeight: 76, alignSelf: 'start',
                                 }}>
                                     <p
                                         title={pkg.name}
@@ -4659,7 +4723,7 @@ export function AppointmentPOS({
                                 borderTop: '3px solid #0d9488',
                                 borderRadius: 7, padding: '10px', textAlign: 'left', cursor: 'pointer',
                                 transition: 'box-shadow 0.1s',
-                                overflow: 'hidden', minWidth: 0, maxWidth: '100%',
+                                overflow: 'hidden', minWidth: 0, maxWidth: '100%', minHeight: 76, alignSelf: 'start',
                             }}
                                 onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 0 0 2px rgba(13,148,136,0.2)')}
                                 onMouseLeave={e => (e.currentTarget.style.boxShadow = 'none')}
@@ -4711,7 +4775,7 @@ export function AppointmentPOS({
                     style={{
                         width: isMobile ? '100%' : 'clamp(300px, 32vw, 420px)',
                         height: isMobile ? 'auto' : '100%',
-                        maxHeight: isMobile ? '55dvh' : undefined,
+                        maxHeight: isMobile ? '42dvh' : undefined,
                         display: 'flex',
                         flexDirection: 'column',
                         background: '#fff',
@@ -5168,10 +5232,12 @@ export function AppointmentPOS({
                     {/* Cart Section (Scrollable) */}
                     <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }} className="custom-scrollbar">
                         {billableCart.length === 0 ? (
+                            isMobile ? null : (
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#d1d5db', gap: 8 }}>
                                 <Sparkles size={32} />
                                 <p style={{ fontSize: 12, fontWeight: 600 }}>{tm('bCartEmptyHint')}</p>
                             </div>
+                            )
                         ) : visualCart.map(line => {
                             // 14.10.2026 — DEPOSIT satırı özel kompakt kart:
                             // kaldır butonu YOK (reservationAmount ile bağlı),
