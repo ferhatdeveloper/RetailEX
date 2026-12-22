@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   beautyCategoryRowLabel,
   beautyMainCategoryKeysFromServices,
+  beautyReportCategoryLabel,
   beautyServiceCategoryPathLabel,
   createBeautyCategoryRecord,
   resolveBeautyCategoryLabel,
@@ -68,6 +69,15 @@ describe('beauty category label', () => {
   it('keeps built-in labels when no master name is stored', () => {
     expect(resolveBeautyCategoryLabel('beauty', [], { beauty: 'Güzellik' })).toBe('Güzellik');
     expect(resolveBeautyCategoryLabel('nails', [], { nails: 'Tırnak' })).toBe('Tırnak');
+  });
+
+  it('shows the arabic category name on the service report instead of the generated code', () => {
+    const arabic = 'قسم الاظافر';
+    const masters = [{ code: 'cat_mxu2o8vr', name: arabic }];
+    expect(beautyReportCategoryLabel('cat_mxu2o8vr', masters)).toBe(arabic);
+    expect(beautyReportCategoryLabel('cat_mxu2o8vr', masters)).not.toMatch(/^cat_/i);
+    expect(beautyReportCategoryLabel('uncategorized', masters)).toBe('—');
+    expect(beautyReportCategoryLabel('', masters)).toBe('—');
   });
 
   it('lists a child master key as main when the service has no parent_category', () => {

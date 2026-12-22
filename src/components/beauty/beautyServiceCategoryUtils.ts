@@ -94,6 +94,21 @@ function findBeautyCategoryMaster(
 }
 
 /**
+ * Rapor hücresi ve filtre etiketi.
+ * Boş veya `uncategorized` tire kalır; kod ise master addaki Arapça/Türkçe metin gösterilir.
+ */
+export function beautyReportCategoryLabel(
+    storedKey: string,
+    masters?: ReadonlyArray<BeautyCategoryNameSource> | null,
+    fallbackLabels?: Readonly<Record<string, string>> | null,
+): string {
+    const key = String(storedKey ?? '').trim();
+    if (!key || key === 'uncategorized') return '—';
+    const label = resolveBeautyCategoryLabel(key, masters, fallbackLabels);
+    return label || '—';
+}
+
+/**
  * Hizmet satırındaki kategori anahtarını görünen ada çevirir.
  * Master satırda ad varsa o ad; yalnızca kod varsa kod.
  * Master yoksa hazır çeviri (ör. beauty → Güzellik), o da yoksa anahtarın kendisi.
