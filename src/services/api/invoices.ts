@@ -543,10 +543,41 @@ type CashLineSnapshotRow = {
   f_amount?: unknown;
 };
 
+function invoiceEditMoney(raw: unknown): number {
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.abs(n) : 0;
+}
+
+/** Güzellik POS tahsilatı kapalı; ödeme tipi boş kalsa da kasa yazılmalı. */
+export function invoiceFullyCollectedPrepaid(inv: {
+  payment_method?: string | null;
+  total_amount?: unknown;
+  total?: unknown;
+  net_amount?: unknown;
+  paid_amount?: unknown;
+  paidAmount?: unknown;
+  credit_amount?: unknown;
+} | null | undefined): boolean {
+  if (!inv) return false;
+  const total = invoiceEditMoney(inv.total_amount ?? inv.total ?? inv.net_amount);
+  const paid = invoiceEditMoney(inv.paid_amount ?? inv.paidAmount);
+  const credit = invoiceEditMoney(inv.credit_amount);
+  if (!(total > 0 && paid + 1e-6 >= total && credit < 1e-6)) return false;
+  const pm = String(inv.payment_method ?? '').trim();
+  if (!pm) return true;
+  return paymentMethodImpliesCashInKasa(pm);
+}
+
 /** Fatura hâlâ nakit/kart tahsilatı taşıyorsa kasa satırı yeniden yazılmalı. */
 export function invoiceStillPostsCashRegister(inv: {
   payment_method?: string | null;
   header_fields?: unknown;
+  total_amount?: unknown;
+  total?: unknown;
+  net_amount?: unknown;
+  paid_amount?: unknown;
+  paidAmount?: unknown;
+  credit_amount?: unknown;
 } | null | undefined): boolean {
   if (!inv) return false;
   const hf = (inv.header_fields && typeof inv.header_fields === 'object' && !Array.isArray(inv.header_fields))
@@ -560,7 +591,8 @@ export function invoiceStillPostsCashRegister(inv: {
   })) {
     return true;
   }
-  return paymentMethodImpliesCashInKasa(inv.payment_method);
+  if (paymentMethodImpliesCashInKasa(inv.payment_method)) return true;
+  return invoiceFullyCollectedPrepaid(inv);
 }
 
 /**
@@ -570,24 +602,49 @@ export function invoiceStillPostsCashRegister(inv: {
 export function keepExistingCashPaymentsOnInvoiceUpdate<T extends {
   payment_method?: string | null;
   header_fields?: unknown;
+  credit_amount?: unknown;
 }>(
-  existing: { payment_method?: string | null; header_fields?: unknown } | null | undefined,
+  existing: {
+    payment_method?: string | null;
+    header_fields?: unknown;
+    total_amount?: unknown;
+    total?: unknown;
+    net_amount?: unknown;
+    paid_amount?: unknown;
+    paidAmount?: unknown;
+    credit_amount?: unknown;
+  } | null | undefined,
   incoming: T,
 ): T {
   if (!existing || !incoming) return incoming;
   const incomingHf = (incoming.header_fields && typeof incoming.header_fields === 'object' && !Array.isArray(incoming.header_fields))
     ? { ...(incoming.header_fields as Record<string, unknown>) }
-    : null;
-  if (!incomingHf) return incoming;
+    : {};
   const incomingPayments = Array.isArray(incomingHf.payments) ? incomingHf.payments : [];
   const incomingHasAmount = incomingPayments.some((row) => Math.abs(Number((row as { amount?: unknown })?.amount) || 0) > 0);
   if (incomingHasAmount) return incoming;
 
-  const incomingMethod = incoming.payment_method ?? existing.payment_method;
-  if (incoming.payment_method != null && !paymentMethodImpliesCashInKasa(incoming.payment_method)) {
+  const existingStillCash = invoiceStillPostsCashRegister(existing);
+  const incomingLooksCredit = incoming.payment_method != null
+    && !paymentMethodImpliesCashInKasa(incoming.payment_method);
+  const existingMethodEmpty = !String(existing.payment_method ?? '').trim();
+  // Form ödeme tipi boş yüklenince Açık Cari gönderir; tahsilat duruyorsa nakit korunur.
+  const accidentalCreditFlip = existingMethodEmpty
+    && existingStillCash
+    && incomingLooksCredit
+    && invoiceFullyCollectedPrepaid({
+      ...existing,
+      payment_method: 'cash',
+    });
+
+  if (incomingLooksCredit && !accidentalCreditFlip) {
     return incoming;
   }
-  if (!invoiceStillPostsCashRegister(existing) || !paymentMethodImpliesCashInKasa(incomingMethod)) {
+
+  const incomingMethod = accidentalCreditFlip
+    ? (existing.payment_method || 'cash')
+    : (incoming.payment_method ?? existing.payment_method);
+  if (!existingStillCash || (!paymentMethodImpliesCashInKasa(incomingMethod) && !invoiceFullyCollectedPrepaid(existing))) {
     return incoming;
   }
 
@@ -595,14 +652,16 @@ export function keepExistingCashPaymentsOnInvoiceUpdate<T extends {
     ? (existing.header_fields as Record<string, unknown>)
     : {};
   const existingPayments = Array.isArray(existingHf.payments) ? existingHf.payments : [];
-  if (existingPayments.length === 0) return incoming;
+  const keptMethod = paymentMethodImpliesCashInKasa(incomingMethod)
+    ? incomingMethod
+    : (existing.payment_method || 'cash');
 
   return {
     ...incoming,
-    payment_method: incoming.payment_method ?? existing.payment_method,
+    payment_method: keptMethod,
     header_fields: {
       ...incomingHf,
-      payments: existingPayments,
+      ...(existingPayments.length > 0 ? { payments: existingPayments } : {}),
       ...(incomingHf.cash_register_id == null && existingHf.cash_register_id != null
         ? { cash_register_id: existingHf.cash_register_id }
         : {}),
@@ -611,6 +670,15 @@ export function keepExistingCashPaymentsOnInvoiceUpdate<T extends {
         : {}),
     },
   };
+}
+
+function invoiceUpdateShouldRestoreCashSnapshot(
+  existing: { payment_method?: string | null; header_fields?: unknown; total_amount?: unknown; paid_amount?: unknown; credit_amount?: unknown } | null | undefined,
+  merged: { payment_method?: string | null; header_fields?: unknown; total_amount?: unknown; paid_amount?: unknown; credit_amount?: unknown } | null | undefined,
+): boolean {
+  if (invoiceStillPostsCashRegister(merged)) return true;
+  const existingMethodEmpty = !String(existing?.payment_method ?? '').trim();
+  return existingMethodEmpty && invoiceStillPostsCashRegister(existing);
 }
 
 async function snapshotCashLinesForSaleFiche(
@@ -1890,8 +1958,12 @@ async function writeCashRegisterLineForInvoice(
     if (wroteAnyCashLine) return;
   }
 
-  // Tek-ödeme modu: paymentMethod nakit/kart değilse atla
-  if (!paymentMethodImpliesCashInKasa((inv as any).payment_method)) return;
+  // Tek-ödeme modu: paymentMethod nakit/kart değilse atla.
+  // Güzellik POS: payment_method boş, tahsilat kapalıysa yine kasa yaz.
+  if (
+    !paymentMethodImpliesCashInKasa((inv as any).payment_method)
+    && !invoiceFullyCollectedPrepaid(inv as any)
+  ) return;
 
   const total = Number(inv.total_amount || 0);
   const amount = Math.abs(total);
@@ -4493,7 +4565,7 @@ export const invoicesAPI = {
           try {
             if (
               cashSnap.length > 0
-              && invoiceStillPostsCashRegister(mergedRest)
+              && invoiceUpdateShouldRestoreCashSnapshot(existingFull, mergedRest)
               && !(await saleFicheHasCashLines(cashSnapFiche || String(mergedRest.invoice_no || ''), cashSnapOpts))
             ) {
               await restoreCashLinesSnapshot(cashSnap, cashSnapOpts);
@@ -4649,7 +4721,7 @@ export const invoicesAPI = {
         try {
           if (
             cashSnap.length > 0
-            && invoiceStillPostsCashRegister(mergedSql)
+            && invoiceUpdateShouldRestoreCashSnapshot(existingFull, mergedSql)
             && !(await saleFicheHasCashLines(cashSnapFiche || String(mergedSql.invoice_no || ''), cashSnapOpts))
           ) {
             await restoreCashLinesSnapshot(cashSnap, cashSnapOpts);
@@ -6329,6 +6401,9 @@ function mapDatabaseInvoiceToInvoice(dbInv: any): Invoice {
     currency: String(dbInv.currency ?? dbInv.currency_code ?? '').trim() || 'IQD',
     currency_rate: parseFloat(dbInv.currency_rate || 1),
     payment_method: dbInv.payment_method,
+    paid_amount: dbInv.paid_amount != null ? parseFloat(dbInv.paid_amount) || 0 : undefined,
+    paidAmount: dbInv.paid_amount != null ? parseFloat(dbInv.paid_amount) || 0 : undefined,
+    credit_amount: dbInv.credit_amount != null ? parseFloat(dbInv.credit_amount) || 0 : undefined,
     cashier: String(dbInv.cashier || '').trim() || undefined,
     store_id: dbInv.store_id || undefined,
     created_by_user_id: dbInv.created_by_user_id || undefined,

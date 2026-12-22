@@ -106,7 +106,7 @@ import {
   paymentMethodImpliesPaidNow,
   RETAIL_SALES_INVOICE_TRCODE,
 } from '../../../utils/paymentMethodUtils';
-import { buildInvoiceHeaderFieldsFromForm, hydrateInvoiceEditPaymentRows, readInvoiceHeaderFields, sanitizeInvoiceHeaderPartyValue } from '../../../utils/invoiceHeaderFields';
+import { buildInvoiceHeaderFieldsFromForm, hydrateInvoiceEditPaymentRows, invoiceEditLooksFullyCollected, readInvoiceHeaderFields, sanitizeInvoiceHeaderPartyValue } from '../../../utils/invoiceHeaderFields';
 import {
   resolveDefaultInvoiceWarehouseLabel,
   resolveDefaultInvoiceWorkplaceLabel,
@@ -658,7 +658,10 @@ export function UniversalInvoiceForm({
       );
       if (loaded) return loaded;
       const prepaid = hydrateInvoiceEditPaymentRows(editData).find((row) => paymentMethodImpliesPaidNow(row.method));
-      return dbPaymentMethodToFormCode(prepaid?.method) || 'ACIK_CARI';
+      const prepaidCode = dbPaymentMethodToFormCode(prepaid?.method);
+      if (prepaidCode) return prepaidCode;
+      if (invoiceEditLooksFullyCollected(editData)) return 'NAKIT';
+      return 'ACIK_CARI';
     }
     return 'ACIK_CARI';
   }); // Form kodu: NAKIT, KREDIKARTI, ACIK_CARI, …
@@ -3219,7 +3222,8 @@ export function UniversalInvoiceForm({
         const prepaidHydrated = hydratedPayments.find((row) => paymentMethodImpliesPaidNow(row.method));
         const loadedPayment = dbPaymentMethodToFormCode(
           (editData as any).payment_method ?? (editData as any).paymentMethod,
-        ) || dbPaymentMethodToFormCode(prepaidHydrated?.method);
+        ) || dbPaymentMethodToFormCode(prepaidHydrated?.method)
+          || (invoiceEditLooksFullyCollected(editData) ? 'NAKIT' : '');
         setPaymentMethod(loadedPayment || 'ACIK_CARI');
         if (!loadedCashId && prepaidHydrated?.cashRegisterId) {
           setCashRegisterId(prepaidHydrated.cashRegisterId);

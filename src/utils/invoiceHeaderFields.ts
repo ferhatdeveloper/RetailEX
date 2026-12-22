@@ -70,6 +70,28 @@ export type InvoiceEditPaymentRow = {
   notes?: string;
 };
 
+function invoiceEditMoney(raw: unknown): number {
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.abs(n) : 0;
+}
+
+/** Tahsilat tutarı belgeyi kapatmış ve veresiye kalan yok. */
+export function invoiceEditLooksFullyCollected(editData: unknown): boolean {
+  if (!editData || typeof editData !== 'object') return false;
+  const data = editData as {
+    total_amount?: unknown;
+    total?: unknown;
+    net_amount?: unknown;
+    paid_amount?: unknown;
+    paidAmount?: unknown;
+    credit_amount?: unknown;
+  };
+  const total = invoiceEditMoney(data.total_amount ?? data.total ?? data.net_amount);
+  const paid = invoiceEditMoney(data.paid_amount ?? data.paidAmount);
+  const credit = invoiceEditMoney(data.credit_amount);
+  return total > 0 && paid + 1e-6 >= total && credit < 1e-6;
+}
+
 /**
  * Düzenlemede POS `header_fields.payments` forma yüklenmezse kayıt
  * ödemeyi yeniden üretir ve kasa satırı silinip geri yazılmayabilir.

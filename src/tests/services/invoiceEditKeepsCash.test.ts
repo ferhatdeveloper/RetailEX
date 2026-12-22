@@ -63,6 +63,32 @@ describe('fatura düzenlemesi nakit kasa satırını korur', () => {
     expect(invoiceStillPostsCashRegister(kept)).toBe(true);
   });
 
+  it('ödeme tipi boş ama tahsilat kapalı güzellik faturası kasa yazar', () => {
+    expect(invoiceStillPostsCashRegister({
+      payment_method: null,
+      total_amount: 20000,
+      paid_amount: 20000,
+      credit_amount: 0,
+      header_fields: {},
+    })).toBe(true);
+  });
+
+  it('düzenle kaydı açık cari gönderse de tahsilatı kapalı faturanın nakitini korur', () => {
+    const kept = keepExistingCashPaymentsOnInvoiceUpdate({
+      payment_method: null,
+      total_amount: 20000,
+      paid_amount: 20000,
+      credit_amount: 0,
+      header_fields: {},
+    }, {
+      payment_method: 'veresiye',
+      credit_amount: 0,
+      header_fields: { source: 'invoice_form', payments: [] },
+    });
+    expect(kept.payment_method).toBe('cash');
+    expect(invoiceStillPostsCashRegister(kept)).toBe(true);
+  });
+
   it('kullanıcı veresiyeye çekerse önceki nakit ödeme geri yazılmaz', () => {
     const kept = keepExistingCashPaymentsOnInvoiceUpdate(beautyCashInvoice, {
       payment_method: 'veresiye',
