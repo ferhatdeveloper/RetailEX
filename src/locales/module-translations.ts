@@ -11674,6 +11674,18 @@ export const excelModuleTranslations = {
     ar: 'مبلغ مرتجع المبيعات',
     ku: 'بڕی گەڕاندنەوەی فرۆشتن',
   },
+  reportsZCancelAmount: {
+    tr: 'İptal tutarı',
+    en: 'Cancelled amount',
+    ar: 'مبلغ الإلغاء',
+    ku: 'بڕی هەڵوەشاندنەوە',
+  },
+  reportsZCancelCount: {
+    tr: 'adet',
+    en: 'pcs',
+    ar: 'قطعة',
+    ku: 'دانە',
+  },
   reportsZNetSalesAmount: {
     tr: 'Net satış tutarı',
     en: 'Net sales amount',

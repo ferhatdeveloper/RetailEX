@@ -111,6 +111,8 @@ describe('gün sonu Z — net satış ve net nakit', () => {
     expect(row.salesReturn).toBe(15_000);
     expect(row.expense).toBe(5_000);
     expect(row.netSales).toBe(85_000);
+    expect(row.cancelCount).toBe(0);
+    expect(row.cancelAmount).toBe(0);
     expect(row.netSales).toBe(105_000 - 0 - 15_000 - 5_000);
     expect(row.reservationAmount).toBe(0);
     expect(row.netCash).toBe(85_000);
@@ -235,6 +237,8 @@ describe('gün sonu Z — net satış ve net nakit', () => {
       'reportsZGrossSales',
       'reportsTotalDiscount',
       'reportsZSalesReturnAmount',
+      'reportsZCancelAmount',
+      'reportsZPrintCancelCount',
       'totalExpense',
       'reportsZNetSalesAmount',
       'dailyDepositCollected',
@@ -249,7 +253,7 @@ describe('gün sonu Z — net satış ve net nakit', () => {
       cursor = at;
     }
 
-    const screenKeys = ['txn', 'gross', 'discount', 'return', 'expense', 'net-sales', 'reservation', 'net-cash'];
+    const screenKeys = ['txn', 'gross', 'discount', 'return', 'cancel', 'expense', 'net-sales', 'reservation', 'net-cash'];
     cursor = 0;
     for (const key of screenKeys) {
       const at = panel.indexOf(`key: '${key}'`, cursor);

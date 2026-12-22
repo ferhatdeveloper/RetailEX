@@ -180,11 +180,16 @@ import {
   buildPosZReportForRange,
   clipReservationToDayEndRange,
   composeDayEndZStatementForRange,
+  isCanceledSale,
   isReturnSale,
   resolveDayEndZDateRange,
   restOrderToDayEndSale,
 } from '../../utils/posZReport';
 import { detailedSalesLineMoney } from '../../utils/detailedSalesLineSign';
+import {
+  beautySaleReceiptByAppointmentId,
+  resolveBeautyAppointmentReceiptNumber,
+} from '../../utils/beautyAppointmentReceipt';
 import { normalizePaymentMethodBucket, paymentMethodBucketTranslationKey, PAYMENT_FORM_CODE_META, type PaymentFormCode } from '../../utils/paymentMethodUtils';
 import { extraCustomerCollectionsNotOnSales, extraReservationCustomerCollections, saleCollectedSplit, dailyPaymentKind, beautySalePocketCollected } from '../../utils/saleCollectedAmounts';
 import { saleCollected as saleActualCollected } from '../../utils/computeActualCollected';
@@ -1415,6 +1420,7 @@ export function ReportsModule({
   }));
   /** Günlük/Z raporu: seçili tarih aralığı — bellekteki son N satış değil, DB sorgusu */
   const [reportRangeSales, setReportRangeSales] = useState<Sale[]>([]);
+  const [reportRangeCanceledSales, setReportRangeCanceledSales] = useState<Sale[]>([]);
   const [loadingReportRangeSales, setLoadingReportRangeSales] = useState(false);
   /** Karşılaştırma / analiz sekmeleri — bellekteki son 500 satış yerine DB */
   const [comparisonSales, setComparisonSales] = useState<Sale[]>([]);
@@ -1562,8 +1568,9 @@ export function ReportsModule({
     setLoadingReportRangeSales(true);
     try {
       const { salesAPI } = await import('../../services/api/sales');
-      const [rows] = await Promise.all([
+      const [rows, canceledRows] = await Promise.all([
         salesAPI.getForDailyReport(ledgerFrom, ledgerTo),
+        salesAPI.getForDailyReport(ledgerFrom, ledgerTo, { includeCancelled: true }),
         rememberDepositRefs(ledgerFrom, ledgerTo),
       ]);
       const erpRows = Array.isArray(rows) ? rows : [];
@@ -1582,9 +1589,15 @@ export function ReportsModule({
         return day >= ledgerFrom && day <= ledgerTo;
       });
       setReportRangeSales(assembleDailySalesDetailRows(inPeriod));
+      const canceledInPeriod = (Array.isArray(canceledRows) ? canceledRows : []).filter((sale) => {
+        const day = localCalendarDateKey(sale.date);
+        return isCanceledSale(sale) && day >= ledgerFrom && day <= ledgerTo;
+      });
+      setReportRangeCanceledSales(canceledInPeriod);
     } catch (err) {
       console.error('[ReportsModule] Seçili dönem satışları yüklenemedi:', err);
       setReportRangeSales([]);
+      setReportRangeCanceledSales([]);
     } finally {
       setLoadingReportRangeSales(false);
     }
@@ -2802,6 +2815,11 @@ export function ReportsModule({
     return allocateBeautyVisitDeposits(completed);
   }, [businessType, beautyServiceAppointments]);
 
+  const beautyReceiptByAppointmentId = useMemo(
+    () => beautySaleReceiptByAppointmentId(beautyServiceSales),
+    [beautyServiceSales],
+  );
+
   const serviceBreakdownFlatRows = useMemo((): ServiceBreakdownFlatRow[] => {
     const rows: ServiceBreakdownFlatRow[] = [];
     for (const g of serviceBreakdownGrouped) {
@@ -2822,7 +2840,7 @@ export function ReportsModule({
             customerName: String(a.customer_name ?? '').trim() || '—',
             staffName: String(a.specialist_name ?? a.staff_name ?? '').trim() || '—',
             deviceName: String(a.device_name ?? '').trim() || '—',
-            receiptNumber: '',
+            receiptNumber: resolveBeautyAppointmentReceiptNumber(a, beautyReceiptByAppointmentId) || '—',
             amount: money.amount,
             depositAmount: money.depositAmount,
             lineTotal: money.lineTotal,
@@ -2849,7 +2867,7 @@ export function ReportsModule({
       }
     }
     return rows;
-  }, [serviceBreakdownGrouped, businessType, beautyServiceById, beautyDepositShareById, reportCategoryLookup]);
+  }, [serviceBreakdownGrouped, businessType, beautyServiceById, beautyDepositShareById, reportCategoryLookup, beautyReceiptByAppointmentId]);
 
   /** Randevu iptalleri — flat DevEx satırları (ciro raporundan ayrı; ödeme alınmış olsa bile) */
   const beautyCancelledAppointmentRows = useMemo((): BeautyCancelledAppointmentRow[] => {
@@ -4639,7 +4657,10 @@ export function ReportsModule({
     const inReportPeriod = (k: string) => k >= zFrom && k <= zTo;
     const dateLabel = formatReportsDateRangeTr(zFrom, zTo);
     const allDaySales = reportRangeSales.filter((s) => inReportPeriod(localCalendarDateKey(s.date)));
-    const canceledSalesRows = allDaySales.filter((s) => isRemovedSaleStatus(s.status) && !isReturnSale(s));
+    const zSalesWithCanceled = [
+      ...reportRangeSales,
+      ...reportRangeCanceledSales.filter((sale) => !reportRangeSales.some((row) => row.id === sale.id)),
+    ];
     const zExpenses = dailyExpenseRowsForReport.map((row) => ({ date: row.date, amount: row.amount }));
     const reservationSource = reservationForRange;
     const buildFromErpSales = () => {
@@ -4649,7 +4670,7 @@ export function ReportsModule({
         extraCash,
       );
       const statement = composeDayEndZStatementForRange({
-        sales: reportRangeSales,
+        sales: zSalesWithCanceled,
         expenses: zExpenses,
         dateFrom: zFrom,
         dateTo: zTo,
@@ -4674,8 +4695,8 @@ export function ReportsModule({
         otherAmount: base.otherAmount,
         totalDiscount: statement.discount,
         refundAmount: statement.salesReturn,
-        canceledSales: canceledSalesRows.length,
-        canceledAmount: canceledSalesRows.reduce((sum, s) => sum + Math.abs(Number(s.total) || 0), 0),
+        canceledSales: statement.cancelCount,
+        canceledAmount: statement.cancelAmount,
         firstSale: base.firstSale,
         lastSale: base.lastSale,
         cashierStats: statement.cashierStats,
@@ -4710,7 +4731,10 @@ export function ReportsModule({
           new Date(b.closed_at || b.closedAt || b.opened_at).getTime()
       );
       const statement = composeDayEndZStatementForRange({
-        sales: restOrdersClosedOnSelectedDate.map((order) => restOrderToDayEndSale(order)),
+        sales: [
+          ...restOrdersClosedOnSelectedDate.map((order) => restOrderToDayEndSale(order)),
+          ...reportRangeCanceledSales,
+        ],
         expenses: zExpenses,
         dateFrom: zFrom,
         dateTo: zTo,
@@ -4736,9 +4760,9 @@ export function ReportsModule({
         totalDiscount: statement.discount,
         firstSale: ro.length > 0 ? String(ro[0].order_no || ro[0].id || '-') : '-',
         lastSale: ro.length > 0 ? String(ro[ro.length - 1].order_no || ro[ro.length - 1].id || '-') : '-',
-        canceledSales: canceledSalesRows.length,
+        canceledSales: statement.cancelCount,
         refundAmount: statement.salesReturn,
-        canceledAmount: 0,
+        canceledAmount: statement.cancelAmount,
         cashierStats: statement.cashierStats,
       };
     }
@@ -6446,6 +6470,10 @@ export function ReportsModule({
       discount: formatNumber(zReport.totalDiscount, 2, false),
       returnCaption: tm('reportsZSalesReturnAmount'),
       salesReturn: formatNumber(zReport.refundAmount, 2, false),
+      cancelCaption: tm('reportsZCancelAmount'),
+      cancelAmount: formatNumber(zReport.canceledAmount, 2, false),
+      cancelCountCaption: tm('reportsZPrintCancelCount'),
+      cancelCount: String(zReport.canceledSales),
       expenseCaption: tm('totalExpense'),
       expense: formatNumber(zReport.totalExpenses, 2, false),
       netSalesCaption: tm('reportsZNetSalesAmount'),
@@ -8246,6 +8274,8 @@ export function ReportsModule({
                       grossSales={zReport.amountBeforeDiscount}
                       discount={zReport.totalDiscount}
                       salesReturn={zReport.refundAmount}
+                      cancelCount={zReport.canceledSales}
+                      cancelAmount={zReport.canceledAmount}
                       expense={zReport.totalExpenses}
                       netSales={zReport.netSales}
                       reservationAmount={zReport.reservationDeposit ?? 0}
@@ -8256,6 +8286,8 @@ export function ReportsModule({
                         grossSales: tm('reportsZGrossSales'),
                         discount: tm('reportsTotalDiscount'),
                         salesReturn: tm('reportsZSalesReturnAmount'),
+                        cancelCount: tm('reportsZCancelCount'),
+                        cancelAmount: tm('reportsZCancelAmount'),
                         expense: tm('totalExpense'),
                         netSales: tm('reportsZNetSalesAmount'),
                         reservation: tm('dailyDepositCollected'),
@@ -10414,6 +10446,7 @@ export function ReportsModule({
                                   { key: 'customerName', header: tm('customer'), size: 160 },
                                   { key: 'staffName', header: tm('bStaffView'), size: 140 },
                                   { key: 'deviceName', header: tm('bDeviceView'), size: 120 },
+                                  { key: 'receiptNumber', header: tm('receiptFicheNo'), size: 140 },
                                   // 19.10.2026 — Depozito/rezervasyon tutarı kolonu
                                   {
                                     key: 'depositAmount',

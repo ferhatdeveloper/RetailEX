@@ -3,7 +3,11 @@ import { CalendarClock, Download, Filter, Loader2, RefreshCw, Calendar, CheckCir
 import { beautyService } from '../../../services/beautyService';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useTheme } from '../../../contexts/ThemeContext';
-import type { BeautyAppointment } from '../../../types/beauty';
+import type { BeautyAppointment, BeautySale } from '../../../types/beauty';
+import {
+  beautySaleReceiptByAppointmentId,
+  resolveBeautyAppointmentReceiptNumber,
+} from '../../../utils/beautyAppointmentReceipt';
 import { formatNumber } from '../../../utils/formatNumber';
 import { defaultReportDateRange } from '../../../utils/reportDatePresets';
 import { ReportDateRangePresets } from '../../shared/ReportDateRangePresets';
@@ -55,6 +59,7 @@ type AppointmentDetailRow = {
   totalPrice: number;
   depositAmount: number;
   remainderPaid: number;
+  receiptNumber: string;
   notes: string;
 };
 
@@ -114,6 +119,7 @@ export function AppointmentDetailReport() {
   const { darkMode } = useTheme();
   const [range, setRange] = useState(() => defaultReportDateRange('month'));
   const [rows, setRows] = useState<BeautyAppointment[]>([]);
+  const [sales, setSales] = useState<BeautySale[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -137,14 +143,19 @@ export function AppointmentDetailReport() {
     setLoading(true);
     setError('');
 
-    beautyService.getAppointmentsInRange(range.from, range.to, { includeDepositCollected: true })
-      .then((data) => {
+    Promise.all([
+      beautyService.getAppointmentsInRange(range.from, range.to, { includeDepositCollected: true }),
+      beautyService.getSalesInRange(range.from, range.to),
+    ])
+      .then(([data, saleRows]) => {
         if (cancel) return;
         setRows(data || []);
+        setSales(saleRows || []);
       })
       .catch((err: unknown) => {
         if (cancel) return;
         setRows([]);
+        setSales([]);
         setError(err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
@@ -158,6 +169,8 @@ export function AppointmentDetailReport() {
     if (!statusFilter) return rows;
     return rows.filter((r) => String(r.status ?? '').toLowerCase() === statusFilter);
   }, [rows, statusFilter]);
+
+  const receiptByAppointmentId = useMemo(() => beautySaleReceiptByAppointmentId(sales), [sales]);
 
   const detailRows: AppointmentDetailRow[] = useMemo(() => {
     return filteredRows.map((row) => ({
@@ -174,13 +187,14 @@ export function AppointmentDetailReport() {
       totalPrice: num(row.total_price),
       depositAmount: num(row.deposit_amount),
       remainderPaid: num(row.remainder_paid_amount),
+      receiptNumber: resolveBeautyAppointmentReceiptNumber(row, receiptByAppointmentId) || '—',
       notes: String(row.notes ?? '').trim(),
     })).sort((a, b) => {
       const dateCmp = b.date.localeCompare(a.date);
       if (dateCmp !== 0) return dateCmp;
       return b.time.localeCompare(a.time);
     });
-  }, [filteredRows]);
+  }, [filteredRows, receiptByAppointmentId]);
 
   const kpiStats = useMemo(() => {
     const total = detailRows.length;
@@ -206,6 +220,7 @@ export function AppointmentDetailReport() {
     { key: 'customerPhone', header: tm('bPhone'), sortable: true, size: 130 },
     { key: 'staffName', header: tm('bStaffName'), sortable: true, size: 150 },
     { key: 'serviceName', header: tm('bServiceName'), sortable: true, size: 180 },
+    { key: 'receiptNumber', header: tm('receiptFicheNo'), sortable: true, size: 140 },
     {
       key: 'duration',
       header: tm('bDuration'),
@@ -268,12 +283,12 @@ export function AppointmentDetailReport() {
   const exportCsv = () => {
     const headers = [
       tm('bAppointmentDate'), tm('bAppointmentTime'), tm('bCustomerName'), tm('bPhone'),
-      tm('bStaffName'), tm('bServiceName'), tm('bDuration'), tm('bStatus'),
+      tm('bStaffName'), tm('bServiceName'), tm('receiptFicheNo'), tm('bDuration'), tm('bStatus'),
       tm('bAmount'), tm('bDepositAmount'), tm('bRemainderPaid'), tm('bNotes'),
     ];
     const csvRows = detailRows.map((r) => [
       r.date, r.time, r.customerName, r.customerPhone,
-      r.staffName, r.serviceName, r.duration, r.statusLabel,
+      r.staffName, r.serviceName, r.receiptNumber, r.duration, r.statusLabel,
       r.totalPrice, r.depositAmount, r.remainderPaid, r.notes.replace(/"/g, '""'),
     ].map((v) => `"${v}"`).join(','));
     const csv = [headers.join(','), ...csvRows].join('\n');

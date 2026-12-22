@@ -62,7 +62,11 @@ export function isReturnSale(sale: Sale): boolean {
 
 export function isCanceledSale(sale: Sale): boolean {
   const status = String(sale.status ?? '').toLowerCase();
-  return status === 'cancelled' || status === 'canceled';
+  if (status === 'cancelled' || status === 'canceled' || status === 'iptal' || status === 'silindi') {
+    return true;
+  }
+  return (sale as Sale & { isCancelled?: boolean; is_cancelled?: boolean }).isCancelled === true
+    || (sale as Sale & { is_cancelled?: boolean }).is_cancelled === true;
 }
 
 function addSplitToBreakdown(result: PosPaymentBreakdown, sale: Sale): void {
@@ -645,8 +649,12 @@ export interface DayEndZStatement {
   grossSales: number;
   discount: number;
   salesReturn: number;
+  /** İptal fiş adedi. */
+  cancelCount: number;
+  /** İptal fiş brüt tutarı. Brüte eklenir ve brütten düşülür. */
+  cancelAmount: number;
   expense: number;
-  /** Brüt − indirim − iade − gider. Her tenzil bir kez. */
+  /** Brüt − indirim − iade − iptal − gider. Her tenzil bir kez. */
   netSales: number;
   /** Açık veya iptal peşinat. Kapanmış randevu 0. */
   reservationAmount: number;
@@ -656,7 +664,8 @@ export interface DayEndZStatement {
 
 /**
  * Gün sonu Z ekranı.
- * Net satış = brüt satış − indirim − satış iadesi − gider.
+ * Brüt satış iptal fişlerini de içerir; iptal tutarı brütten düşülür.
+ * Net satış = brüt satış − indirim − satış iadesi − iptal − gider.
  * İndirim açık cari değildir; yalnız bu tenzildir.
  * Net nakit = net satış + rezervasyon tutarı.
  * Rezervasyon, günlük raporun `cancelledUnclosedReservationBox` kutusu.
@@ -669,14 +678,18 @@ export function composeDayEndZStatement(input: {
   grossSales: number;
   discount?: number;
   salesReturn?: number;
+  cancelCount?: number;
+  cancelAmount?: number;
   expense?: number;
   reservation?: CancelledReservationBoxInput | null;
 }): DayEndZStatement {
-  const grossSales = round2(Number(input.grossSales) || 0);
+  const cancelCount = Math.max(0, Math.trunc(Number(input.cancelCount) || 0));
+  const cancelAmount = round2(Math.abs(Number(input.cancelAmount) || 0));
+  const grossSales = round2((Number(input.grossSales) || 0) + cancelAmount);
   const discount = round2(Math.abs(Number(input.discount) || 0));
   const salesReturn = round2(Math.abs(Number(input.salesReturn) || 0));
   const expense = round2(Math.abs(Number(input.expense) || 0));
-  const netSales = round2(grossSales - discount - salesReturn - expense);
+  const netSales = round2(grossSales - discount - salesReturn - cancelAmount - expense);
   const reservationAmount = round2(
     cancelledUnclosedReservationBox(input.reservation || {}).amount,
   );
@@ -686,6 +699,8 @@ export function composeDayEndZStatement(input: {
     grossSales,
     discount,
     salesReturn,
+    cancelCount,
+    cancelAmount,
     expense,
     netSales,
     reservationAmount,
@@ -782,8 +797,9 @@ export interface DayEndZRangeStatement extends DayEndZStatement {
 
 /**
  * Seçilen aralığın fişleri.
- * Aralık dışı fiş brüt, iade ve kasiyer toplamına girmez.
- * Net satış = brüt − indirim − iade − gider. Net nakit = net satış + rezervasyon.
+ * Aralık dışı fiş brüt, iade, iptal ve kasiyer toplamına girmez.
+ * Brüt iptal tutarını içerir. Net satış = brüt − indirim − iade − iptal − gider.
+ * Net nakit = net satış + rezervasyon.
  */
 export function composeDayEndZStatementForRange(input: {
   sales: Sale[];
@@ -799,11 +815,22 @@ export function composeDayEndZStatementForRange(input: {
     input.dateTo,
     input.dateLabel || '',
   );
+  const canceledInRange = (input.sales || []).filter((sale) => {
+    if (!isCanceledSale(sale) || isReturnSale(sale)) return false;
+    const key = localCalendarDateKey(sale.date);
+    return key >= input.dateFrom && key <= input.dateTo;
+  });
+  const cancelAmount = canceledInRange.reduce(
+    (sum, sale) => sum + dayEndBasisOfSale(sale).gross,
+    0,
+  );
   const statement = composeDayEndZStatement({
     transactionCount: base.totalSales,
     grossSales: base.amountBeforeDiscount,
     discount: base.totalDiscount,
     salesReturn: base.refundAmount,
+    cancelCount: canceledInRange.length,
+    cancelAmount,
     expense: sumExpensesInRange(input.expenses, input.dateFrom, input.dateTo),
     reservation: clipReservationToDayEndRange(input.reservation, input.dateFrom, input.dateTo),
   });

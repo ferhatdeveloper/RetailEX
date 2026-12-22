@@ -12392,10 +12392,9 @@ export const beautyService = {
                       definition = EXCLUDED.definition,
                       register_id = EXCLUDED.register_id,
                       transaction_type = EXCLUDED.transaction_type,
-                      customer_id = EXCLUDED.customer_id,
-                      ${withActor ? `cashier = COALESCE(NULLIF(BTRIM(cash_lines.cashier), ''), EXCLUDED.cashier),
-                      created_by_user_id = COALESCE(cash_lines.created_by_user_id, EXCLUDED.created_by_user_id),` : ''}
-                      updated_at = NOW()
+                      customer_id = EXCLUDED.customer_id
+                      ${withActor ? `, cashier = COALESCE(NULLIF(BTRIM(cash_lines.cashier), ''), EXCLUDED.cashier),
+                      created_by_user_id = COALESCE(cash_lines.created_by_user_id, EXCLUDED.created_by_user_id)` : ''}
                 RETURNING id, (xmax = 0) AS inserted`;
             let upsert: { rows?: Array<{ id: string; inserted: boolean }> };
             try {

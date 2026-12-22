@@ -91,6 +91,14 @@ describe('gün sonu Z tarih aralığı', () => {
           status: 'return',
           cashier: 'dışarı',
         }),
+        sale({
+          id: 'cancel-in',
+          receiptNumber: 'BEA-2026-00005',
+          date: '2026-10-12T12:00:00',
+          total: 50_000,
+          status: 'cancelled',
+          cashier: 'admin',
+        }),
       ],
       expenses: [
         { date: '2026-10-15T12:00:00', amount: 55_000 },
@@ -122,12 +130,14 @@ describe('gün sonu Z tarih aralığı', () => {
     });
 
     expect(row.transactionCount).toBe(2);
-    expect(row.grossSales).toBe(130_000);
+    expect(row.cancelCount).toBe(1);
+    expect(row.cancelAmount).toBe(50_000);
+    expect(row.grossSales).toBe(180_000);
     expect(row.discount).toBe(0);
     expect(row.salesReturn).toBe(15_000);
     expect(row.expense).toBe(55_000);
     expect(row.netSales).toBe(60_000);
-    expect(row.netSales).toBe(row.grossSales - row.discount - row.salesReturn - row.expense);
+    expect(row.netSales).toBe(row.grossSales - row.discount - row.salesReturn - row.cancelAmount - row.expense);
     expect(row.reservationAmount).toBe(5_000);
     expect(row.netCash).toBe(65_000);
     expect(row.netCash).toBe(row.netSales + row.reservationAmount);

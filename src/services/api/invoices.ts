@@ -758,6 +758,26 @@ async function restoreCashLineCariAfterSnapshot(
   });
 }
 
+/**
+ * Fatura düzenlemesi kasayı sildikten sonra satır yoksa yeniden yazar.
+ * Snapshot boş olsa da peşin nakit/kart fiş kasasız kalmaz.
+ */
+async function ensureCashRegisterLineAfterInvoiceUpdate(
+  merged: Invoice,
+  firmNr: string,
+  periodNr: string,
+): Promise<void> {
+  if (!merged) return;
+  if ((merged as Invoice & { is_cancelled?: boolean }).is_cancelled === true) return;
+  if (isInvoiceCancelledStatus(String(merged.status || ''))) return;
+  if (!invoiceStillPostsCashRegister(merged)) return;
+  const ficheNo = String(merged.invoice_no || '').trim();
+  if (!ficheNo) return;
+  const opts = buildCashLinePgOpts(firmNr, periodNr);
+  if (await saleFicheHasCashLines(ficheNo, opts)) return;
+  await writeCashRegisterLineForInvoice(merged, firmNr, { rewriteAfterRevert: true });
+}
+
 /** Güncelleme kasa satırını sildiyse ve fatura hâlâ peşinse önceki satırı geri koy. */
 async function restoreCashLinesSnapshot(
   rows: CashLineSnapshotRow[],
@@ -2122,10 +2142,9 @@ async function writeCashRegisterLineSql(
            transaction_type = EXCLUDED.transaction_type,
            customer_id = EXCLUDED.customer_id,
            party_id = EXCLUDED.party_id,
-           payment_method = EXCLUDED.payment_method,
-           ${writeActor ? `cashier = COALESCE(NULLIF(BTRIM(cash_lines.cashier), ''), EXCLUDED.cashier),
-           created_by_user_id = COALESCE(cash_lines.created_by_user_id, EXCLUDED.created_by_user_id),` : ''}
-           updated_at = NOW()
+           payment_method = EXCLUDED.payment_method
+           ${writeActor ? `, cashier = COALESCE(NULLIF(BTRIM(cash_lines.cashier), ''), EXCLUDED.cashier),
+           created_by_user_id = COALESCE(cash_lines.created_by_user_id, EXCLUDED.created_by_user_id)` : ''}
      RETURNING id, (xmax = 0) AS inserted`,
     [String(firmNr), periodNr, targetRegisterId, ficheNo, tarih,
      amount, aciklama, customerId, sign, transactionType, partyId, normalizedPm,
@@ -4585,6 +4604,11 @@ export const invoicesAPI = {
           } catch (e) {
             console.warn('[InvoicesAPI] update cash restore:', e);
           }
+          try {
+            await ensureCashRegisterLineAfterInvoiceUpdate(mergedRest, fn0, pn0);
+          } catch (e) {
+            console.warn('[InvoicesAPI] update cash ensure:', e);
+          }
         }
         if (mergedRest) {
           if (isNewCancel) {
@@ -4740,6 +4764,11 @@ export const invoicesAPI = {
           }
         } catch (e) {
           console.warn('[InvoicesAPI] update cash restore (SQL):', e);
+        }
+        try {
+          await ensureCashRegisterLineAfterInvoiceUpdate(mergedSql, fn0, pn0);
+        } catch (e) {
+          console.warn('[InvoicesAPI] update cash ensure (SQL):', e);
         }
       }
       if (mergedSql) {

@@ -9,6 +9,8 @@ export interface DayEndZStatementLabels {
   grossSales: string;
   discount: string;
   salesReturn: string;
+  cancelCount: string;
+  cancelAmount: string;
   expense: string;
   netSales: string;
   reservation: string;
@@ -21,6 +23,8 @@ export interface DayEndZStatementPanelProps {
   grossSales: number;
   discount: number;
   salesReturn: number;
+  cancelCount: number;
+  cancelAmount: number;
   expense: number;
   netSales: number;
   reservationAmount: number;
@@ -29,7 +33,7 @@ export interface DayEndZStatementPanelProps {
   labels: DayEndZStatementLabels;
 }
 
-type LineKey = 'txn' | 'gross' | 'discount' | 'return' | 'expense' | 'net-sales' | 'reservation' | 'net-cash';
+type LineKey = 'txn' | 'gross' | 'discount' | 'return' | 'cancel' | 'expense' | 'net-sales' | 'reservation' | 'net-cash';
 
 interface StatementLine {
   key: LineKey;
@@ -58,6 +62,8 @@ export function DayEndZStatementPanel({
   grossSales,
   discount,
   salesReturn,
+  cancelCount,
+  cancelAmount,
   expense,
   netSales,
   reservationAmount,
@@ -99,6 +105,13 @@ export function DayEndZStatementPanel({
       value: formatNumber(salesReturn, 2, false),
       color: deduct,
       sliceKey: 'salesReturn',
+    },
+    {
+      key: 'cancel',
+      label: `${labels.cancelAmount} (${cancelCount} ${labels.cancelCount})`,
+      value: formatNumber(cancelAmount, 2, false),
+      color: deduct,
+      sliceKey: null,
     },
     {
       key: 'expense',

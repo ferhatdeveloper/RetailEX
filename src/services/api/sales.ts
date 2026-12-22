@@ -733,8 +733,13 @@ export const salesAPI = {
   /**
    * Get sales by date range
    */
-  async getByDateRange(startDate: string, endDate: string): Promise<Sale[]> {
+  async getByDateRange(
+    startDate: string,
+    endDate: string,
+    opts?: { includeCancelled?: boolean },
+  ): Promise<Sale[]> {
     try {
+      const includeCancelled = opts?.includeCancelled === true;
       const fetchCategory = async (
         invoiceCategory: 'Satis' | 'Iade',
         invoiceType?: number,
@@ -751,6 +756,7 @@ export const salesAPI = {
             invoiceCategory,
             invoiceType,
             pageSize,
+            includeCancelled,
           });
           all.push(
             ...result.data
@@ -785,11 +791,15 @@ export const salesAPI = {
    * Sorgu bir gün genişler; ekran yerel takvim gününe göre keser.
    * Kimlik bir kez durur. Fiş numarası eski satırı ezmez.
    */
-  async getForDailyReport(startDate: string, endDate: string): Promise<Sale[]> {
+  async getForDailyReport(
+    startDate: string,
+    endDate: string,
+    opts?: { includeCancelled?: boolean },
+  ): Promise<Sale[]> {
     try {
       const span = widenDailyReportQueryRange(startDate, endDate);
       const [base, verilen] = await Promise.all([
-        this.getByDateRange(span.from, span.to),
+        this.getByDateRange(span.from, span.to, opts),
         fetchVerilenHizmetSales(span.from, span.to),
       ]);
       return assembleDailySalesDetailRows([...base, ...verilen]);
@@ -1088,7 +1098,11 @@ export function mapInvoiceToSale(invoice: Invoice): Sale {
       amount: Number(p.amount) || 0,
       currency: p.currency,
     })),
-    status: isCustomerReturn ? 'return' : invoice.status,
+    status: isCustomerReturn
+      ? 'return'
+      : ((invoice as Invoice & { is_cancelled?: boolean }).is_cancelled === true
+        ? 'cancelled'
+        : invoice.status),
     notes: invoice.notes,
     /**
      * Bug 24: Peşinat fiş bilgileri. `is_deposit=true` olan kayıtlar

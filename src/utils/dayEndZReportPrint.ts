@@ -22,6 +22,10 @@ export type DayEndZReportPrintInput = {
   discount: string;
   returnCaption: string;
   salesReturn: string;
+  cancelCaption?: string;
+  cancelAmount?: string;
+  cancelCountCaption?: string;
+  cancelCount?: string;
   expenseCaption: string;
   expense: string;
   netSalesCaption: string;
@@ -100,6 +104,14 @@ export function buildDayEndZReportPrintHtml(input: DayEndZReportPrintInput): str
         <div class="row">
           <span class="label">${esc(input.returnCaption)}</span>
           <span class="deduct">${esc(input.salesReturn)}</span>
+        </div>
+        <div class="row">
+          <span class="label">${esc(input.cancelCaption || '')}</span>
+          <span class="deduct">${esc(input.cancelAmount || '0')}</span>
+        </div>
+        <div class="row">
+          <span class="label">${esc(input.cancelCountCaption || '')}</span>
+          <span>${esc(input.cancelCount || '0')}</span>
         </div>
         <div class="row">
           <span class="label">${esc(input.expenseCaption)}</span>
