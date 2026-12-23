@@ -5,6 +5,7 @@ import { useLanguage } from '../../../contexts/LanguageContext';
 import type { BeautySurveyResponseRow } from '../../../types/beauty';
 import { cn } from '../../ui/utils';
 import { ReportColumnTable, type ReportColumnTableCol } from '../../reports/shared/ReportDataGrid';
+import { surveyStarBadgeClass } from '../../../utils/surveyStarColors';
 
 export type SurveyRatingDrillDown = {
     star: number;
@@ -14,13 +15,6 @@ export type SurveyRatingDrillDown = {
 
 function ratingStar(value: number): number {
     return Math.min(5, Math.max(1, Math.round(value)));
-}
-
-function starBadgeClass(star: number): string {
-    if (star >= 5) return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-    if (star >= 4) return 'bg-amber-100 text-amber-800 border-amber-200';
-    if (star >= 3) return 'bg-orange-100 text-orange-800 border-orange-200';
-    return 'bg-red-100 text-red-800 border-red-200';
 }
 
 export function filterSurveyResponsesForDrillDown(
@@ -98,7 +92,7 @@ export function SurveyRatingRespondentsModal({ drill, rows, onClose }: Props) {
                     <span
                         className={cn(
                             'inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-black tabular-nums',
-                            starBadgeClass(r.display_star),
+                            surveyStarBadgeClass(r.display_star),
                         )}
                     >
                         <Star size={11} className="fill-current" />

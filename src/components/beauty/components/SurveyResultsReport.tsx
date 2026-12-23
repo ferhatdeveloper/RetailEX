@@ -15,19 +15,17 @@ import {
     type SurveyRatingDrillDown,
 } from './SurveyRatingRespondentsModal';
 import { cn } from '../../ui/utils';
+import {
+    surveyStarBadgeClass,
+    surveyStarBarClass,
+    surveyStarChipClass,
+    surveyStarLabelClass,
+} from '../../../utils/surveyStarColors';
 
 type RatingFilter = 'all' | '1' | '2' | '3' | '4' | '5';
 
 function ratingStar(value: number): number {
     return Math.min(5, Math.max(1, Math.round(value)));
-}
-
-function starBadgeClass(star: number): string {
-    if (star >= 5) return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-    if (star >= 4) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    if (star === 3) return 'bg-amber-100 text-amber-800 border-amber-200';
-    if (star === 2) return 'bg-blue-100 text-blue-800 border-blue-200';
-    return 'bg-red-100 text-red-800 border-red-200';
 }
 
 
@@ -131,7 +129,7 @@ export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
                     <span
                         className={cn(
                             'inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-black tabular-nums',
-                            starBadgeClass(r.rating_star),
+                            surveyStarBadgeClass(r.rating_star),
                         )}
                     >
                         <Star size={11} className="fill-current" />
@@ -297,9 +295,11 @@ export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
                                     }}
                                     className={cn(
                                         'px-3 py-1.5 rounded-full text-xs font-bold border transition-colors',
-                                        active
-                                            ? 'bg-violet-600 text-white border-violet-600'
-                                            : 'bg-white text-gray-600 border-gray-200 hover:border-violet-300',
+                                        key === 'all'
+                                            ? active
+                                                ? 'bg-violet-600 text-white border-violet-600'
+                                                : 'bg-white text-gray-600 border-gray-200 hover:border-violet-300'
+                                            : surveyStarChipClass(Number(key), active),
                                     )}
                                 >
                                     {key === 'all'
@@ -330,12 +330,14 @@ export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
                                     count === 0 ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer',
                                 )}
                             >
-                                <span className="w-8 font-bold text-gray-600">{star}★</span>
-                                <div className="flex-1 h-2.5 rounded-full bg-gray-100 overflow-hidden">
+                                <span className={cn('w-8 font-bold', surveyStarLabelClass(star))}>{star}★</span>
+                                <div className="flex-1 h-3 rounded-full bg-gray-100 overflow-hidden">
                                     <div
+                                        data-testid={`survey-star-bar-${star}`}
+                                        data-star={star}
                                         className={cn(
                                             'h-full rounded-full transition-all',
-                                            star >= 4 ? 'bg-emerald-400' : star === 3 ? 'bg-amber-400' : star === 2 ? 'bg-blue-400' : 'bg-red-400',
+                                            surveyStarBarClass(star),
                                         )}
                                         style={{ width: `${pct}%` }}
                                     />
@@ -410,12 +412,13 @@ export function SurveyResultsReport(embed?: BeautySurveyReportEmbedProps) {
                                                                 : 'opacity-40 cursor-not-allowed',
                                                         )}
                                                     >
-                                                        <span className="w-6 font-bold text-gray-500">{star}★</span>
-                                                        <div className="flex-1 h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                                                        <span className={cn('w-6 font-bold', surveyStarLabelClass(star))}>{star}★</span>
+                                                        <div className="flex-1 h-2.5 rounded-full bg-gray-100 overflow-hidden">
                                                             <div
+                                                                data-testid={`survey-question-star-bar-${q.question_id}-${star}`}
                                                                 className={cn(
                                                                     'h-full rounded-full',
-                                                                    star >= 4 ? 'bg-emerald-400' : star === 3 ? 'bg-amber-400' : star === 2 ? 'bg-blue-400' : 'bg-red-400',
+                                                                    surveyStarBarClass(star),
                                                                 )}
                                                                 style={{ width: `${pct}%` }}
                                                             />
