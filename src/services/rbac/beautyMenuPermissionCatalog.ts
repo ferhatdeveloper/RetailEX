@@ -7,6 +7,32 @@
 export const BEAUTY_SHELL_PERMISSION = 'beauty';
 export const BEAUTY_SURVEY_PERMISSION = 'beauty.surveys';
 
+export type BeautyPermissionAction = 'READ' | 'CREATE' | 'UPDATE' | 'DELETE' | 'EXECUTE';
+
+const BEAUTY_VIEW_ACTIONS: BeautyPermissionAction[] = ['READ'];
+const BEAUTY_REPORT_ACTIONS: BeautyPermissionAction[] = ['READ', 'EXECUTE'];
+const BEAUTY_FULL_ACTIONS: BeautyPermissionAction[] = ['READ', 'CREATE', 'UPDATE', 'DELETE', 'EXECUTE'];
+
+const BEAUTY_VIEW_ONLY_PERMISSION_IDS = new Set([
+  BEAUTY_SHELL_PERMISSION,
+  'beauty.dashboard',
+  'beauty.clinic_board',
+  'beauty.doctor_screen',
+]);
+
+const BEAUTY_REPORT_PERMISSION_IDS = new Set([
+  'beauty.reports',
+  'beauty.clinic_reports',
+]);
+
+/** Rol matrisinde seçilebilen işlemler. Görüntüleme menüyü açar; diğerleri kayıt işlemini açar. */
+export function beautyPermissionAvailableActions(permissionId: string): BeautyPermissionAction[] {
+  const id = String(permissionId || '').trim();
+  if (BEAUTY_VIEW_ONLY_PERMISSION_IDS.has(id)) return [...BEAUTY_VIEW_ACTIONS];
+  if (BEAUTY_REPORT_PERMISSION_IDS.has(id)) return [...BEAUTY_REPORT_ACTIONS];
+  return [...BEAUTY_FULL_ACTIONS];
+}
+
 export type BeautyMenuPermissionItem = {
   tabId: string;
   permissionId: string;
@@ -199,11 +225,14 @@ export function expandLegacyBeautyMenuReads<T extends MutablePermission>(
   const beauty = list.find((entry) => entry.module === BEAUTY_SHELL_PERMISSION);
   if (!beauty || !permissionHasRead(beauty)) return list;
   for (const permissionId of BEAUTY_LEGACY_INHERIT_PERMISSION_IDS) {
+    const inherited = beautyPermissionAvailableActions(permissionId);
     const existing = list.find((entry) => entry.module === permissionId);
     if (existing) {
-      if (!existing.actions.includes('READ')) existing.actions.push('READ');
+      for (const action of inherited) {
+        if (!existing.actions.includes(action)) existing.actions.push(action);
+      }
     } else {
-      list.push({ module: permissionId, actions: ['READ'] } as T);
+      list.push({ module: permissionId, actions: [...inherited] } as T);
     }
   }
   return list;

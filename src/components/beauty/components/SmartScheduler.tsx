@@ -64,6 +64,7 @@ import { RetailExFlatModal } from '../../shared/RetailExFlatModal';
 import { PercentBodyModal, PercentBodyModalScrollBody } from '../../shared/PercentBodyModal';
 import { BeautyFeedbackSurveyModal } from './BeautyFeedbackSurveyModal';
 import { usePermission } from '../../../shared/hooks/usePermission';
+import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
 import { ClinicDetailClinicalEmbed } from '../specialty/ClinicDetailClinicalEmbed';
 import { ServiceCategoryDateBoard, type ServiceBoardMainLayout } from './ServiceCategoryDateBoard';
 import { FollowUpReminderActionModal } from './FollowUpReminderActionModal';
@@ -149,7 +150,8 @@ export function SmartScheduler() {
             default: return 'tr-TR';
         }
     }, [language]);
-    const { canEditBeautyAppointmentPrice } = usePermission();
+    const { canEditBeautyAppointmentPrice, hasBeautyAction } = usePermission();
+    const canCreateAppointment = hasBeautyAction('beauty.calendar', 'CREATE');
     const { isMobile } = useResponsive();
     const clinicSpec = useClinicErpSpecialtyOptional()?.specialty ?? 'beauty_default';
     const isDentalMode = clinicSpec === 'dental';
@@ -648,6 +650,7 @@ export function SmartScheduler() {
     type NewAptPrefill = { staffId?: string; deviceId?: string; serviceId?: string; customerId?: string };
 
     const openNewApt = useCallback((time?: string, dateYmd?: string, prefill?: NewAptPrefill) => {
+        if (!assertBeautyAction(canCreateAppointment, tm)) return;
         if (dateYmd && /^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
             const [y, mo, da] = dateYmd.split('-').map(Number);
             setCurrentDate(new Date(y, mo - 1, da));
@@ -663,7 +666,7 @@ export function SmartScheduler() {
         const cid = prefill?.customerId?.trim();
         setPrefillCustomerId(cid || undefined);
         setShowNewPage(true);
-    }, []);
+    }, [canCreateAppointment, tm]);
 
     /** Güzellik kabuğu üst çubuğu: sihirbazdan tam ekran randevu (POS) aç */
     const openNewAptRef = useRef(openNewApt);
@@ -1812,6 +1815,7 @@ export function SmartScheduler() {
                             }}
                         />
                     </div>
+                    {canCreateAppointment && (
                     <button
                         onClick={() => openNewApt()}
                         style={{
@@ -1829,6 +1833,7 @@ export function SmartScheduler() {
                     >
                         <Plus size={14} /> {tm('bNewAppointment')}
                     </button>
+                    )}
                 </div>
             </div>
 

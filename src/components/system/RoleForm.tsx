@@ -301,12 +301,20 @@ export function RoleForm(props: RoleFormProps = {}) {
       if (existingModuleIndex >= 0) {
         const existingActions = newPermissions[existingModuleIndex].actions;
         if (existingActions.includes(action)) {
-          newPermissions[existingModuleIndex].actions = existingActions.filter((a) => a !== action);
+          const remaining = existingActions.filter((a) => a !== action);
+          newPermissions[existingModuleIndex].actions =
+            action === 'READ' && moduleId.startsWith('beauty.') ? [] : remaining;
         } else {
-          newPermissions[existingModuleIndex].actions = [...existingActions, action];
+          const nextActions = [...existingActions, action];
+          if (action !== 'READ' && moduleId.startsWith('beauty.') && !nextActions.includes('READ')) {
+            nextActions.push('READ');
+          }
+          newPermissions[existingModuleIndex].actions = nextActions;
         }
       } else {
-        newPermissions.push({ module: moduleId, actions: [action] });
+        const nextActions: PermissionAction[] = [action];
+        if (action !== 'READ' && moduleId.startsWith('beauty.')) nextActions.push('READ');
+        newPermissions.push({ module: moduleId, actions: nextActions });
       }
       return { ...prev, permissions: newPermissions };
     });

@@ -63,15 +63,15 @@ export function SatisfactionSurveyManagement({
     onOpenSurveyReport?: () => void;
 } = {}) {
     const { tm, t } = useLanguage();
-    const { hasPermission } = usePermission();
+    const { hasPermission, hasBeautyAction } = usePermission();
     const isSurveyOperatorOnly =
         (hasPermission('beauty.surveys', 'READ') || hasPermission('beauty.surveys', 'EXECUTE')) &&
         !hasPermission('beauty', 'READ');
+    const canCreateSurvey = hasBeautyAction('beauty.surveys', 'CREATE');
+    const canUpdateSurvey = hasBeautyAction('beauty.surveys', 'UPDATE');
+    const canDeleteSurvey = hasBeautyAction('beauty.surveys', 'DELETE');
     const canManageSurveys =
-        !isSurveyOperatorOnly &&
-        (hasPermission('beauty.surveys', 'CREATE') ||
-            hasPermission('beauty.surveys', 'UPDATE') ||
-            hasPermission('beauty.surveys', 'DELETE'));
+        !isSurveyOperatorOnly && (canCreateSurvey || canUpdateSurvey || canDeleteSurvey);
     const canExecuteSurvey =
         hasPermission('beauty.surveys', 'EXECUTE') || hasPermission('beauty.surveys', 'READ');
     const dateLocale = tm('localeCode');
@@ -177,6 +177,7 @@ export function SatisfactionSurveyManagement({
     }, [selectedId, surveys]);
 
     const handleSaveSurvey = async () => {
+        if (!canUpdateSurvey) return;
         if (!selectedId || !surveyName.trim()) return;
         setSavingSurvey(true);
         try {
@@ -194,6 +195,7 @@ export function SatisfactionSurveyManagement({
     };
 
     const handleCreateSurvey = async () => {
+        if (!canCreateSurvey) return;
         try {
             const id = await beautyService.createSatisfactionSurvey({
                 name: tm('bSurveyDefaultName'),
@@ -208,6 +210,7 @@ export function SatisfactionSurveyManagement({
     };
 
     const handleDeleteSurvey = async (id: string) => {
+        if (!canDeleteSurvey) return;
         try {
             await beautyService.deleteSatisfactionSurvey(id);
             if (selectedId === id) setSelectedId(null);
@@ -218,6 +221,7 @@ export function SatisfactionSurveyManagement({
     };
 
     const handleAddQuestion = async () => {
+        if (!canCreateSurvey && !canUpdateSurvey) return;
         if (!selectedId) return;
         setSavingQ('new');
         try {
@@ -239,6 +243,7 @@ export function SatisfactionSurveyManagement({
     };
 
     const handleSaveQuestion = async (q: BeautySatisfactionQuestion) => {
+        if (!canUpdateSurvey) return;
         setSavingQ(q.id);
         try {
             await beautyService.updateSatisfactionQuestion(q.id, {
@@ -258,6 +263,7 @@ export function SatisfactionSurveyManagement({
     };
 
     const handleDeleteQuestion = async (id: string) => {
+        if (!canDeleteSurvey) return;
         try {
             await beautyService.deleteSatisfactionQuestion(id);
             if (selectedId) {

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { hasPermission, type Role } from '../../services/rbacService';
+import { hasPermission, hasBeautyModuleAction, type Role } from '../../services/rbacService';
 import {
   BEAUTY_MENU_PERMISSION_IDS,
   beautyMenuPermissionId,
+  beautyPermissionAvailableActions,
   expandLegacyBeautyMenuReads,
   permissionsUseGranularBeautyMenu,
 } from '../../services/rbac/beautyMenuPermissionCatalog';
@@ -63,6 +64,17 @@ describe('güzellik menü yetkileri', () => {
     expect(ids).toEqual(expect.arrayContaining([...BEAUTY_MENU_PERMISSION_IDS]));
   });
 
+  it('randevu ve müşteri satırında görüntüleme, oluşturma, güncelleme ve silme seçilebilir', () => {
+    const beauty = buildRbacModuleGroups((k) => k).find((g) => g.id === 'beauty');
+    const calendar = beauty?.modules.find((m) => m.id === 'beauty.calendar');
+    const clients = beauty?.modules.find((m) => m.id === 'beauty.clients');
+    const dashboard = beauty?.modules.find((m) => m.id === 'beauty.dashboard');
+    expect(calendar?.availableActions).toEqual(['READ', 'CREATE', 'UPDATE', 'DELETE', 'EXECUTE']);
+    expect(clients?.availableActions).toEqual(['READ', 'CREATE', 'UPDATE', 'DELETE', 'EXECUTE']);
+    expect(dashboard?.availableActions).toEqual(['READ']);
+    expect(beautyPermissionAvailableActions('beauty.reports')).toEqual(['READ', 'EXECUTE']);
+  });
+
   it('eski beauty okuması menü sekmelerini açar; anket açılmaz', () => {
     const legacy = role({
       id: 'resepsiyon',
@@ -72,6 +84,10 @@ describe('güzellik menü yetkileri', () => {
     expect(hasPermission([legacy], 'beauty.calendar', 'READ')).toBe(true);
     expect(hasPermission([legacy], 'beauty.services', 'READ')).toBe(true);
     expect(hasPermission([legacy], 'beauty.surveys', 'READ')).toBe(false);
+    expect(hasBeautyModuleAction([legacy], 'beauty.calendar', 'CREATE')).toBe(true);
+    expect(hasBeautyModuleAction([legacy], 'beauty.calendar', 'UPDATE')).toBe(true);
+    expect(hasBeautyModuleAction([legacy], 'beauty.calendar', 'DELETE')).toBe(true);
+    expect(hasBeautyModuleAction([legacy], 'beauty.surveys', 'CREATE')).toBe(false);
     const hp = (module: string, action?: string) => hasPermission([legacy], module, action || 'READ');
     expect(canAccessBeautyTab(hp, 'calendar')).toBe(true);
     expect(canAccessBeautyTab(hp, 'surveys')).toBe(false);
@@ -90,6 +106,8 @@ describe('güzellik menü yetkileri', () => {
     expect(permissionsUseGranularBeautyMenu(granular.permissions)).toBe(true);
     expect(hasPermission([granular], 'beauty.calendar', 'READ')).toBe(true);
     expect(hasPermission([granular], 'beauty.services', 'READ')).toBe(false);
+    expect(hasBeautyModuleAction([granular], 'beauty.calendar', 'CREATE')).toBe(false);
+    expect(hasBeautyModuleAction([granular], 'beauty.calendar', 'UPDATE')).toBe(false);
     const hp = (module: string, action?: string) => hasPermission([granular], module, action || 'READ');
     expect(canAccessBeautyTab(hp, 'calendar')).toBe(true);
     expect(canAccessBeautyTab(hp, 'services')).toBe(false);
@@ -99,6 +117,22 @@ describe('güzellik menü yetkileri', () => {
   it('eski beauty okumasını menü satırlarına yayar; anket eklemez', () => {
     const expanded = expandLegacyBeautyMenuReads([{ module: 'beauty', actions: ['READ'] }]);
     expect(expanded.some((p) => p.module === 'beauty.calendar' && p.actions.includes('READ'))).toBe(true);
+    expect(expanded.some((p) => p.module === 'beauty.calendar' && p.actions.includes('CREATE'))).toBe(true);
+    expect(expanded.some((p) => p.module === 'beauty.calendar' && p.actions.includes('UPDATE'))).toBe(true);
+    expect(expanded.some((p) => p.module === 'beauty.calendar' && p.actions.includes('DELETE'))).toBe(true);
     expect(expanded.some((p) => p.module === 'beauty.surveys')).toBe(false);
+  });
+
+  it('granüler rolde kayıtlı düzenleme ve silme işlemleri çalışır', () => {
+    const granular = role({
+      id: 'randevu',
+      name: 'randevu',
+      permissions: [
+        { module: 'beauty.calendar', actions: ['READ', 'CREATE', 'UPDATE'] },
+      ],
+    });
+    expect(hasBeautyModuleAction([granular], 'beauty.calendar', 'CREATE')).toBe(true);
+    expect(hasBeautyModuleAction([granular], 'beauty.calendar', 'UPDATE')).toBe(true);
+    expect(hasBeautyModuleAction([granular], 'beauty.calendar', 'DELETE')).toBe(false);
   });
 });

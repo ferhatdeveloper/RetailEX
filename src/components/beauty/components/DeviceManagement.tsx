@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { useBeautyStore } from '../store/useBeautyStore';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { usePermission } from '../../../shared/hooks/usePermission';
+import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/components/ui/utils';
@@ -31,6 +33,9 @@ const EMPTY_FORM: Partial<BeautyDevice> = {
 export function DeviceManagement() {
     const { devices, bodyRegions, isLoading, loadDevices, loadBodyRegions, createDevice, updateDevice } = useBeautyStore();
     const { tm } = useLanguage();
+    const { hasBeautyAction } = usePermission();
+    const canCreateDevice = hasBeautyAction('beauty.devices', 'CREATE');
+    const canUpdateDevice = hasBeautyAction('beauty.devices', 'UPDATE');
     const [showModal, setShowModal] = useState(false);
     const [editing, setEditing] = useState<Partial<BeautyDevice>>(EMPTY_FORM);
     const [isEdit, setIsEdit] = useState(false);
@@ -68,10 +73,17 @@ export function DeviceManagement() {
         });
     }, [devices.length]);
 
-    const openCreate = () => { setEditing(EMPTY_FORM); setIsEdit(false); setShowModal(true); };
-    const openEdit = (d: BeautyDevice) => { setEditing({ ...d }); setIsEdit(true); setShowModal(true); };
+    const openCreate = () => {
+        if (!assertBeautyAction(canCreateDevice, tm)) return;
+        setEditing(EMPTY_FORM); setIsEdit(false); setShowModal(true);
+    };
+    const openEdit = (d: BeautyDevice) => {
+        if (!assertBeautyAction(canUpdateDevice, tm)) return;
+        setEditing({ ...d }); setIsEdit(true); setShowModal(true);
+    };
 
     const handleSave = async () => {
+        if (!assertBeautyAction(isEdit ? canUpdateDevice : canCreateDevice, tm)) return;
         if (!editing.name?.trim()) return;
         setSaving(true);
         try {
@@ -121,12 +133,14 @@ export function DeviceManagement() {
                             <Zap size={16} /> {tm('bRegionTable')}
                         </Button>
                     )}
+                    {canCreateDevice && (
                     <Button
                         onClick={openCreate}
                         className="bg-purple-600 hover:bg-purple-700 text-white font-bold px-6 py-6 rounded-2xl shadow-lg shadow-purple-600/20 active:scale-95 transition-all flex items-center gap-2"
                     >
                         <Plus size={20} /> {tm('bDeviceCreate')}
                     </Button>
+                    )}
                 </div>
             </div>
 
@@ -137,9 +151,11 @@ export function DeviceManagement() {
                 <div className="flex flex-col items-center justify-center h-40 gap-3 text-gray-400">
                     <Cpu size={40} />
                     <p className="text-sm font-medium">{tm('bNoDevices')}</p>
+                    {canCreateDevice && (
                     <Button onClick={openCreate} variant="outline" className="rounded-xl text-purple-600 border-purple-200">
                         <Plus size={16} className="mr-2" /> {tm('bAddFirstDevice')}
                     </Button>
+                    )}
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -174,12 +190,14 @@ export function DeviceManagement() {
                                             )}
                                         </div>
                                     </div>
+                                    {canUpdateDevice && (
                                     <button
                                         onClick={() => openEdit(device)}
                                         className="p-3 bg-gray-50 text-gray-400 rounded-2xl hover:bg-purple-600 hover:text-white transition-all shadow-sm"
                                     >
                                         <Settings size={18} />
                                     </button>
+                                    )}
                                 </div>
 
                                 <div className="space-y-3 mb-6 relative z-10">
@@ -277,6 +295,7 @@ export function DeviceManagement() {
                     })}
 
                     {/* Add Card */}
+                    {canCreateDevice && (
                     <div
                         onClick={openCreate}
                         className="bg-gray-50 rounded-[2.5rem] border-4 border-dashed border-gray-200 flex flex-col items-center justify-center p-8 text-gray-400 hover:border-purple-300 hover:bg-purple-50/30 transition-all cursor-pointer group min-h-[300px]"
@@ -286,6 +305,7 @@ export function DeviceManagement() {
                         </div>
                         <p className="text-[10px] font-black uppercase tracking-widest">{tm('bDefineNewDevice')}</p>
                     </div>
+                    )}
                 </div>
             )}
 

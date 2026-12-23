@@ -34,8 +34,12 @@ function setRead(permissions: Permission[], moduleId: string, on: boolean): Perm
       next.push({ module: moduleId, actions: ['READ'] });
     }
   } else if (idx >= 0) {
-    next[idx].actions = next[idx].actions.filter((a) => a !== 'READ');
-    if (next[idx].actions.length === 0) next.splice(idx, 1);
+    if (moduleId.startsWith('beauty.')) {
+      next.splice(idx, 1);
+    } else {
+      next[idx].actions = next[idx].actions.filter((a) => a !== 'READ');
+      if (next[idx].actions.length === 0) next.splice(idx, 1);
+    }
   }
   return next;
 }

@@ -2,6 +2,7 @@
 import { useCallback, useMemo } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { DISCOUNT_LIMITS, USER_ROLES } from '../../core/config/constants';
+import { hasBeautyModuleAction } from '../../services/rbacService';
 
 export const usePermission = () => {
   const { user, hasPermission: contextHasPermission } = useAuth();
@@ -33,6 +34,13 @@ export const usePermission = () => {
     // Default to READ if only module is provided
     return contextHasPermission(moduleOrCode, 'READ');
   }, [user, contextHasPermission]);
+
+  const hasBeautyAction = useCallback((module: string, action: string): boolean => {
+    if (user?.roles?.some(r => r.id === 'admin' || r.name?.toLowerCase() === 'admin')) {
+      return true;
+    }
+    return hasBeautyModuleAction(user?.roles || [], module, action);
+  }, [user]);
 
   const getMaxDiscount = useCallback((): number => {
     if (!user) return 0;
@@ -118,6 +126,7 @@ export const usePermission = () => {
     user,
     permissions: user?.roles?.flatMap(r => r.permissions) || [],
     hasPermission,
+    hasBeautyAction,
     getMaxDiscount,
     canApplyDiscount,
     isRole,
@@ -132,6 +141,7 @@ export const usePermission = () => {
   }), [
     user,
     hasPermission,
+    hasBeautyAction,
     getMaxDiscount,
     canApplyDiscount,
     isRole,

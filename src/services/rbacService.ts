@@ -18,7 +18,11 @@ import {
   RBAC_POS_GRANULAR_ACTIONS,
 } from '../utils/rbacPermissionMap';
 import { isPdksPermissionCode, pdksCodeGrantActions } from './rbac/pdksPermissionCodes';
-import { beautyMenuParentInheritAllowed } from './rbac/beautyMenuPermissionCatalog';
+import {
+  beautyMenuParentInheritAllowed,
+  isBeautyMenuTabPermission,
+  isBeautySurveyPermission,
+} from './rbac/beautyMenuPermissionCatalog';
 
 // ===== TYPES =====
 
@@ -303,6 +307,28 @@ export function hasPermission(
   }
 
   return false;
+}
+
+/**
+ * Güzellik ekran işlemi.
+ * Granüler rolde kayıtlı CREATE/UPDATE/DELETE/EXECUTE aranır.
+ * Eski rolde yalnızca `beauty` okuması varsa menü işlemleri açık kalır; anket ayrıdır.
+ */
+export function hasBeautyModuleAction(
+  userRoles: Role[],
+  module: ModuleId,
+  action: PermissionAction | string,
+): boolean {
+  if (hasPermission(userRoles, module, action)) return true;
+  const mapped = String(action || 'READ').toUpperCase();
+  if (mapped === 'READ' || mapped === 'VIEW') return false;
+  const moduleId = String(module || '');
+  if (isBeautySurveyPermission(moduleId)) return false;
+  if (moduleId !== 'beauty' && !isBeautyMenuTabPermission(moduleId)) return false;
+  if (!beautyMenuParentInheritAllowed(userRoles, moduleId === 'beauty' ? 'beauty.calendar' : moduleId)) {
+    return false;
+  }
+  return hasPermission(userRoles, 'beauty', 'READ');
 }
 
 /**
@@ -601,6 +627,7 @@ export function validateRolePermissions(permissions: Permission[]): {
 export default {
   SYSTEM_ROLES,
   hasPermission,
+  hasBeautyModuleAction,
   getUserPermissions,
   canPerformAction,
   getRoleById,

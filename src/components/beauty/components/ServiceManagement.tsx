@@ -39,6 +39,8 @@ import {
 } from '../beautyServiceCategoryUtils';
 import { formatMoneyAmount } from '../../../utils/formatMoney';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { usePermission } from '../../../shared/hooks/usePermission';
+import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
 import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
 import { toast } from 'sonner';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -110,6 +112,10 @@ const EMPTY_FORM: Partial<BeautyService> = {
 export function ServiceManagement() {
     const { services, specialists, isLoading, error, loadServices, createService, updateService, deleteService, loadSpecialists } = useBeautyStore();
     const { tm } = useLanguage();
+    const { hasBeautyAction } = usePermission();
+    const canCreateService = hasBeautyAction('beauty.services', 'CREATE');
+    const canUpdateService = hasBeautyAction('beauty.services', 'UPDATE');
+    const canDeleteService = hasBeautyAction('beauty.services', 'DELETE');
     const { selectedFirm } = useFirmaDonem();
     const firmNr = String(selectedFirm?.firm_nr || ERP_SETTINGS.firmNr || '001').trim().padStart(3, '0');
     const firmName = String(selectedFirm?.name || '').trim();
@@ -363,6 +369,7 @@ export function ServiceManagement() {
     ]);
 
     const openCreateCategory = (target: 'parent' | 'sub' | 'filter' = 'filter') => {
+        if (!assertBeautyAction(canCreateService, tm)) return;
         if (target === 'sub' && !String(editing.parent_category ?? '').trim()) {
             toast.error(tm('bSelectMainCategoryFirst'));
             return;
@@ -376,6 +383,7 @@ export function ServiceManagement() {
     };
 
     const openEditCategory = (key: string) => {
+        if (!assertBeautyAction(canUpdateService, tm)) return;
         const k = String(key || '').trim();
         if (!k || k === 'all') return;
         const master = findMasterCategory(k);
@@ -443,6 +451,7 @@ export function ServiceManagement() {
     };
 
     const handleDeleteCategory = async (key: string) => {
+        if (!assertBeautyAction(canDeleteService, tm)) return;
         const k = String(key || '').trim();
         if (!k || k === 'all') return;
         const used = services.filter(
@@ -720,12 +729,14 @@ export function ServiceManagement() {
     }, [selectedMain]);
 
     const openCreate = () => {
+        if (!assertBeautyAction(canCreateService, tm)) return;
         setEditing({ ...EMPTY_FORM });
         setIsEdit(false);
         setShowModal(true);
     };
 
     const openEdit = (svc: BeautyService) => {
+        if (!assertBeautyAction(canUpdateService, tm)) return;
         const parentKey = String(svc.parent_category ?? '').trim();
         const leafKey = String(svc.category ?? '').trim();
         setEditing({
@@ -738,6 +749,9 @@ export function ServiceManagement() {
     };
 
     const handleSave = async () => {
+        if (!assertBeautyAction(isEdit ? canUpdateService : canCreateService, tm)) {
+            throw new Error('validation');
+        }
         if (!editing.name?.trim()) {
             toast.error(tm('bFillServiceNameToSave'));
             throw new Error('validation');
@@ -765,6 +779,7 @@ export function ServiceManagement() {
     };
 
     const handleDelete = async (id: string) => {
+        if (!assertBeautyAction(canDeleteService, tm)) return;
         try {
             await deleteService(id);
             toast.success(tm('bServiceDeleted'));
@@ -1135,7 +1150,10 @@ export function ServiceManagement() {
                                 aria-label={tm('bServiceStaffCommissionsOpenAria')}
                             />
                         </Tooltip>
+                        {canUpdateService && (
                         <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openEdit(s)} aria-label={tm('edit')} />
+                        )}
+                        {canDeleteService && (
                         <Popconfirm
                             title={tm('bServiceDeleteConfirm')}
                             okText={tm('delete')}
@@ -1144,11 +1162,12 @@ export function ServiceManagement() {
                         >
                             <Button type="text" size="small" danger icon={<DeleteOutlined />} aria-label={tm('delete')} />
                         </Popconfirm>
+                        )}
                     </Space>
                 ),
             },
         ],
-        [tm, masterLabelByKey],
+        [tm, masterLabelByKey, canUpdateService, canDeleteService],
     );
 
     const definedSubtitle = tm('bServicesPageSubtitle').replace('{n}', String(services.length));
@@ -1219,9 +1238,11 @@ export function ServiceManagement() {
                                 >
                                     Şablon İndir
                                 </Button>
+                                {canCreateService && (
                                 <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
                                     {tm('bNewServiceAdd')}
                                 </Button>
+                                )}
                             </Space>
                         </div>
 
@@ -1409,9 +1430,11 @@ export function ServiceManagement() {
                                                         {error}
                                                     </Typography.Text>
                                                 ) : null}
+                                                {canCreateService && (
                                                 <Button type="primary" className="mt-4" icon={<PlusOutlined />} onClick={openCreate}>
                                                     {tm('bNewServiceAdd')}
                                                 </Button>
+                                                )}
                                             </>
                                         )}
                                     </div>

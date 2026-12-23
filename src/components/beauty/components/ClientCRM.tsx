@@ -15,6 +15,8 @@ import { PercentBodyModal, PercentBodyModalScrollBody } from '../../shared/Perce
 import { DevExDataGrid } from '../../shared/DevExDataGrid';
 import { useBeautyStore } from '../store/useBeautyStore';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { usePermission } from '../../../shared/hooks/usePermission';
+import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
 import { logger } from '../../../services/loggingService';
 import type { BeautyCustomer } from '../../../types/beauty';
 import { beautyService } from '../../../services/beautyService';
@@ -53,6 +55,9 @@ const columnHelper = createColumnHelper<BeautyCustomer>();
 export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
     const { customers, isLoading, loadCustomers, createCustomer, updateCustomer } = useBeautyStore();
     const { tm } = useLanguage();
+    const { hasBeautyAction } = usePermission();
+    const canCreateCustomer = hasBeautyAction('beauty.clients', 'CREATE');
+    const canUpdateCustomer = hasBeautyAction('beauty.clients', 'UPDATE');
     const [activityParam, setActivityParam] = useState<CrmActivityParam>(readCrmActivityParam);
     const [search, setSearch] = useState('');
     const [fileIdRange, setFileIdRange] = useState<FileIdRangeKey>('all');
@@ -121,6 +126,7 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
     }, [mergedCustomers, search, activeFileRange, activityParam]);
 
     const openCreate = () => {
+        if (!assertBeautyAction(canCreateCustomer, tm)) return;
         setEditing(BEAUTY_CUSTOMER_EMPTY_FORM);
         setIsEdit(false);
         setShowModal(true);
@@ -130,6 +136,7 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
     };
 
     const openEdit = (c: BeautyCustomer) => {
+        if (!assertBeautyAction(canUpdateCustomer, tm)) return;
         setEditing({
             ...BEAUTY_CUSTOMER_EMPTY_FORM,
             ...c,
@@ -144,6 +151,9 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
     };
 
     const handleSave = async () => {
+        if (!assertBeautyAction(isEdit ? canUpdateCustomer : canCreateCustomer, tm)) {
+            throw new Error('validation');
+        }
         if (!editing.name?.trim()) {
             toast.error(tm('bFillNameToSave'));
             throw new Error('validation');
@@ -334,6 +344,7 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
                         >
                             <Printer className="w-4 h-4" />
                         </button>
+                        {canUpdateCustomer && (
                         <button
                             type="button"
                             className="p-1.5 text-gray-400 hover:text-violet-700 hover:bg-violet-50 rounded transition-colors"
@@ -346,6 +357,7 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
                         >
                             <Edit className="w-4 h-4" />
                         </button>
+                        )}
                     </div>
                 ),
                 size: 88,
@@ -353,7 +365,7 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
                 enableSorting: false,
             }),
         ],
-        [tm],
+        [tm, canUpdateCustomer],
     );
 
     return (
@@ -399,9 +411,11 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
                                 </Typography.Text>
                             </div>
                         </Space>
+                        {canCreateCustomer && (
                         <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
                             {tm('bNewCustomer')}
                         </Button>
+                        )}
                     </div>
 
                     {selectedCustomers.length > 0 && (

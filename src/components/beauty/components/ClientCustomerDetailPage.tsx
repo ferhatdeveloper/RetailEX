@@ -70,6 +70,8 @@ import { beautySalePocketCollected, beautySaleRemainingCari } from '../../../uti
 import { fetchCurrentAccounts } from '../../../services/api/currentAccounts';
 import { ERP_SETTINGS, getAppDefaultCurrency } from '../../../services/postgres';
 import { toast } from 'sonner';
+import { usePermission } from '../../../shared/hooks/usePermission';
+import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
 import { User, Package } from 'lucide-react';
 import { RetailExFlatModal } from '../../shared/RetailExFlatModal';
 import { BeautyFeedbackSurveyModal } from './BeautyFeedbackSurveyModal';
@@ -311,6 +313,8 @@ type UnifiedHistoryRow =
 export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerDetailPageProps) {
     const { customers, packages, specialists, isLoading, loadCustomers, loadPackages, loadSpecialists, updateCustomer } = useBeautyStore();
     const { tm } = useLanguage();
+    const { hasBeautyAction } = usePermission();
+    const canUpdateCustomer = hasBeautyAction('beauty.clients', 'UPDATE');
     const { selectedFirm } = useFirmaDonem();
     const { format: beautyTimeFormat } = useBeautyTimeFormat();
     const dateLocale = tm('localeCode');
@@ -602,6 +606,7 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
     };
 
     const openEdit = (c: BeautyCustomer) => {
+        if (!assertBeautyAction(canUpdateCustomer, tm)) return;
         setEditing({
             ...c,
             age: parseAgeValue(c.age),
@@ -616,6 +621,9 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
     };
 
     const handleSave = async () => {
+        if (!assertBeautyAction(canUpdateCustomer, tm)) {
+            throw new Error('validation');
+        }
         if (!editing.name?.trim()) {
             toast.error(tm('bFillNameToSave'));
             throw new Error('validation');
@@ -2168,9 +2176,11 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
                                         >
                                             {tm('bPrintPatientFile')}
                                         </Button>
+                                        {canUpdateCustomer && (
                                         <Button type="default" icon={<EditOutlined />} onClick={() => openEdit(selected)}>
                                             {tm('bEditInfo')}
                                         </Button>
+                                        )}
                                     </Space>
                                 </Space>
 

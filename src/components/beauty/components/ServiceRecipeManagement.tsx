@@ -21,6 +21,8 @@ import type { Product } from '../../../core/types';
 import { toast } from 'sonner';
 import { POSProductCatalogModal } from '../../pos/POSProductCatalogModal';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { usePermission } from '../../../shared/hooks/usePermission';
+import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
 
 /** Restoran RecipeManagement ile aynı düzen; veri: beauty_service_consumables + ürün maliyeti */
 type DraftLine = {
@@ -54,6 +56,8 @@ export interface ServiceRecipeManagementProps {
 
 export function ServiceRecipeManagement({ onBack }: ServiceRecipeManagementProps) {
     const { tm } = useLanguage();
+    const { hasBeautyAction } = usePermission();
+    const canUpdateRecipe = hasBeautyAction('beauty.service_recipes', 'UPDATE');
     const { services, loadServices } = useBeautyStore();
     const { products, loadProducts } = useProductStore();
 
@@ -218,6 +222,7 @@ export function ServiceRecipeManagement({ onBack }: ServiceRecipeManagementProps
 
     const handleSave = useCallback(async () => {
         if (!selectedService?.id) return;
+        if (!assertBeautyAction(canUpdateRecipe, tm)) return;
         setSaving(true);
         try {
             const persisted = await beautyService.listServiceConsumables(selectedService.id);
@@ -248,7 +253,7 @@ export function ServiceRecipeManagement({ onBack }: ServiceRecipeManagementProps
         } finally {
             setSaving(false);
         }
-    }, [selectedService, draftLines, productById, refreshRecipeCounts]);
+    }, [selectedService, draftLines, productById, refreshRecipeCounts, canUpdateRecipe, tm]);
 
     saveHandlerRef.current = handleSave;
 

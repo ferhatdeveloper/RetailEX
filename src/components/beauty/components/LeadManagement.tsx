@@ -32,6 +32,8 @@ import {
 } from 'lucide-react';
 import { useBeautyStore } from '../store/useBeautyStore';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { usePermission } from '../../../shared/hooks/usePermission';
+import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
 import { LeadSource, LeadStatus } from '../../../types/beauty';
 import type { BeautyLead } from '../../../types/beauty';
 import {
@@ -85,6 +87,9 @@ const EMPTY_FORM: Partial<BeautyLead> = {
 export function LeadManagement() {
     const { leads, isLoading, loadLeads, createLead, updateLead, convertLead } = useBeautyStore();
     const { tm } = useLanguage();
+    const { hasBeautyAction } = usePermission();
+    const canCreateLead = hasBeautyAction('beauty.leads', 'CREATE');
+    const canUpdateLead = hasBeautyAction('beauty.leads', 'UPDATE');
 
     const SOURCE_CONFIG: Record<string, { label: string; icon: React.ElementType; avatarBg: string; avatarColor: string }> = {
         whatsapp: { ...SOURCE_CONFIG_BASE.whatsapp, label: 'WhatsApp' },
@@ -133,17 +138,20 @@ export function LeadManagement() {
     );
 
     const openCreate = () => {
+        if (!assertBeautyAction(canCreateLead, tm)) return;
         setEditing(EMPTY_FORM);
         setIsEdit(false);
         setShowModal(true);
     };
     const openEdit = (l: BeautyLead) => {
+        if (!assertBeautyAction(canUpdateLead, tm)) return;
         setEditing({ ...l });
         setIsEdit(true);
         setShowModal(true);
     };
 
     const handleSave = async () => {
+        if (!assertBeautyAction(isEdit ? canUpdateLead : canCreateLead, tm)) return;
         if (!editing.name?.trim()) return;
         setSaving(true);
         try {
@@ -156,12 +164,14 @@ export function LeadManagement() {
     };
 
     const handleAdvanceStatus = async (lead: BeautyLead) => {
+        if (!assertBeautyAction(canUpdateLead, tm)) return;
         const cfg = STATUS_CONFIG[lead.status];
         if (!cfg?.next) return;
         await updateLead(lead.id, { ...lead, status: cfg.next });
     };
 
     const handleConvert = async (leadId: string) => {
+        if (!assertBeautyAction(canUpdateLead, tm)) return;
         setConverting(leadId);
         try {
             await convertLead(leadId);
@@ -241,9 +251,11 @@ export function LeadManagement() {
                                 </Typography.Text>
                             </div>
                         </Space>
+                        {canCreateLead && (
                         <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} size="middle">
                             {tm('bLeadCreate')}
                         </Button>
+                        )}
                     </div>
 
                     <div className="border-b px-4 py-3" style={{ borderColor: RETAILEX_BORDER_SUBTLE }}>

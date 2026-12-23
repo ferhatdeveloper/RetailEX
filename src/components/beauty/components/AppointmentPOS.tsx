@@ -99,6 +99,7 @@ import { safeInvoke } from '../../../utils/env';
 import { splitProportionalLineDiscount } from '../../../utils/beautySaleLineDiscount';
 import { buildAppointmentPesinatliContext } from '../../../utils/posPesinatli';
 import { usePermission } from '../../../shared/hooks/usePermission';
+import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
 import { useClinicErpSpecialtyOptional } from '../context/ClinicErpSpecialtyContext';
 import { buildAppointmentProductNotesTag } from '../../../utils/beautyAppointmentProducts';
 import { parseBookingApiError, type BookingApiReasonKey, type BookingFailedStep } from '../../../utils/bookingError';
@@ -458,9 +459,14 @@ export function AppointmentPOS({
     const { tm, language: uiLanguage } = useLanguage();
     const { isMobile } = useResponsive();
     const { selectedFirm } = useFirmaDonem();
-    const { canEditBeautyAppointmentPrice, isAdmin: isAdminPermission } = usePermission();
-    /** Randevu iptal yetkisi — yalnızca admin rolü. Cash/Balance reversal etkisi nedeniyle kısıtlı. */
-    const canCancelAppointment = isAdminPermission();
+    const { canEditBeautyAppointmentPrice, hasBeautyAction } = usePermission();
+    const beautyActionModule = salesMode === 'products_only' ? 'beauty.product_sales' : 'beauty.calendar';
+    const canCreateAppointment = hasBeautyAction(beautyActionModule, 'CREATE');
+    const canUpdateAppointment = hasBeautyAction(beautyActionModule, 'UPDATE');
+    const canDeleteAppointment = hasBeautyAction(beautyActionModule, 'DELETE');
+    const canExecuteAppointment = hasBeautyAction(beautyActionModule, 'EXECUTE');
+    /** Randevu iptali: rolde SİL işaretliyse açılır. */
+    const canCancelAppointment = canDeleteAppointment;
     const clinicSpec = useClinicErpSpecialtyOptional()?.specialty ?? 'beauty_default';
     const isDentalMode = clinicSpec === 'dental';
     const isStandaloneProductSales = salesMode === 'products_only';
@@ -1353,6 +1359,7 @@ export function AppointmentPOS({
     }, [existingAppointment?.id]);
 
     const handleSaveNewCustomer = async () => {
+        if (!assertBeautyAction(hasBeautyAction('beauty.clients', 'CREATE'), tm)) return;
         if (!newCust.name.trim()) return;
         setSavingCust(true);
         try {
@@ -2220,9 +2227,9 @@ export function AppointmentPOS({
 
     const handleUpdateExistingAppointment = async () => {
         if (!existingAppointment?.id || updateExistingBusy) return;
-
         const wantsTerminal =
             aptStatus === AppointmentStatus.CANCELLED || aptStatus === AppointmentStatus.NO_SHOW;
+        if (!assertBeautyAction(wantsTerminal ? canDeleteAppointment : canUpdateAppointment, tm)) return;
         const dbCompleted = appointmentStatusMatches(
             existingAppointment.status,
             AppointmentStatus.COMPLETED,
@@ -2411,6 +2418,7 @@ export function AppointmentPOS({
 
     const runToolbarAppointmentCancel = useCallback(async () => {
         if (!existingAppointment?.id) return;
+        if (!assertBeautyAction(canDeleteAppointment, tm)) return;
         setCancelAptBusy(true);
         try {
             const dayYmd =
@@ -2481,7 +2489,7 @@ export function AppointmentPOS({
         } finally {
             setCancelAptBusy(false);
         }
-    }, [existingAppointment, aptNotes, updateAppointment, tm, aptDate]);
+    }, [existingAppointment, aptNotes, updateAppointment, tm, aptDate, canDeleteAppointment]);
 
     const resolveBeautyCashierName = () => resolveWriteCashierName(currentLoginCashierName());
 
@@ -2632,6 +2640,7 @@ export function AppointmentPOS({
     };
 
     const handleBookOnly = async () => {
+        if (!assertBeautyAction(canCreateAppointment, tm)) return;
         if (isExistingPaidComplete) {
             toast.info(tm('bPaymentAlreadyReceived'));
             return;
@@ -2761,6 +2770,7 @@ export function AppointmentPOS({
 
     /** Randevu Oluştur — eksikleri modalda göster */
     const tryBookAppointment = () => {
+        if (!assertBeautyAction(canCreateAppointment, tm)) return;
         if (bookingBusy || bookingSubmitRef.current) return;
         if (!customer) {
             openBookingBlockModal('customer');
@@ -2782,6 +2792,10 @@ export function AppointmentPOS({
     };
 
     const tryOpenPay = () => {
+        const canPay = existingAppointment?.id
+            ? canExecuteAppointment || canUpdateAppointment
+            : canExecuteAppointment || canCreateAppointment;
+        if (!assertBeautyAction(canPay, tm)) return;
         if (bookingBusy || bookingSubmitRef.current) return;
         if (isExistingPaidComplete) {
             toast.info(tm('bPaymentAlreadyReceived'));
@@ -2805,6 +2819,9 @@ export function AppointmentPOS({
     };
 
     const tryUpdateExistingAppointment = () => {
+        const wantsTerminal =
+            aptStatus === AppointmentStatus.CANCELLED || aptStatus === AppointmentStatus.NO_SHOW;
+        if (!assertBeautyAction(wantsTerminal ? canDeleteAppointment : canUpdateAppointment, tm)) return;
         if (updateExistingBusy || bookingBusy || bookingSubmitRef.current) return;
         if (!existingAppointment?.id) return;
         const terminalFromCompleted =
@@ -4067,7 +4084,7 @@ export function AppointmentPOS({
                                     </button>
                                 ))}
                                 </div>
-                                {isStandaloneProductSales && activeSpecialists.length > 0 && (
+                                {!isMobile && isStandaloneProductSales && activeSpecialists.length > 0 && (
                                     <div
                                         title={tm('bProductSalesStaff')}
                                         style={{
@@ -4149,7 +4166,7 @@ export function AppointmentPOS({
                                         })}
                                     </div>
                                 )}
-                                {!isStandaloneProductSales && tab === 'services' && activeSpecialists.length > 0 && (
+                                {!isMobile && !isStandaloneProductSales && tab === 'services' && activeSpecialists.length > 0 && (
                                     <div
                                         title={`${tm('bDefaultSpecialist')}: ${tm('bDefaultSpecialistHint')}`}
                                         style={{
@@ -4289,6 +4306,115 @@ export function AppointmentPOS({
                                 </button>
                             </div>
                         </div>
+                        {isMobile && activeSpecialists.length > 0 && (isStandaloneProductSales || tab === 'services') && (
+                            <div
+                                title={`${tm('bDefaultSpecialist')}: ${tm('bDefaultSpecialistHint')}`}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    marginTop: 6,
+                                    minWidth: 0,
+                                    width: '100%',
+                                }}
+                            >
+                                <span style={{
+                                    flexShrink: 0,
+                                    fontSize: 10,
+                                    fontWeight: 800,
+                                    letterSpacing: '0.06em',
+                                    textTransform: 'uppercase',
+                                    color: '#6b7280',
+                                }}>
+                                    {tm('bStaffName')}
+                                </span>
+                                <div
+                                    role="listbox"
+                                    aria-label={tm('bDefaultSpecialist')}
+                                    style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                        flex: 1,
+                                        minWidth: 0,
+                                        overflowX: 'auto',
+                                        scrollbarWidth: 'none',
+                                        WebkitOverflowScrolling: 'touch',
+                                        touchAction: 'manipulation',
+                                    }}
+                                >
+                                    <button
+                                        type="button"
+                                        role="option"
+                                        aria-selected={!defaultSpecialistId}
+                                        title={tm('bDefaultSpecialistPlaceholder')}
+                                        onClick={() => clearDefaultSpecialist()}
+                                        style={{
+                                            ...UZMAN_CHIP_TOUCH,
+                                            minWidth: 32,
+                                            minHeight: 32,
+                                            width: 32,
+                                            height: 32,
+                                            padding: 0,
+                                            flexShrink: 0,
+                                            border: !defaultSpecialistId ? 'none' : '1px solid #e5e7eb',
+                                            background: !defaultSpecialistId ? (isStandaloneProductSales ? '#0d9488' : '#7c3aed') : '#f3f4f6',
+                                            color: !defaultSpecialistId ? '#fff' : '#6b7280',
+                                            fontSize: 12,
+                                            lineHeight: 1,
+                                        }}
+                                    >
+                                        —
+                                    </button>
+                                    {activeSpecialists.map(s => {
+                                        const sel = defaultSpecialistId === s.id;
+                                        const staffColor = s.color || (isStandaloneProductSales ? '#0d9488' : '#7c3aed');
+                                        return (
+                                            <button
+                                                key={s.id}
+                                                type="button"
+                                                role="option"
+                                                aria-selected={sel}
+                                                title={s.name}
+                                                onClick={() => pickDefaultSpecialist(s.id)}
+                                                style={{
+                                                    ...UZMAN_CHIP_TOUCH,
+                                                    minHeight: 32,
+                                                    minWidth: 0,
+                                                    padding: '0 10px',
+                                                    flexShrink: 0,
+                                                    justifyContent: 'flex-start',
+                                                    gap: 6,
+                                                    border: sel ? 'none' : `1.5px solid ${staffColor}`,
+                                                    background: sel ? staffColor : '#f8fafc',
+                                                    color: sel ? '#fff' : '#374151',
+                                                    fontSize: 12,
+                                                    fontWeight: sel ? 800 : 700,
+                                                    whiteSpace: 'nowrap',
+                                                }}
+                                            >
+                                                <span style={{
+                                                    width: 18,
+                                                    height: 18,
+                                                    borderRadius: 6,
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    background: sel ? 'rgba(255,255,255,0.22)' : `${staffColor}22`,
+                                                    color: sel ? '#fff' : staffColor,
+                                                    fontSize: 9,
+                                                    fontWeight: 800,
+                                                    flexShrink: 0,
+                                                }}>
+                                                    {specInitials(s.name)}
+                                                </span>
+                                                {s.name}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
                         {tab === 'services' && !useCategorySidebar && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 6 : 8, marginTop: isMobile ? 6 : 8 }}>
                                 <div

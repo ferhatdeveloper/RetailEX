@@ -12,6 +12,8 @@ import { PercentBodyModal, PercentBodyModalScrollBody } from '@/components/share
 import { useBeautyStore } from '../store/useBeautyStore';
 import { beautyService } from '../../../services/beautyService';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { usePermission } from '../../../shared/hooks/usePermission';
+import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
 import type { BeautyPackage } from '../../../types/beauty';
 import { formatMoneyAmount } from '../../../utils/formatMoney';
 
@@ -37,6 +39,10 @@ export function PackageManagement() {
         loadPackageCommissions,
     } = useBeautyStore();
     const { tm } = useLanguage();
+    const { hasBeautyAction } = usePermission();
+    const canCreatePackage = hasBeautyAction('beauty.packages', 'CREATE');
+    const canUpdatePackage = hasBeautyAction('beauty.packages', 'UPDATE');
+    const canDeletePackage = hasBeautyAction('beauty.packages', 'DELETE');
 
     // ----- Paket bilgi modalı (Adım A) -----
     const [infoModalOpen, setInfoModalOpen] = useState(false);
@@ -67,11 +73,13 @@ export function PackageManagement() {
 
     // ----- Paket bilgi modalı açıcılar -----
     const openCreateInfo = () => {
+        if (!assertBeautyAction(canCreatePackage, tm)) return;
         setInfoForm(EMPTY_FORM);
         setInfoIsEdit(false);
         setInfoModalOpen(true);
     };
     const openEditInfo = (pkg: BeautyPackage) => {
+        if (!assertBeautyAction(canUpdatePackage, tm)) return;
         setInfoForm({ ...pkg });
         setInfoIsEdit(true);
         setInfoModalOpen(true);
@@ -79,6 +87,7 @@ export function PackageManagement() {
 
     // ----- Adım A: Paket bilgi kaydet -----
     const handleSaveInfo = async () => {
+        if (!assertBeautyAction(infoIsEdit ? canUpdatePackage : canCreatePackage, tm)) return;
         if (!infoForm.name?.trim()) return;
         setInfoSaving(true);
         try {
@@ -162,6 +171,7 @@ let suggested = pct;
     };
 
     const handleDelete = async (id: string) => {
+        if (!assertBeautyAction(canDeletePackage, tm)) return;
         if (deleteBusy) return;
         const ctrl = new AbortController();
         deleteAbortRef.current = ctrl;
@@ -222,12 +232,14 @@ let suggested = pct;
                         </p>
                     </div>
                 </div>
+                {canCreatePackage && (
                 <Button
                     onClick={openCreateInfo}
                     className="h-10 rounded-xl px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold gap-2 shadow-lg shadow-indigo-600/20 active:scale-95 transition-all"
                 >
                     <Plus size={18} /> {tm('bPackageCreate')}
                 </Button>
+                )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
@@ -237,6 +249,7 @@ let suggested = pct;
                     <div className="flex flex-col items-center justify-center h-40 gap-3 text-slate-400">
                         <Package size={40} />
                         <p className="text-sm font-medium">{tm('bNoPackages')}</p>
+                        {canCreatePackage && (
                         <Button
                             onClick={openCreateInfo}
                             variant="outline"
@@ -244,6 +257,7 @@ let suggested = pct;
                         >
                             <Plus size={16} className="mr-2" /> {tm('bCreateFirstPackage')}
                         </Button>
+                        )}
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -254,13 +268,13 @@ let suggested = pct;
                             return (
                                 <Card
                                     key={pkg.id}
-                                    onClick={() => openEditInfo(pkg)}
+                                    onClick={() => { if (canUpdatePackage) openEditInfo(pkg); }}
                                     role="button"
                                     tabIndex={0}
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter' || e.key === ' ') {
                                             e.preventDefault();
-                                            openEditInfo(pkg);
+                                            if (canUpdatePackage) openEditInfo(pkg);
                                         }
                                     }}
                                     className="group overflow-hidden rounded-[2rem] border-slate-200 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer"
@@ -278,6 +292,7 @@ let suggested = pct;
                                                 </Badge>
                                             ) : <span />}
                                             <div className="flex gap-1">
+                                                {canUpdatePackage && (
                                                 <button
                                                     onClick={(e) => { e.stopPropagation(); openEditInfo(pkg); }}
                                                     className="p-1.5 bg-white/20 rounded-lg hover:bg-white/30 transition"
@@ -285,6 +300,8 @@ let suggested = pct;
                                                 >
                                                     <Edit2 size={14} />
                                                 </button>
+                                                )}
+                                                {canDeletePackage && (
                                                 <button
                                                     onClick={(e) => { e.stopPropagation(); setDeleteConfirm(pkg.id); }}
                                                     className="p-1.5 bg-white/20 rounded-lg hover:bg-red-500/50 transition"
@@ -292,6 +309,7 @@ let suggested = pct;
                                                 >
                                                     <Trash2 size={14} />
                                                 </button>
+                                                )}
                                             </div>
                                         </div>
                                         <div className="relative z-10">
@@ -436,6 +454,7 @@ let suggested = pct;
                         })}
 
                         {/* Yeni paket kutusu */}
+                        {canCreatePackage && (
                         <div
                             onClick={openCreateInfo}
                             className="bg-gray-50 rounded-[2rem] border-4 border-dashed border-gray-200 flex flex-col items-center justify-center p-8 text-gray-400 hover:border-indigo-300 hover:bg-indigo-50/30 transition-all cursor-pointer group min-h-[260px]"
@@ -447,6 +466,7 @@ let suggested = pct;
                                 {tm('bDefineNewPackage')}
                             </p>
                         </div>
+                        )}
                     </div>
                 )}
             </div>

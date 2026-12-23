@@ -6,6 +6,8 @@ import { BeautySpecialist } from '../../../types/beauty';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { usePermission } from '../../../shared/hooks/usePermission';
+import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
 import { DevExDataGrid } from '../../shared/DevExDataGrid';
 import { PercentBodyModal, PercentBodyModalScrollBody } from '../../shared/PercentBodyModal';
 import '../ClinicStyles.css';
@@ -23,6 +25,9 @@ const EMPTY_FORM: Partial<BeautySpecialist> = {
 
 export function StaffManagement() {
     const { tm, language } = useLanguage();
+    const { hasBeautyAction } = usePermission();
+    const canCreateStaff = hasBeautyAction('beauty.staff', 'CREATE');
+    const canUpdateStaff = hasBeautyAction('beauty.staff', 'UPDATE');
     const { specialists, isLoading, loadSpecialists, createSpecialist, updateSpecialist, toggleSpecialist } = useBeautyStore();
     const [showModal, setShowModal] = useState(false);
     const [editing, setEditing] = useState<Partial<BeautySpecialist>>(EMPTY_FORM);
@@ -33,10 +38,17 @@ export function StaffManagement() {
 
     useEffect(() => { loadSpecialists(); }, []);
 
-    const openCreate = () => { setEditing({ ...EMPTY_FORM }); setIsEdit(false); setShowModal(true); };
-    const openEdit = useCallback((staff: BeautySpecialist) => { setEditing({ ...staff }); setIsEdit(true); setShowModal(true); }, []);
+    const openCreate = () => {
+        if (!assertBeautyAction(canCreateStaff, tm)) return;
+        setEditing({ ...EMPTY_FORM }); setIsEdit(false); setShowModal(true);
+    };
+    const openEdit = useCallback((staff: BeautySpecialist) => {
+        if (!assertBeautyAction(canUpdateStaff, tm)) return;
+        setEditing({ ...staff }); setIsEdit(true); setShowModal(true);
+    }, [canUpdateStaff, tm]);
 
     const handleSave = async () => {
+        if (!assertBeautyAction(isEdit ? canUpdateStaff : canCreateStaff, tm)) return;
         if (!editing.name?.trim()) return;
         setSaving(true);
         try {
@@ -47,8 +59,9 @@ export function StaffManagement() {
     };
 
     const handleToggle = useCallback(async (staff: BeautySpecialist) => {
+        if (!assertBeautyAction(canUpdateStaff, tm)) return;
         await toggleSpecialist(staff.id, !staff.is_active);
-    }, [toggleSpecialist]);
+    }, [toggleSpecialist, canUpdateStaff, tm]);
 
     const columns = useMemo<ColumnDef<BeautySpecialist, unknown>[]>(() => [
         {
@@ -118,6 +131,7 @@ export function StaffManagement() {
             enableColumnFilter: false,
             cell: ({ row }) => (
                 <div className="flex justify-end gap-1">
+                    {canUpdateStaff && (
                     <button
                         type="button"
                         onClick={(e) => {
@@ -129,6 +143,8 @@ export function StaffManagement() {
                     >
                         <Edit2 size={14} />
                     </button>
+                    )}
+                    {canUpdateStaff && (
                     <button
                         type="button"
                         onClick={(e) => {
@@ -140,10 +156,11 @@ export function StaffManagement() {
                     >
                         {row.original.is_active ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
                     </button>
+                    )}
                 </div>
             ),
         },
-    ], [tm, locale, openEdit, handleToggle]);
+    ], [tm, locale, openEdit, handleToggle, canUpdateStaff]);
 
     return (
         <div className="flex h-full min-h-0 flex-col gap-4 bg-gray-50 p-4 sm:p-6">
@@ -156,6 +173,7 @@ export function StaffManagement() {
                             : tm('bStaffRegisteredCount').replace('{n}', String(specialists.length))}
                     </p>
                 </div>
+                {canCreateStaff && (
                 <Button
                     onClick={openCreate}
                     className="bg-purple-600 hover:bg-purple-700 text-white font-bold px-6 py-6 rounded-2xl shadow-lg shadow-purple-600/20 active:scale-95 transition-all flex items-center gap-2"
@@ -163,6 +181,7 @@ export function StaffManagement() {
                     <Plus size={20} />
                     <span className="uppercase">{tm('bAddNewStaff')}</span>
                 </Button>
+                )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 shrink-0">
@@ -212,7 +231,7 @@ export function StaffManagement() {
                     height="calc(100vh - 320px)"
                     onRefresh={() => loadSpecialists()}
                     refreshing={isLoading}
-                    onRowDoubleClick={(row) => openEdit(row)}
+                    onRowDoubleClick={(row) => { if (canUpdateStaff) openEdit(row); }}
                     getRowClassName={(row) => (row.is_active ? undefined : 'opacity-70')}
                     className="[&_th]:text-sm [&_th]:font-semibold [&_td]:py-3"
                 />
