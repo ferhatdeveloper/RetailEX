@@ -17,6 +17,12 @@ import {
     resolveBeautyAppointmentId,
 } from '../utils/appointmentInsertConflict';
 import { appointmentIdsClosedByServiceSale } from '../utils/beautyPosCheckoutStatus';
+import {
+    appointmentPaymentCollected,
+    saleLinkedAppointmentIds,
+    unpaidDeleteSaleCollected,
+    type UnpaidAppointmentSaleRow,
+} from '../utils/beautyUnpaidAppointmentDelete';
 import { completeLinkedReservationsForGreen as syncLinkedReservationGreenStatus } from './beautyReservationStatusSync';
 import { postgres, ERP_SETTINGS } from './postgres';
 import {
@@ -3914,6 +3920,278 @@ export const beautyService = {
                 console.warn('[updateAppointment] appendReservationHizmetiLine failed:', e);
             }
         }
+    },
+
+    /**
+     * Ödeme alınmamış kayıtlı randevu satırlarını tamamen siler.
+     * Peşinat, kalan tahsilat veya ödenmiş fiş varsa hata verir; kasa/cari yazılmaz.
+     */
+    async deleteUnpaidAppointments(
+        appointmentIds: string[],
+        opts?: { remainingAppointmentIds?: string[] },
+    ): Promise<{ deletedIds: string[] }> {
+        const ids = [...new Set(
+            (appointmentIds || [])
+                .map((id) => String(id || '').trim())
+                .filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)),
+        )];
+        if (ids.length === 0) return { deletedIds: [] };
+        const remainingIds = [...new Set(
+            (opts?.remainingAppointmentIds || [])
+                .map((id) => String(id || '').trim())
+                .filter((id) => id.length > 0),
+        )];
+        const remainingSet = new Set(remainingIds.map((id) => id.toLowerCase()));
+        const deleteSet = new Set(ids.map((id) => id.toLowerCase()));
+
+        const aptTable = postgres.getMovementTableName('beauty_appointments', 'beauty');
+        const salesT = postgres.getMovementTableName('beauty_sales', 'beauty');
+        const saleItemsT = postgres.getMovementTableName('beauty_sale_items', 'beauty');
+        const paymentsT = postgres.getMovementTableName('beauty_appointment_payments', 'beauty');
+        const fn = erpFirmNrForRow();
+        const pn = erpPeriodNrForRow();
+
+        type AptMoneyRow = {
+            id: string;
+            status?: string | null;
+            deposit_amount?: number | string | null;
+            remainder_paid_amount?: number | string | null;
+            deposit_sale_id?: string | null;
+            remainder_sale_id?: string | null;
+        };
+        type PayRow = { appointment_id?: string | null; amount?: number | string | null };
+        type SaleRow = UnpaidAppointmentSaleRow & { id?: string | null };
+
+        let aptRows: AptMoneyRow[] = [];
+        let payRows: PayRow[] = [];
+        let saleRows: SaleRow[] = [];
+
+        if (shouldUseTenantPostgrestApi()) {
+            const { postgrest } = await import('./api/postgrestClient');
+            const idFilter = `in.(${ids.join(',')})`;
+            const loaded = await postgrest.get<AptMoneyRow[]>(
+                `/rex_${fn}_${pn}_beauty_appointments`,
+                {
+                    select: 'id,status,deposit_amount,remainder_paid_amount,deposit_sale_id,remainder_sale_id',
+                    id: idFilter,
+                    limit: 200,
+                },
+                { schema: 'beauty' },
+            );
+            aptRows = Array.isArray(loaded) ? loaded : [];
+            try {
+                const pays = await postgrest.get<PayRow[]>(
+                    `/rex_${fn}_${pn}_beauty_appointment_payments`,
+                    {
+                        select: 'appointment_id,amount',
+                        appointment_id: idFilter,
+                        limit: 500,
+                    },
+                    { schema: 'beauty' },
+                );
+                payRows = Array.isArray(pays) ? pays : [];
+            } catch {
+                payRows = [];
+            }
+            const saleById = new Map<string, SaleRow>();
+            const pullSales = async (filter: Record<string, string>) => {
+                const part = await postgrest.get<Array<Record<string, unknown>>>(
+                    `/rex_${fn}_${pn}_beauty_sales`,
+                    {
+                        select: 'id,linked_appointment_id,is_deposit,paid_amount,total,payment_status,notes',
+                        ...filter,
+                        limit: 200,
+                    },
+                    { schema: 'beauty' },
+                );
+                for (const row of Array.isArray(part) ? part : []) {
+                    const sid = String(row.id ?? '').trim();
+                    if (!sid) continue;
+                    saleById.set(sid, {
+                        id: sid,
+                        linkedAppointmentId: row.linked_appointment_id == null ? '' : String(row.linked_appointment_id),
+                        isDeposit: row.is_deposit === true,
+                        paidAmount: Number(row.paid_amount) || 0,
+                        total: Number(row.total) || 0,
+                        paymentStatus: row.payment_status == null ? '' : String(row.payment_status),
+                        notes: row.notes == null ? '' : String(row.notes),
+                    });
+                }
+            };
+            await pullSales({ linked_appointment_id: idFilter });
+            for (const id of ids) {
+                try {
+                    await pullSales({ notes: `like.*rex_appt:${id}*` });
+                } catch {
+                    // notes süzgeci bazı tenantlarda yoksa bağlı kolon yeter
+                }
+            }
+            saleRows = [...saleById.values()];
+        } else {
+            const loaded = await postgres.query<AptMoneyRow>(
+                `SELECT id::text AS id,
+                        status,
+                        COALESCE(deposit_amount, 0) AS deposit_amount,
+                        COALESCE(remainder_paid_amount, 0) AS remainder_paid_amount,
+                        deposit_sale_id::text AS deposit_sale_id,
+                        remainder_sale_id::text AS remainder_sale_id
+                   FROM ${aptTable}
+                  WHERE id = ANY($1::uuid[])`,
+                [ids],
+            );
+            aptRows = loaded.rows || [];
+            try {
+                const pays = await postgres.query<PayRow>(
+                    `SELECT appointment_id::text AS appointment_id, COALESCE(amount, 0) AS amount
+                       FROM ${paymentsT}
+                      WHERE appointment_id = ANY($1::uuid[])`,
+                    [ids],
+                );
+                payRows = pays.rows || [];
+            } catch {
+                payRows = [];
+            }
+            const sales = await postgres.query<Record<string, unknown>>(
+                `SELECT id::text AS id,
+                        linked_appointment_id::text AS linked_appointment_id,
+                        COALESCE(is_deposit, false) AS is_deposit,
+                        COALESCE(paid_amount, 0) AS paid_amount,
+                        COALESCE(total, 0) AS total,
+                        COALESCE(payment_status, '') AS payment_status,
+                        COALESCE(notes, '') AS notes
+                   FROM ${salesT}
+                  WHERE linked_appointment_id = ANY($1::uuid[])
+                     OR EXISTS (
+                          SELECT 1
+                            FROM unnest($1::uuid[]) AS probe(id)
+                           WHERE COALESCE(${salesT}.notes, '') LIKE '%rex_appt:' || probe.id::text || '%'
+                     )`,
+                [ids],
+            );
+            saleRows = (sales.rows || []).map((row) => ({
+                id: String(row.id ?? ''),
+                linkedAppointmentId: String(row.linked_appointment_id ?? ''),
+                isDeposit: row.is_deposit === true,
+                paidAmount: Number(row.paid_amount) || 0,
+                total: Number(row.total) || 0,
+                paymentStatus: String(row.payment_status ?? ''),
+                notes: String(row.notes ?? ''),
+            }));
+        }
+
+        if (aptRows.some((row) => appointmentPaymentCollected(row))) {
+            throw new Error('UNPAID_APPOINTMENT_PAYMENT_COLLECTED');
+        }
+        if (payRows.some((row) => Math.abs(Number(row.amount) || 0) > 0.004)) {
+            throw new Error('UNPAID_APPOINTMENT_PAYMENT_COLLECTED');
+        }
+        if (saleRows.some((sale) => unpaidDeleteSaleCollected(sale))) {
+            throw new Error('UNPAID_APPOINTMENT_PAYMENT_COLLECTED');
+        }
+
+        const unpaidSaleIds = saleRows
+            .filter((sale) => {
+                const links = saleLinkedAppointmentIds(sale);
+                const hitsDelete = links.some((id) => deleteSet.has(id.toLowerCase()));
+                if (!hitsDelete) return false;
+                const hitsRemaining = links.some((id) => remainingSet.has(id.toLowerCase()));
+                return !hitsRemaining;
+            })
+            .map((sale) => String(sale.id ?? '').trim())
+            .filter(Boolean);
+
+        const childTables = [
+            'beauty_sessions',
+            'beauty_session_logs',
+            'beauty_device_usage',
+            'beauty_consumable_usage_log',
+            'beauty_clinical_notes',
+            'beauty_patient_photos',
+            'beauty_customer_feedback',
+            'beauty_consent_submissions',
+        ];
+
+        if (shouldUseTenantPostgrestApi()) {
+            const { postgrest } = await import('./api/postgrestClient');
+            if (unpaidSaleIds.length > 0) {
+                const saleFilter = `in.(${unpaidSaleIds.join(',')})`;
+                try {
+                    await postgrest.delete(
+                        `/rex_${fn}_${pn}_beauty_sale_items?sale_id=${saleFilter}`,
+                        { schema: 'beauty', prefer: 'return=minimal' },
+                    );
+                } catch {
+                    // kalem tablosu yoksa fiş silmeye devam
+                }
+                await postgrest.delete(
+                    `/rex_${fn}_${pn}_beauty_sales?id=${saleFilter}`,
+                    { schema: 'beauty', prefer: 'return=minimal' },
+                );
+            }
+            const aptFilter = `in.(${ids.join(',')})`;
+            try {
+                await postgrest.delete(
+                    `/rex_${fn}_${pn}_beauty_appointment_payments?appointment_id=${aptFilter}`,
+                    { schema: 'beauty', prefer: 'return=minimal' },
+                );
+            } catch {
+                // audit tablosu yoksa randevu yine silinir
+            }
+            for (const table of childTables) {
+                try {
+                    await postgrest.delete(
+                        `/rex_${fn}_${pn}_${table}?appointment_id=${aptFilter}`,
+                        { schema: 'beauty', prefer: 'return=minimal' },
+                    );
+                } catch {
+                    // bağlı tablo yoksa devam
+                }
+            }
+            await postgrest.delete(
+                `/rex_${fn}_${pn}_beauty_appointments?id=${aptFilter}`,
+                { schema: 'beauty', prefer: 'return=minimal' },
+            );
+        } else {
+            if (unpaidSaleIds.length > 0) {
+                try {
+                    await postgres.query(
+                        `DELETE FROM ${saleItemsT} WHERE sale_id = ANY($1::uuid[])`,
+                        [unpaidSaleIds],
+                    );
+                } catch {
+                    // kalem tablosu yoksa fiş silmeye devam
+                }
+                await postgres.query(
+                    `DELETE FROM ${salesT} WHERE id = ANY($1::uuid[])`,
+                    [unpaidSaleIds],
+                );
+            }
+            try {
+                await postgres.query(
+                    `DELETE FROM ${paymentsT} WHERE appointment_id = ANY($1::uuid[])`,
+                    [ids],
+                );
+            } catch {
+                // audit tablosu yoksa randevu yine silinir
+            }
+            for (const table of childTables) {
+                try {
+                    const childT = postgres.getMovementTableName(table, 'beauty');
+                    await postgres.query(
+                        `DELETE FROM ${childT} WHERE appointment_id = ANY($1::uuid[])`,
+                        [ids],
+                    );
+                } catch {
+                    // bağlı tablo yoksa devam
+                }
+            }
+            await postgres.query(
+                `DELETE FROM ${aptTable} WHERE id = ANY($1::uuid[])`,
+                [ids],
+            );
+        }
+
+        return { deletedIds: ids };
     },
 
     /**

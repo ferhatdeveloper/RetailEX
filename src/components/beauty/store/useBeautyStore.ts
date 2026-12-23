@@ -130,6 +130,10 @@ interface BeautyState {
     createAppointment:      (data: Partial<BeautyAppointment>) => Promise<string>;
     updateAppointment:      (id: string, data: Partial<BeautyAppointment>) => Promise<void>;
     updateAppointmentStatus:(id: string, status: AppointmentStatus) => Promise<void>;
+    deleteUnpaidAppointments: (
+        ids: string[],
+        opts?: { remainingAppointmentIds?: string[] },
+    ) => Promise<string[]>;
 
     // Specialist actions
     loadSpecialists:    () => Promise<void>;
@@ -270,6 +274,23 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
             else await get().loadAppointments(formatLocalYmd(new Date()));
         } catch (e: any) {
             logger.crudError('BeautyStore', 'updateAppointmentStatus', e, { id, status });
+            throw e;
+        }
+    },
+
+    deleteUnpaidAppointments: async (ids, opts) => {
+        try {
+            const result = await beautyService.deleteUnpaidAppointments(ids, opts);
+            const deleted = new Set((result.deletedIds || []).map((id) => String(id)));
+            set((state) => ({
+                appointments: state.appointments.filter((row) => !deleted.has(String(row.id ?? ''))),
+            }));
+            const r = get().lastAppointmentRange;
+            if (r) await get().loadAppointmentsInRange(r.start, r.end);
+            else await get().loadAppointments(formatLocalYmd(new Date()));
+            return result.deletedIds;
+        } catch (e: any) {
+            logger.crudError('BeautyStore', 'deleteUnpaidAppointments', e, { ids });
             throw e;
         }
     },

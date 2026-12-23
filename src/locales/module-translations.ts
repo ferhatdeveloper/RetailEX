@@ -9608,6 +9608,18 @@ export const moduleTranslations: Record<string, Record<Language, string>> = {
   bAppointmentNo: { tr: 'Randevu No', en: 'Appointment No', ar: 'رقم الموعد', ku: 'ژمارەی ژماون' },
   bAppointmentUpdateSaving: { tr: 'Kaydediliyor…', en: 'Saving…', ar: 'جارٍ الحفظ…', ku: 'پاشەکەوت…' },
   bAppointmentUpdatedOk: { tr: 'Randevu güncellendi.', en: 'Appointment updated.', ar: 'تم تحديث الموعد.', ku: 'ژماون نوێکرایەوە.' },
+  bUnpaidAppointmentDeletedOk: {
+    tr: 'Ödeme alınmamış randevu silindi.',
+    en: 'Unpaid appointment deleted.',
+    ar: 'تم حذف الموعد غير المدفوع.',
+    ku: 'ژماونی پارەنەدراو سڕایەوە.',
+  },
+  bUnpaidAppointmentDeleteBlocked: {
+    tr: 'Ödeme alınmış hizmet silinemez. İptal yolunu kullanın.',
+    en: 'A paid service cannot be deleted. Use cancel instead.',
+    ar: 'لا يمكن حذف خدمة تم دفعها. استخدم الإلغاء.',
+    ku: 'خزمەتگوزاری پارەدراو ناسڕدرێتەوە. هەڵوەشاندنەوە بەکاربهێنە.',
+  },
   bAptCancelToolbarBtn: {
     tr: 'İptal et',
     en: 'Cancel',

@@ -81,6 +81,10 @@ import {
 } from '../../../utils/beautyPosOpening';
 import { beautyCancelTargets } from '../../../utils/beautyAppointmentCancel';
 import {
+    unpaidVisitAppointmentIdsToDelete,
+    visitPaymentCollected,
+} from '../../../utils/beautyUnpaidAppointmentDelete';
+import {
     appointmentFormTotal,
     appointmentRemainingAfterDeposit,
     appointmentReservationField,
@@ -453,7 +457,7 @@ export function AppointmentPOS({
     const {
         services, packages, specialists, customers, devices, appointments,
         loadServices, loadPackages, loadSpecialists, loadCustomers, loadDevices,
-        createAppointment, updateAppointment, loadAppointmentsInRange,
+        createAppointment, updateAppointment, deleteUnpaidAppointments, loadAppointmentsInRange,
     } = useBeautyStore();
     const { products, loadProducts } = useProductStore();
     const { tm, language: uiLanguage } = useLanguage();
@@ -808,6 +812,9 @@ export function AppointmentPOS({
     const bookingSubmitRef = useRef(false);
     /** Güncellemede yeni satırın uid → randevu id. İkinci kayıt aynı satırı çoğaltmaz. */
     const createdLineIdsRef = useRef<Map<string, string>>(new Map());
+    /** Açılışta yüklenen ziyaret randevu id'leri. Sepetten silinen satırın kimliği burada kalır. */
+    const openedVisitAppointmentIdsRef = useRef<string[]>([]);
+    const openedVisitAppointmentsRef = useRef<BeautyAppointment[]>([]);
     const checkoutSubmitRef = useRef(false);
     /** Bu ödemede cari avans zaten yazıldıysa ikinci 20.000 nakdi kesilmez. */
     const checkoutAdvanceAmountRef = useRef(0);
@@ -1168,6 +1175,8 @@ export function AppointmentPOS({
             setVisitStoredDeposits([]);
             setVisitSourceAmount(null);
             createdLineIdsRef.current = new Map();
+            openedVisitAppointmentIdsRef.current = [];
+            openedVisitAppointmentsRef.current = [];
             return;
         }
         if (hydratedAppointmentId === existingAppointment.id) return;
@@ -1175,6 +1184,8 @@ export function AppointmentPOS({
         setVisitStoredDeposits([]);
         setVisitSourceAmount(null);
         createdLineIdsRef.current = new Map();
+        openedVisitAppointmentIdsRef.current = [];
+        openedVisitAppointmentsRef.current = [];
 
         const primary = existingAppointment;
         let cancelled = false;
@@ -1203,6 +1214,10 @@ export function AppointmentPOS({
                     appointmentStatusMatches(s.status, AppointmentStatus.NO_SHOW)
                 ),
             );
+            openedVisitAppointmentsRef.current = activeOpened;
+            openedVisitAppointmentIdsRef.current = activeOpened
+                .map((row) => String(row.id ?? '').trim())
+                .filter(Boolean);
             if (appointmentStatusMatches(primary.status, AppointmentStatus.CANCELLED) ||
                 appointmentStatusMatches(primary.status, AppointmentStatus.NO_SHOW)) {
                 if (!cancelled) {
@@ -1796,6 +1811,23 @@ export function AppointmentPOS({
         }
         return appointmentStatusMatches(existingAppointment.status, AppointmentStatus.COMPLETED);
     }, [existingAppointment?.id, existingAppointment?.status, aptStatus]);
+    const visitLooksUnpaid = !visitPaymentCollected(
+        openedVisitAppointmentsRef.current.length > 0
+            ? openedVisitAppointmentsRef.current
+            : existingAppointment
+                ? [existingAppointment]
+                : [],
+    ) && storedReservation <= 0.004;
+    const canHardDeleteEmptyUnpaidVisit = Boolean(
+        existingAppointment?.id &&
+        customer &&
+        billableCart.length === 0 &&
+        visitLooksUnpaid &&
+        !isExistingPaidComplete &&
+        !appointmentStatusMatches(existingAppointment.status, AppointmentStatus.PRE_PAID) &&
+        !appointmentStatusMatches(existingAppointment.status, AppointmentStatus.COMPLETED),
+    );
+    const canClickExistingUpdate = canSave || canHardDeleteEmptyUnpaidVisit;
     const serviceLines = useMemo(() => billableCart.filter(l => l.type === 'service'), [billableCart]);
     const productLines = useMemo(() => billableCart.filter(l => l.type === 'product'), [billableCart]);
     /** Hizmet veya ürün sekmesinden seçilen satırlar randevu oluşturabilir (paket ve depozito hariç). */
@@ -2273,7 +2305,24 @@ export function AppointmentPOS({
         const isCancellingWithDeposit =
             aptStatus === AppointmentStatus.CANCELLED &&
             (Number(existingAppointment.deposit_amount) || 0) > 0;
-        if (!canSave && !isCancellingWithDeposit) return;
+        if (!canSave && !isCancellingWithDeposit && !canHardDeleteEmptyUnpaidVisit) return;
+        const visitIdsForDelete = openedVisitAppointmentIdsRef.current.length > 0
+            ? openedVisitAppointmentIdsRef.current
+            : [String(existingAppointment.id)];
+        const visitRowsForDelete = openedVisitAppointmentsRef.current.length > 0
+            ? openedVisitAppointmentsRef.current
+            : [existingAppointment];
+        const unpaidVisitForDelete = visitLooksUnpaid && !visitPaymentCollected(visitRowsForDelete);
+        const keptGuessIds = appointmentBookLines
+            .map((line) => String(line.appointment_id ?? '').trim() || createdLineIdsRef.current.get(line.uid) || '')
+            .filter(Boolean);
+        const pendingDeleteIds = unpaidVisitAppointmentIdsToDelete(visitIdsForDelete, keptGuessIds);
+        const wantsUnpaidHardDelete =
+            unpaidVisitForDelete &&
+            (canHardDeleteEmptyUnpaidVisit || pendingDeleteIds.length > 0) &&
+            aptStatus !== AppointmentStatus.CANCELLED &&
+            aptStatus !== AppointmentStatus.NO_SHOW;
+        if (wantsUnpaidHardDelete && !assertBeautyAction(canDeleteAppointment, tm)) return;
         if (appointmentBookLines.length > 0 && !allBookLinesStaffed) {
             openBookingBlockModal('staff');
             return;
@@ -2295,6 +2344,12 @@ export function AppointmentPOS({
                 appointmentBookLines.length > 0 &&
                 aptStatus !== AppointmentStatus.CANCELLED &&
                 aptStatus !== AppointmentStatus.NO_SHOW;
+            if (!keepVisit && canHardDeleteEmptyUnpaidVisit) {
+                await deleteUnpaidAppointments(visitIdsForDelete);
+                toast.success(tm('bUnpaidAppointmentDeletedOk'));
+                onBack?.();
+                return;
+            }
             const statusForLines =
                 postReservation &&
                 keepVisit &&
@@ -2303,18 +2358,11 @@ export function AppointmentPOS({
                     : aptStatus;
             const existingGroup = String(existingAppointment.sale_group_id ?? '').trim();
             const groupId = existingGroup || String(existingAppointment.id);
-            const primaryLine =
-                appointmentBookLines.find((line) => String(line.appointment_id ?? '').trim() === String(existingAppointment.id))
-                ?? appointmentBookLines[0];
-            const primaryQty = Math.max(1, Number(primaryLine?.qty ?? 1));
-            const primaryTotal = primaryLine
-                ? Number(primaryLine.unit_price ?? 0) * primaryQty
-                : total;
             const createdIds: string[] = [];
+            const createdByUid = new Map<string, string>();
             if (keepVisit) {
                 const baseStart = hhmmToMin(safeTimeHHmm(aptTime)) ?? 9 * 60;
                 const perStaffOffset = new Map<string, number>();
-                const createdByUid = new Map<string, string>();
                 for (const line of appointmentBookLines) {
                     const sid = String(line.staff_id ?? '').trim();
                     const lineQty = Math.max(1, Number(line.qty ?? 1));
@@ -2355,16 +2403,60 @@ export function AppointmentPOS({
                         return linked ? { ...line, appointment_id: linked } : line;
                     }));
                 }
-                const siblingIds = appointmentBookLines
-                    .map((line) => String(line.appointment_id ?? '').trim())
-                    .filter((id) => id.length > 0 && id !== existingAppointment.id);
-                if (siblingIds.length > 0 && (createdIds.length > 0 || postReservation)) {
+            }
+            const keptIds = [
+                ...appointmentBookLines
+                    .map((line) => String(line.appointment_id ?? '').trim() || createdByUid.get(line.uid) || createdLineIdsRef.current.get(line.uid) || '')
+                    .filter(Boolean),
+                ...createdIds,
+            ];
+            const deleteIds = unpaidVisitAppointmentIdsToDelete(visitIdsForDelete, keptIds);
+            let paidDeleteBlocked = false;
+            if (deleteIds.length > 0) {
+                if (!unpaidVisitForDelete) {
+                    paidDeleteBlocked = true;
+                    toast.error(tm('bUnpaidAppointmentDeleteBlocked'));
+                } else {
+                    await deleteUnpaidAppointments(deleteIds, { remainingAppointmentIds: keptIds });
+                    openedVisitAppointmentIdsRef.current = keptIds;
+                    openedVisitAppointmentsRef.current = openedVisitAppointmentsRef.current.filter(
+                        (row) => keptIds.includes(String(row.id ?? '').trim()),
+                    );
+                }
+            }
+            const existingStillKept = keptIds.includes(String(existingAppointment.id));
+            const anchorId = existingStillKept
+                ? String(existingAppointment.id)
+                : (keptIds[0] || String(existingAppointment.id));
+            const primaryLine =
+                appointmentBookLines.find((line) => {
+                    const linked = String(line.appointment_id ?? '').trim()
+                        || createdByUid.get(line.uid)
+                        || createdLineIdsRef.current.get(line.uid)
+                        || '';
+                    return linked === anchorId;
+                })
+                ?? appointmentBookLines[0];
+            const primaryQty = Math.max(1, Number(primaryLine?.qty ?? 1));
+            const primaryTotal = primaryLine
+                ? Number(primaryLine.unit_price ?? 0) * primaryQty
+                : total;
+            if (keepVisit) {
+                const siblingIds = keptIds.filter((id) => id !== anchorId);
+                if (siblingIds.length > 0) {
                     await Promise.all(siblingIds.map((id) => {
-                        const line = appointmentBookLines.find((row) => String(row.appointment_id ?? '').trim() === id);
+                        const line = appointmentBookLines.find((row) => {
+                            const linked = String(row.appointment_id ?? '').trim()
+                                || createdByUid.get(row.uid)
+                                || createdLineIdsRef.current.get(row.uid)
+                                || '';
+                            return linked === id;
+                        });
                         const qty = Math.max(1, Number(line?.qty ?? 1));
                         const lineTotal = Number(line?.unit_price ?? 0) * qty;
                         return updateAppointment(id, {
                             sale_group_id: groupId,
+                            status: statusForLines,
                             ...(line
                                 ? {
                                     service_id: line.item_id,
@@ -2377,7 +2469,7 @@ export function AppointmentPOS({
                     }));
                 }
             }
-            await updateAppointment(existingAppointment.id, {
+            await updateAppointment(anchorId, {
                 appointment_date: safeDateYmd(aptDate),
                 appointment_time: safeTimeHHmm(aptTime),
                 date: safeDateYmd(aptDate),
@@ -2389,28 +2481,40 @@ export function AppointmentPOS({
                 duration: Math.max(1, Math.round(aptActualDurationMin || totalDur || Number(existingAppointment.duration) || 30)),
                 staff_id: primaryLine?.staff_id?.trim() || undefined,
                 service_id: primaryLine?.item_id,
-                ...(existingGroup || createdIds.length > 0 || postReservation
+                ...(existingGroup || createdIds.length > 0 || postReservation || deleteIds.length > 0
                     ? { sale_group_id: groupId }
                     : {}),
                 treatment_degree: receiptTreatmentDegree.trim() || null,
                 treatment_shots: receiptTreatmentShots.trim() || null,
             });
+            if (anchorId !== String(existingAppointment.id)) {
+                try {
+                    const nextApt = await beautyService.getAppointmentById(anchorId);
+                    if (nextApt) onSelectAppointment?.(nextApt);
+                } catch {
+                    // parent eski id ile kalır; sepet kalan satırları korur
+                }
+            }
             if (postReservation && keepVisit) {
-                const siblingIds = appointmentBookLines
-                    .map((line) => String(line.appointment_id ?? '').trim())
-                    .filter((id) => id.length > 0 && id !== existingAppointment.id);
                 await persistReservationDeposit(
-                    [existingAppointment.id, ...siblingIds, ...createdIds],
+                    keptIds,
                     { fatal: true, amount: enteredReservation },
                 );
                 setVisitStoredDeposits([enteredReservation]);
             }
-            toast.success(tm('bAppointmentUpdatedOk'));
+            if (keptIds.length > 0) {
+                openedVisitAppointmentIdsRef.current = [...new Set(keptIds)];
+            }
+            if (!paidDeleteBlocked) toast.success(tm('bAppointmentUpdatedOk'));
             setExistingEditBaselineFlush((f) => f + 1);
         } catch (e: unknown) {
             logger.crudError('AppointmentPOS', 'updateExistingAppointment', e);
             const msg = extractTechnicalError(e);
-            openBookingBlockModal('api_error', msg || tm('bBookingErrorGeneric'));
+            if (String(msg || '').includes('UNPAID_APPOINTMENT_PAYMENT_COLLECTED')) {
+                toast.error(tm('bUnpaidAppointmentDeleteBlocked'));
+            } else {
+                openBookingBlockModal('api_error', msg || tm('bBookingErrorGeneric'));
+            }
         } finally {
             setUpdateExistingBusy(false);
         }
@@ -2846,7 +2950,11 @@ export function AppointmentPOS({
                 setAptStatus(AppointmentStatus.CANCELLED);
                 toast.info(tm('bServiceRemovedDepositOnly') || 'Hizmet kaldırıldı, randevu iptal edildi. Depozito korunuyor.');
                 // İptal güncellemeye devam et
+            } else if (canHardDeleteEmptyUnpaidVisit) {
+                void handleUpdateExistingAppointment();
+                return;
             } else {
+                if (existingAppointment?.id) toast.error(tm('bUnpaidAppointmentDeleteBlocked'));
                 return;
             }
         }
@@ -6004,7 +6112,7 @@ export function AppointmentPOS({
                                         disabled={
                                             updateExistingBusy ||
                                             bookingBusy ||
-                                            !canSave ||
+                                            !canClickExistingUpdate ||
                                             !existingEditDirty ||
                                             reservationBlocksSave ||
                                             (appointmentBookLines.length > 0 && !allBookLinesStaffed) ||
@@ -6018,26 +6126,26 @@ export function AppointmentPOS({
                                         }
                                         style={{
                                             height: 38, borderRadius: 5, border:
-                                                existingEditDirty && canSave && !updateExistingBusy && !bookingBusy &&
+                                                existingEditDirty && canClickExistingUpdate && !updateExistingBusy && !bookingBusy &&
                                                 !reservationBlocksSave &&
                                                 !(appointmentBookLines.length > 0 && (!allBookLinesStaffed || activeSpecialists.length === 0))
                                                     ? '2px solid #7c3aed'
                                                     : '1px solid #e5e7eb',
                                             background:
-                                                existingEditDirty && canSave && !updateExistingBusy && !bookingBusy &&
+                                                existingEditDirty && canClickExistingUpdate && !updateExistingBusy && !bookingBusy &&
                                                 !reservationBlocksSave &&
                                                 !(appointmentBookLines.length > 0 && (!allBookLinesStaffed || activeSpecialists.length === 0))
                                                     ? '#fff'
                                                     : '#f9fafb',
                                             color:
-                                                existingEditDirty && canSave && !updateExistingBusy && !bookingBusy &&
+                                                existingEditDirty && canClickExistingUpdate && !updateExistingBusy && !bookingBusy &&
                                                 !reservationBlocksSave &&
                                                 !(appointmentBookLines.length > 0 && (!allBookLinesStaffed || activeSpecialists.length === 0))
                                                     ? '#7c3aed'
                                                     : '#9ca3af',
                                             fontSize: 11, fontWeight: 800,
                                             cursor:
-                                                updateExistingBusy || bookingBusy || !existingEditDirty || !canSave ||
+                                                updateExistingBusy || bookingBusy || !existingEditDirty || !canClickExistingUpdate ||
                                                 reservationBlocksSave ||
                                                 (appointmentBookLines.length > 0 && (!allBookLinesStaffed || activeSpecialists.length === 0))
                                                     ? 'not-allowed'
