@@ -49,6 +49,7 @@ import {
   planInvoiceCashPosting,
   type InvoiceCashInput,
 } from '../../utils/invoiceCashRegisterPosting';
+import { normalizeCashLineTimestamptz } from '../../utils/cashLineDate';
 import {
   formatInsufficientStockMessage,
   isBlockNegativeStockSaleEnabledAsync,
@@ -681,6 +682,74 @@ function invoiceUpdateShouldRestoreCashSnapshot(
   return existingMethodEmpty && invoiceStillPostsCashRegister(existing);
 }
 
+/** getById güncellemeden sonra boş dönerse kasa yeniden yazımı başlıksız kalmasın. */
+function invoiceForCashRewriteAfterUpdate(
+  existing: Invoice,
+  incoming: Partial<Invoice>,
+  merged: Invoice | null,
+): Invoice {
+  if (merged) return merged;
+  const existingHf = (existing.header_fields && typeof existing.header_fields === 'object' && !Array.isArray(existing.header_fields))
+    ? existing.header_fields as Record<string, unknown>
+    : {};
+  const incomingHf = (incoming.header_fields && typeof incoming.header_fields === 'object' && !Array.isArray(incoming.header_fields))
+    ? incoming.header_fields as Record<string, unknown>
+    : {};
+  return {
+    ...existing,
+    ...incoming,
+    id: existing.id,
+    invoice_no: incoming.invoice_no || existing.invoice_no,
+    invoice_category: incoming.invoice_category || existing.invoice_category,
+    payment_method: incoming.payment_method ?? existing.payment_method,
+    total_amount: incoming.total_amount ?? existing.total_amount,
+    paid_amount: (incoming as { paid_amount?: unknown }).paid_amount ?? existing.paid_amount,
+    header_fields: { ...existingHf, ...incomingHf },
+    items: incoming.items || existing.items,
+    created_at: existing.created_at,
+    invoice_date: existing.invoice_date || incoming.invoice_date,
+    firma_id: existing.firma_id,
+    donem_id: existing.donem_id,
+    customer_id: incoming.customer_id || existing.customer_id,
+    cashier: (incoming as { cashier?: string }).cashier || (existing as { cashier?: string }).cashier,
+  } as Invoice;
+}
+
+async function rewriteCashAfterInvoiceUpdate(
+  cashInv: Invoice,
+  existingFull: Invoice,
+  cashSnap: CashLineSnapshotRow[],
+  cashSnapFiche: string,
+  cashSnapOpts: { firmNr: string; periodNr: string },
+  firmNr: string,
+  periodNr: string,
+  applyLedger: boolean,
+): Promise<void> {
+  if (applyLedger) {
+    try {
+      await applyInvoiceLedgerSideEffects(cashInv, firmNr, periodNr);
+    } catch (e) {
+      console.warn('[InvoicesAPI] update ledger apply:', e);
+    }
+  }
+  try {
+    if (
+      cashSnap.length > 0
+      && invoiceUpdateShouldRestoreCashSnapshot(existingFull, cashInv)
+      && !(await saleFicheHasCashLines(cashSnapFiche || String(cashInv.invoice_no || ''), cashSnapOpts))
+    ) {
+      await restoreCashLinesSnapshot(cashSnap, cashSnapOpts);
+    }
+  } catch (e) {
+    console.warn('[InvoicesAPI] update cash restore:', e);
+  }
+  try {
+    await ensureCashRegisterLineAfterInvoiceUpdate(cashInv, firmNr, periodNr);
+  } catch (e) {
+    console.warn('[InvoicesAPI] update cash ensure:', e);
+  }
+}
+
 async function snapshotCashLinesForSaleFiche(
   ficheNo: string,
   opt: { firmNr: string; periodNr: string },
@@ -700,13 +769,19 @@ async function snapshotCashLinesForSaleFiche(
         { select: selectCols, fiche_no: `eq.${trimmed}`, limit: '500' },
         { schema: 'public' },
       );
-      const prefixed = await postgrest.get<CashLineSnapshotRow[]>(
-        cashPath,
-        { select: selectCols, fiche_no: `like.${trimmed}-*`, limit: '500' },
-        { schema: 'public' },
-      );
+      let prefixed: CashLineSnapshotRow[] = [];
+      try {
+        const prefRows = await postgrest.get<CashLineSnapshotRow[]>(
+          cashPath,
+          { select: selectCols, fiche_no: `like.${trimmed}-*`, limit: '500' },
+          { schema: 'public' },
+        );
+        prefixed = Array.isArray(prefRows) ? prefRows : [];
+      } catch (prefErr) {
+        console.warn('[InvoicesAPI] cash snapshot prefix (rest):', prefErr);
+      }
       const byFiche = new Map<string, CashLineSnapshotRow>();
-      for (const row of [...(Array.isArray(exact) ? exact : []), ...(Array.isArray(prefixed) ? prefixed : [])]) {
+      for (const row of [...(Array.isArray(exact) ? exact : []), ...prefixed]) {
         const key = String(row?.fiche_no || '').trim();
         if (key) byFiche.set(key, row);
       }
@@ -802,7 +877,7 @@ async function restoreCashLinesSnapshot(
           period_nr: String(opt.periodNr),
           register_id: registerId,
           fiche_no: ficheNo,
-          date: line.date || new Date().toISOString(),
+          date: normalizeCashLineTimestamptz(line.date),
           amount,
           sign,
           definition: line.definition || '',
@@ -862,7 +937,7 @@ async function restoreCashLinesSnapshot(
           String(opt.periodNr),
           registerId,
           ficheNo,
-          line.date || new Date().toISOString(),
+          normalizeCashLineTimestamptz(line.date),
           amount,
           sign,
           line.definition || '',
@@ -1556,10 +1631,7 @@ async function writeAccountMovementsForInvoice(inv: Invoice, firmNr: string): Pr
   if (!ficheNo) return;
 
   // Tarih: aynı yardımcı mantık
-  const tarih =
-    (typeof inv.created_at === 'string' && inv.created_at) ||
-    (typeof inv.invoice_date === 'string' && inv.invoice_date) ||
-    new Date().toISOString();
+  const tarih = normalizeCashLineTimestamptz(inv.created_at || inv.invoice_date);
 
   const accountMovementsTable = `rex_${firmNr}_${periodNr}_account_movements`;
   const labelPrefix = isReturn
@@ -1696,10 +1768,7 @@ async function writeCashRegisterLineForInvoice(
       (inv as any).donem_id ?? (inv as any).period_nr ?? ERP_SETTINGS.periodNr,
     );
     const ficheNo = String(inv.invoice_no || '').trim() || `INV-${String(inv.id || '').slice(0, 8)}`;
-    const tarih =
-      (typeof inv.created_at === 'string' && inv.created_at) ||
-      (typeof inv.invoice_date === 'string' && inv.invoice_date) ||
-      new Date().toISOString();
+    const tarih = normalizeCashLineTimestamptz(inv.created_at || inv.invoice_date);
     const accountId = inv.customer_id && isValidUuid(inv.customer_id)
       ? inv.customer_id
       : (inv.supplier_id && isValidUuid(inv.supplier_id) ? inv.supplier_id : null);
@@ -1794,10 +1863,7 @@ async function writeCashRegisterLineForInvoice(
   // birebir yansıtmak için created_at'i ISO olarak geçiriyoruz. Eski
   // `${ymd}T12:00:00` fallback'i UTC 12:00 olarak parse edildiği için
   // yereldeki tarihi bir önceki güne kaydırıyordu.
-  const tarih =
-    (typeof inv.created_at === 'string' && inv.created_at) ||
-    (typeof inv.invoice_date === 'string' && inv.invoice_date) ||
-    new Date().toISOString();
+  const tarih = normalizeCashLineTimestamptz(inv.created_at || inv.invoice_date);
   const accountId = inv.customer_id && isValidUuid(inv.customer_id)
     ? inv.customer_id
     : (inv.supplier_id && isValidUuid(inv.supplier_id) ? inv.supplier_id : null);
@@ -4587,28 +4653,18 @@ export const invoicesAPI = {
         }
 
         const mergedRest = await this.getById(cleanId);
-        if (resyncLedger && mergedRest) {
-          try {
-            await applyInvoiceLedgerSideEffects(mergedRest, fn0, pn0);
-          } catch (e) {
-            console.warn('[InvoicesAPI] update ledger apply:', e);
-          }
-          try {
-            if (
-              cashSnap.length > 0
-              && invoiceUpdateShouldRestoreCashSnapshot(existingFull, mergedRest)
-              && !(await saleFicheHasCashLines(cashSnapFiche || String(mergedRest.invoice_no || ''), cashSnapOpts))
-            ) {
-              await restoreCashLinesSnapshot(cashSnap, cashSnapOpts);
-            }
-          } catch (e) {
-            console.warn('[InvoicesAPI] update cash restore:', e);
-          }
-          try {
-            await ensureCashRegisterLineAfterInvoiceUpdate(mergedRest, fn0, pn0);
-          } catch (e) {
-            console.warn('[InvoicesAPI] update cash ensure:', e);
-          }
+        const cashInvRest = invoiceForCashRewriteAfterUpdate(existingFull, invoice, mergedRest);
+        if (resyncLedger) {
+          await rewriteCashAfterInvoiceUpdate(
+            cashInvRest,
+            existingFull,
+            cashSnap,
+            cashSnapFiche,
+            cashSnapOpts,
+            fn0,
+            pn0,
+            Boolean(mergedRest),
+          );
         }
         if (mergedRest) {
           if (isNewCancel) {
@@ -4627,7 +4683,7 @@ export const invoicesAPI = {
           }
           broadcastInvoiceMutation({ detail: mergedRest });
         }
-        return mergedRest;
+        return mergedRest ?? cashInvRest;
       }
 
       const fields: string[] = [];
@@ -4748,28 +4804,18 @@ export const invoicesAPI = {
       }
 
       const mergedSql = await this.getById(cleanId);
-      if (resyncLedger && mergedSql) {
-        try {
-          await applyInvoiceLedgerSideEffects(mergedSql, fn0, pn0);
-        } catch (e) {
-          console.warn('[InvoicesAPI] update ledger apply (SQL):', e);
-        }
-        try {
-          if (
-            cashSnap.length > 0
-            && invoiceUpdateShouldRestoreCashSnapshot(existingFull, mergedSql)
-            && !(await saleFicheHasCashLines(cashSnapFiche || String(mergedSql.invoice_no || ''), cashSnapOpts))
-          ) {
-            await restoreCashLinesSnapshot(cashSnap, cashSnapOpts);
-          }
-        } catch (e) {
-          console.warn('[InvoicesAPI] update cash restore (SQL):', e);
-        }
-        try {
-          await ensureCashRegisterLineAfterInvoiceUpdate(mergedSql, fn0, pn0);
-        } catch (e) {
-          console.warn('[InvoicesAPI] update cash ensure (SQL):', e);
-        }
+      const cashInvSql = invoiceForCashRewriteAfterUpdate(existingFull, invoice, mergedSql);
+      if (resyncLedger) {
+        await rewriteCashAfterInvoiceUpdate(
+          cashInvSql,
+          existingFull,
+          cashSnap,
+          cashSnapFiche,
+          cashSnapOpts,
+          fn0,
+          pn0,
+          Boolean(mergedSql),
+        );
       }
       if (mergedSql) {
         if (isNewCancel) {
@@ -4788,7 +4834,7 @@ export const invoicesAPI = {
         }
         broadcastInvoiceMutation({ detail: mergedSql });
       }
-      return mergedSql;
+      return mergedSql ?? cashInvSql;
     } catch (error: any) {
       console.error('[InvoicesAPI] update failed:', error);
       throw new Error(error.message || 'Fatura güncellenemedi');
