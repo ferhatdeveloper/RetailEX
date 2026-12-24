@@ -1167,6 +1167,19 @@ export function SmartScheduler() {
         return y && m && d ? `${d}.${m}.${y}` : ymd;
     };
 
+    const appointmentCardAmount = (apt: BeautyAppointment): string => {
+        const n = Number(apt.total_price ?? 0);
+        if (!Number.isFinite(n) || n <= 0) return '—';
+        return formatMoneyAmount(n, { minFrac: 0, maxFrac: 0 });
+    };
+
+    const appointmentCardAmountColor = (apt: BeautyAppointment): string => {
+        const n = Number(apt.total_price ?? 0);
+        if (!Number.isFinite(n) || n <= 0) return '#9ca3af';
+        const cfg = STATUS_CFG[apt.status] ?? STATUS_CFG.scheduled;
+        return cfg.color;
+    };
+
     const renderAptCard = (apt: BeautyAppointment) => {
         const color = apt.specialist_color ?? apt.service_color ?? '#7c3aed';
         const cfg   = STATUS_CFG[apt.status] ?? STATUS_CFG.scheduled;
@@ -1347,49 +1360,58 @@ export function SmartScheduler() {
                         gap: 6,
                         marginTop: 8,
                         paddingTop: 8,
+                        width: '100%',
                         borderTop: '1px solid rgba(15, 23, 42, 0.06)',
                     }}
                     onClick={e => e.stopPropagation()}
                 >
-                    <button
-                        type="button"
-                        onClick={e => openAppointmentDetailPanel(apt, e)}
-                        style={{
-                            border: 'none',
-                            background: 'transparent',
-                            padding: 0,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            color: '#4f46e5',
-                            cursor: 'pointer',
-                            textDecoration: 'underline',
-                            textUnderlineOffset: 2,
-                        }}
-                    >
-                        {tm('bCardDetailView')}
-                    </button>
-                    {done ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                         <button
                             type="button"
-                            onClick={e => {
-                                e.stopPropagation();
-                                openExistingAptInPos(apt);
-                            }}
+                            onClick={e => openAppointmentDetailPanel(apt, e)}
                             style={{
                                 border: 'none',
                                 background: 'transparent',
                                 padding: 0,
-                                fontSize: 10,
-                                fontWeight: 600,
-                                color: '#6b7280',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                color: '#4f46e5',
                                 cursor: 'pointer',
                                 textDecoration: 'underline',
                                 textUnderlineOffset: 2,
                             }}
                         >
-                            {tm('bCardOpenInPos')}
+                            {tm('bCardDetailView')}
                         </button>
-                    ) : null}
+                        {done ? (
+                            <button
+                                type="button"
+                                onClick={e => {
+                                    e.stopPropagation();
+                                    openExistingAptInPos(apt);
+                                }}
+                                style={{
+                                    border: 'none',
+                                    background: 'transparent',
+                                    padding: 0,
+                                    fontSize: 10,
+                                    fontWeight: 600,
+                                    color: '#6b7280',
+                                    cursor: 'pointer',
+                                    textDecoration: 'underline',
+                                    textUnderlineOffset: 2,
+                                }}
+                            >
+                                {tm('bCardOpenInPos')}
+                            </button>
+                        ) : null}
+                    </span>
+                    <span
+                        data-testid="appointment-card-amount"
+                        style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 800, color: appointmentCardAmountColor(apt), whiteSpace: 'nowrap', textAlign: 'right' }}
+                    >
+                        {appointmentCardAmount(apt)}
+                    </span>
                 </div>
             </div>
         );
@@ -2343,51 +2365,61 @@ export function SmartScheduler() {
                                                                                         style={{
                                                                                             display: 'flex',
                                                                                             flexWrap: 'wrap',
+                                                                                            alignItems: 'center',
                                                                                             justifyContent: 'space-between',
                                                                                             gap: 4,
                                                                                             marginTop: 'auto',
                                                                                             paddingTop: 4,
+                                                                                            width: '100%',
                                                                                             borderTop: '1px solid rgba(15,23,42,0.08)',
                                                                                         }}
                                                                                         onClick={e => e.stopPropagation()}
                                                                                     >
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            onClick={e => openAppointmentDetailPanel(p.apt, e)}
-                                                                                            style={{
-                                                                                                border: 'none',
-                                                                                                background: 'transparent',
-                                                                                                padding: 0,
-                                                                                                fontSize: 9,
-                                                                                                fontWeight: 700,
-                                                                                                color: '#4f46e5',
-                                                                                                cursor: 'pointer',
-                                                                                                textDecoration: 'underline',
-                                                                                            }}
-                                                                                        >
-                                                                                            {tm('bCardDetailView')}
-                                                                                        </button>
-                                                                                        {(appointmentStatusMatches(p.apt.status, AppointmentStatus.COMPLETED)) ? (
+                                                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                                                                                             <button
                                                                                                 type="button"
-                                                                                                onClick={e => {
-                                                                                                    e.stopPropagation();
-                                                                                                    openExistingAptInPos(p.apt);
-                                                                                                }}
+                                                                                                onClick={e => openAppointmentDetailPanel(p.apt, e)}
                                                                                                 style={{
                                                                                                     border: 'none',
                                                                                                     background: 'transparent',
                                                                                                     padding: 0,
                                                                                                     fontSize: 9,
-                                                                                                    fontWeight: 600,
-                                                                                                    color: '#6b7280',
+                                                                                                    fontWeight: 700,
+                                                                                                    color: '#4f46e5',
                                                                                                     cursor: 'pointer',
                                                                                                     textDecoration: 'underline',
                                                                                                 }}
                                                                                             >
-                                                                                                {tm('bCardOpenInPos')}
+                                                                                                {tm('bCardDetailView')}
                                                                                             </button>
-                                                                                        ) : null}
+                                                                                            {(appointmentStatusMatches(p.apt.status, AppointmentStatus.COMPLETED)) ? (
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={e => {
+                                                                                                        e.stopPropagation();
+                                                                                                        openExistingAptInPos(p.apt);
+                                                                                                    }}
+                                                                                                    style={{
+                                                                                                        border: 'none',
+                                                                                                        background: 'transparent',
+                                                                                                        padding: 0,
+                                                                                                        fontSize: 9,
+                                                                                                        fontWeight: 600,
+                                                                                                        color: '#6b7280',
+                                                                                                        cursor: 'pointer',
+                                                                                                        textDecoration: 'underline',
+                                                                                                    }}
+                                                                                                >
+                                                                                                    {tm('bCardOpenInPos')}
+                                                                                                </button>
+                                                                                            ) : null}
+                                                                                        </span>
+                                                                                        <span
+                                                                                            data-testid="appointment-card-amount"
+                                                                                            style={{ marginLeft: 'auto', fontSize: 9, fontWeight: 800, color: appointmentCardAmountColor(p.apt), whiteSpace: 'nowrap', textAlign: 'right' }}
+                                                                                        >
+                                                                                            {appointmentCardAmount(p.apt)}
+                                                                                        </span>
                                                                                     </div>
                                                                                 </div>
                                                                             </div>
@@ -2575,44 +2607,52 @@ export function SmartScheduler() {
                                                                 </div>
                                                             );
                                                         })()}
-                                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-                                                            <button
-                                                                type="button"
-                                                                onClick={e => openAppointmentDetailPanel(apt, e)}
-                                                                style={{
-                                                                    border: 'none',
-                                                                    background: 'transparent',
-                                                                    padding: 0,
-                                                                    fontSize: 10,
-                                                                    fontWeight: 700,
-                                                                    color: '#4f46e5',
-                                                                    cursor: 'pointer',
-                                                                    textDecoration: 'underline',
-                                                                }}
-                                                            >
-                                                                {tm('bCardDetailView')}
-                                                            </button>
-                                                            {rowDone ? (
+                                                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 4, width: '100%' }}>
+                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                                                                 <button
                                                                     type="button"
-                                                                    onClick={e => {
-                                                                        e.stopPropagation();
-                                                                        openExistingAptInPos(apt);
-                                                                    }}
+                                                                    onClick={e => openAppointmentDetailPanel(apt, e)}
                                                                     style={{
                                                                         border: 'none',
                                                                         background: 'transparent',
                                                                         padding: 0,
                                                                         fontSize: 10,
-                                                                        fontWeight: 600,
-                                                                        color: '#6b7280',
+                                                                        fontWeight: 700,
+                                                                        color: '#4f46e5',
                                                                         cursor: 'pointer',
                                                                         textDecoration: 'underline',
                                                                     }}
                                                                 >
-                                                                    {tm('bCardOpenInPos')}
+                                                                    {tm('bCardDetailView')}
                                                                 </button>
-                                                            ) : null}
+                                                                {rowDone ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={e => {
+                                                                            e.stopPropagation();
+                                                                            openExistingAptInPos(apt);
+                                                                        }}
+                                                                        style={{
+                                                                            border: 'none',
+                                                                            background: 'transparent',
+                                                                            padding: 0,
+                                                                            fontSize: 10,
+                                                                            fontWeight: 600,
+                                                                            color: '#6b7280',
+                                                                            cursor: 'pointer',
+                                                                            textDecoration: 'underline',
+                                                                        }}
+                                                                    >
+                                                                        {tm('bCardOpenInPos')}
+                                                                    </button>
+                                                                ) : null}
+                                                            </span>
+                                                            <span
+                                                                data-testid="appointment-card-amount"
+                                                                style={{ marginLeft: 'auto', fontSize: 10, fontWeight: 800, color: appointmentCardAmountColor(apt), whiteSpace: 'nowrap', textAlign: 'right' }}
+                                                            >
+                                                                {appointmentCardAmount(apt)}
+                                                            </span>
                                                         </div>
                                                     </div>
                                                     <span style={{ fontSize: 11, fontWeight: 600, color: '#6b7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{apt.specialist_name ?? '—'}</span>
