@@ -143,4 +143,24 @@ describe('ClinicBoardPage kayıt ve boş tahta', () => {
         expect(screen.getByText('50.000')).toBeTruthy();
         expect(screen.getByText('60.000')).toBeTruthy();
     });
+
+    it('120 dakikalık randevu kartı bir saati aşmaz', () => {
+        const columns = buildClinicBoardColumns({
+            staff,
+            appointments: [
+                apt({
+                    id: 'long',
+                    service_name: 'بيديکير',
+                    total_price: 30000,
+                    appointment_time: '10:00',
+                    duration: 120,
+                }),
+            ],
+            dayYmd: '2026-10-21',
+            unassignedName: 'Atanmamış',
+        });
+        const block = columns.find((column) => column.id === 'st-1')?.blocks[0];
+        expect(block?.startMin).toBe(10 * 60);
+        expect(block?.endMin).toBe(11 * 60);
+    });
 });

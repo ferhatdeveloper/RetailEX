@@ -11,6 +11,7 @@ import {
     suggestQueuePrefillTime,
 } from '../../../utils/beautyQueueOrder';
 import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisibility';
+import { beautyBoardPaintDurationMin } from '../../../utils/beautyScheduleGrid';
 import { useBeautyTimeFormat } from '../../../hooks/useBeautyTimeFormat';
 import { formatBeautyMinutes } from '../../../utils/beautyTimeFormat';
 
@@ -131,7 +132,7 @@ export function DaySchedulerGrid({
         for (const apt of dayApts) {
             const raw = parseTimeToMinutes(apt.appointment_time ?? apt.time ?? undefined);
             if (raw === null) continue;
-            const dur = Math.max(15, apt.duration || 30);
+            const dur = beautyBoardPaintDurationMin(apt.duration || 30, 15);
             let s = raw;
             let e = s + dur;
             if (e <= startMin || s >= endMin) continue;

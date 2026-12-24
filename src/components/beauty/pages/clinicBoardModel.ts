@@ -1,6 +1,7 @@
 import type { BeautyAppointment, BeautySpecialist } from '../../../types/beauty';
 import { beautyAppointmentDateKey, formatLocalYmd, getWeekRangeLocal } from '../../../utils/dateLocal';
 import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisibility';
+import { beautyBoardPaintDurationMin } from '../../../utils/beautyScheduleGrid';
 
 /** Mevcut klinik kabuğuna eklenen tek sekme. Eski sekmelerin kimliği değişmez. */
 export const CLINIC_BOARD_SHELL_TAB_ID = 'clinic_board';
@@ -196,7 +197,7 @@ export function buildClinicBoardColumns(input: {
         const drafts = mine.flatMap((apt) => {
             const startRaw = parseMinutes(apt.appointment_time || apt.time);
             if (startRaw === null) return [];
-            const duration = Math.max(15, Number(apt.duration) || 30);
+            const duration = beautyBoardPaintDurationMin(apt.duration || 30, 15);
             let startMin = startRaw;
             let endMin = startRaw + duration;
             if (endMin <= CLINIC_BOARD_DAY_START_MIN || startMin >= CLINIC_BOARD_DAY_END_MIN) return [];

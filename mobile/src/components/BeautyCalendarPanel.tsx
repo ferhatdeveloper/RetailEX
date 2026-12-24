@@ -302,7 +302,7 @@ function DayTimedGrid({
     for (const apt of dayApts) {
       const raw = parseTimeToMinutes(aptTimeKey(apt) || undefined);
       if (raw === null) continue;
-      const dur = Math.max(15, Number(apt.duration) || 30);
+      const dur = Math.min(60, Math.max(15, Number(apt.duration) || 30));
       let s = raw;
       let e = s + dur;
       if (e <= startMin || s >= endMin) continue;

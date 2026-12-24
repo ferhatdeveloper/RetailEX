@@ -32,6 +32,7 @@ import {
     appointmentStatusAfterPosPayment,
     beautyVisitAppointmentIdsForStatus,
 } from '../../../utils/beautyPosCheckoutStatus';
+import { beautyBookedLineDurationMin } from '../../../utils/beautyScheduleGrid';
 import { Receipt80mm } from '../../pos/Receipt80mm';
 import { formatMoneyAmount } from '../../../utils/formatMoney';
 import { useProductStore } from '../../../store/useProductStore';
@@ -1011,7 +1012,7 @@ export function AppointmentPOS({
         reservation: reservationApplied,
         completed: existingIsCompleted,
     });
-    const totalDur = billableCart.filter(l => l.type === 'service').reduce((s, l) => s + (l.duration_min ?? 0) * l.qty, 0);
+    const totalDur = billableCart.filter(l => l.type === 'service').reduce((s, l) => s + beautyBookedLineDurationMin(l.duration_min), 0);
     const visualCart = useMemo(() => {
         const deposits = cart.filter((line) => isAppointmentDepositCartLine({
             type: line.type,
@@ -1880,9 +1881,7 @@ export function AppointmentPOS({
         if (appointmentBookLines.length === 1) {
             return [Math.max(1, Math.round(aptActualDurationMin))];
         }
-        const weights = appointmentBookLines.map((l) =>
-            Math.max(1, Number(l.duration_min ?? 30) * Math.max(1, Number(l.qty ?? 1))),
-        );
+        const weights = appointmentBookLines.map((l) => beautyBookedLineDurationMin(l.duration_min));
         const sumW = weights.reduce((s, w) => s + w, 0);
         const targetRaw = Math.round(aptActualDurationMin);
         const target = Math.max(appointmentBookLines.length, Math.max(1, targetRaw));
@@ -2229,7 +2228,7 @@ export function AppointmentPOS({
             const sid = String(line.staff_id ?? '').trim();
             const d =
                 lineBookingDurations[idx] ??
-                Math.max(1, Number(line.duration_min ?? 30) * Math.max(1, Number(line.qty ?? 1)));
+                beautyBookedLineDurationMin(line.duration_min);
             const offset = sid ? (perStaffOffset.get(sid) ?? 0) : 0;
             const startMin = baseStart + offset;
             if (sid) perStaffOffset.set(sid, offset + d);
@@ -2366,7 +2365,7 @@ export function AppointmentPOS({
                 for (const line of appointmentBookLines) {
                     const sid = String(line.staff_id ?? '').trim();
                     const lineQty = Math.max(1, Number(line.qty ?? 1));
-                    const lineDur = Math.max(1, Math.round(Number(line.duration_min ?? 30) * lineQty));
+                    const lineDur = beautyBookedLineDurationMin(line.duration_min);
                     const offset = sid ? (perStaffOffset.get(sid) ?? 0) : 0;
                     const startMin = baseStart + offset;
                     if (sid) perStaffOffset.set(sid, offset + lineDur);
@@ -2462,7 +2461,7 @@ export function AppointmentPOS({
                                     service_id: line.item_id,
                                     staff_id: line.staff_id?.trim() || undefined,
                                     total_price: lineTotal,
-                                    duration: Math.max(1, Math.round(Number(line.duration_min ?? 30) * qty)),
+                                    duration: beautyBookedLineDurationMin(line.duration_min),
                                 }
                                 : {}),
                         });
@@ -2480,7 +2479,7 @@ export function AppointmentPOS({
                 total_price: primaryTotal,
                 duration: appointmentBookLines.length <= 1
                     ? Math.max(1, Math.round(aptActualDurationMin || Number(primaryLine?.duration_min ?? existingAppointment.duration) || 30))
-                    : Math.max(1, Math.round(Number(primaryLine?.duration_min ?? 30) * primaryQty)),
+                    : beautyBookedLineDurationMin(primaryLine?.duration_min),
                 staff_id: primaryLine?.staff_id?.trim() || undefined,
                 service_id: primaryLine?.item_id,
                 ...(existingGroup || createdIds.length > 0 || postReservation || deleteIds.length > 0

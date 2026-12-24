@@ -6,6 +6,27 @@ export interface BeautySpanPlacement {
     span: number;
 }
 
+/** Tahta kartının çizileceği en uzun süre: bir saat yuvası. */
+export const BEAUTY_BOARD_HOUR_CAP_MIN = 60;
+
+/**
+ * Randevu kartı tahtada bir saat satırını aşmaz.
+ * Kayıtlı süre daha uzunsa (adet veya ziyaret toplamı) kart yerinde kalır.
+ */
+export function beautyBoardPaintDurationMin(duration: unknown, minMin = 1): number {
+    const n = Math.round(Number(duration));
+    const raw = Number.isFinite(n) && n > 0 ? n : 30;
+    const floor = Math.max(1, Math.round(minMin) || 1);
+    return Math.min(Math.max(floor, raw), BEAUTY_BOARD_HOUR_CAP_MIN);
+}
+
+/** Randevu süresi hizmet dakikasıdır. Adet fiyatı değiştirir, kartı uzatmaz. */
+export function beautyBookedLineDurationMin(durationMin: unknown): number {
+    const n = Math.round(Number(durationMin));
+    if (!Number.isFinite(n) || n <= 0) return 30;
+    return n;
+}
+
 /**
  * Randevuları slot satırlarına yayar: her satırda en fazla bir randevu (çakışanlar atlanır).
  */
@@ -34,7 +55,7 @@ export function buildBeautySpanPlacements(
         const bucket = slotBucket(String(apt.appointment_time ?? apt.time ?? ''), intervalMin);
         const startIdx = slots.indexOf(bucket);
         if (startIdx < 0) continue;
-        const dur = Math.max(1, Number(apt.duration ?? 30));
+        const dur = beautyBoardPaintDurationMin(apt.duration ?? 30);
         const span = Math.min(Math.max(1, Math.ceil(dur / intervalMin)), N - startIdx);
         let conflict = false;
         for (let k = startIdx; k < startIdx + span; k++) {

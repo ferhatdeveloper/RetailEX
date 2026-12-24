@@ -16,7 +16,16 @@ describe('ödeme randevu yerini ve personel rengini korur', () => {
     it('güncellemede çok satırlı ziyaret toplam süreyi tek karta yazmaz', () => {
         const src = readFileSync('src/components/beauty/components/AppointmentPOS.tsx', 'utf8');
         expect(src).toContain('appointmentBookLines.length <= 1');
-        expect(src).toContain('Number(primaryLine?.duration_min ?? 30) * primaryQty');
+        expect(src).toContain('beautyBookedLineDurationMin(primaryLine?.duration_min)');
+        expect(src).not.toContain('Number(primaryLine?.duration_min ?? 30) * primaryQty');
+    });
+
+    it('adet randevu süresini çarpmaz', () => {
+        const src = readFileSync('src/components/beauty/components/AppointmentPOS.tsx', 'utf8');
+        expect(src).toContain('beautyBookedLineDurationMin(l.duration_min)');
+        expect(src).not.toContain('(l.duration_min ?? 0) * l.qty');
+        expect(src).not.toContain('duration_min ?? 30) * qty');
+        expect(src).not.toContain('duration_min ?? 30) * lineQty');
     });
 
     it('takvim kartı tamamlanınca personel rengini bırakmaz', () => {
