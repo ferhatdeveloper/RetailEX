@@ -15,7 +15,8 @@ import { resolveProductNameForReceipt } from '../../utils/receiptProductName';
 import { getAccountReceiptSystemPrinterName } from '../../utils/restaurantAccountReceiptPrinter';
 import { printHtmlInHiddenIframe } from '../../utils/restaurantReceiptPrint';
 import { receiptNotesForDisplay } from '../../utils/receiptNotes';
-import { RECEIPT_80MM_DOCUMENT_CSS, RECEIPT_80MM_LOGO_MAX_PX, RECEIPT_80MM_SLIP_CSS, RECEIPT_80MM_VIEWPORT_FOR_HEADLESS } from '../../utils/receipt80mmDocumentCss';
+import { buildReceipt80mmDocumentCss, buildReceipt80mmSlipCss, RECEIPT_80MM_VIEWPORT_FOR_HEADLESS } from '../../utils/receipt80mmDocumentCss';
+import { resolveReceiptPrintStyle } from '../../utils/receiptPrintStyle';
 import { formatPrintDateTime } from '../../utils/dateLocale';
 import { ModalLayer } from '../shared/FullscreenBodyPortal';
 import { RECEIPT_A4_DOCUMENT_CSS } from '../../utils/receiptA4DocumentCss';
@@ -221,13 +222,23 @@ export function Receipt80mm({
   const printPageSize = isThermalFormat ? '80mm auto' : `${resolvedPaperFormat} portrait`;
   const isStandardFormat = isA4Format || isA5Format;
   const printPageMargin = isThermalFormat ? '0' : isA4Format ? '12mm' : isA5Format ? '10mm' : '6mm';
+  const receiptPrintStyle = useMemo(
+    () => resolveReceiptPrintStyle(receiptSettings),
+    [receiptSettings],
+  );
   const documentBaseCss = isThermalFormat
-    ? RECEIPT_80MM_DOCUMENT_CSS
+    ? buildReceipt80mmDocumentCss(receiptPrintStyle)
     : isA4Format
       ? RECEIPT_A4_DOCUMENT_CSS
       : isA5Format
         ? RECEIPT_A5_DOCUMENT_CSS
         : '';
+  const slipCss = isThermalFormat ? buildReceipt80mmSlipCss(receiptPrintStyle) : '';
+  const receiptLogoMaxPx = receiptPrintStyle.logoMaxPx;
+  const showReceiptLogo = receiptPrintStyle.showLogo;
+  const showReceiptAddress = receiptPrintStyle.showAddress;
+  const showReceiptPhone = receiptPrintStyle.showPhone;
+  const showReceiptThanks = receiptPrintStyle.showThanks;
   const viewportMeta = isThermalFormat ? RECEIPT_80MM_VIEWPORT_FOR_HEADLESS : '';
   const previewModalWidth = isThermalFormat
     ? 'min(94vw, 400px)'
@@ -410,8 +421,8 @@ export function Receipt80mm({
     `<!DOCTYPE html><html dir="${isRTL ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">${viewportMeta}<title>${t.receipt?.title || 'Fiş'} - ${sale.receiptNumber}</title><style>
       ${documentBaseCss}
       @page { size: ${printPageSize}; margin: ${printPageMargin}; }
-      body { padding: ${isThermalFormat ? '0' : '6mm'}; font-family: 'Courier New', Courier, monospace; font-size: ${isThermalFormat ? '13px' : '11px'}; font-weight: ${isThermalFormat ? '500' : '600'}; color: #000; direction: ${isRTL ? 'rtl' : 'ltr'}; -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow-x: hidden; -webkit-font-smoothing: none; text-rendering: geometricPrecision; height: auto; min-height: 0; line-height: ${isThermalFormat ? '1.2' : '1.35'}; }
-      ${isThermalFormat ? RECEIPT_80MM_SLIP_CSS : '.receipt-80mm, .receipt-a5, .receipt-a4, #receipt-content { width: 100% !important; max-width: 100% !important; box-sizing: border-box; }'}
+      body { padding: ${isThermalFormat ? '0' : '6mm'}; font-family: ${isThermalFormat ? receiptPrintStyle.fontFamily : "'Courier New', Courier, monospace"}; font-size: ${isThermalFormat ? `${receiptPrintStyle.fontSizePx}px` : '11px'}; font-weight: ${isThermalFormat ? receiptPrintStyle.fontWeight : '600'}; color: ${isThermalFormat ? receiptPrintStyle.color : '#000'}; direction: ${isRTL ? 'rtl' : 'ltr'}; -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow-x: hidden; -webkit-font-smoothing: none; text-rendering: geometricPrecision; height: auto; min-height: 0; line-height: ${isThermalFormat ? String(receiptPrintStyle.lineHeight) : '1.35'}; }
+      ${isThermalFormat ? slipCss : '.receipt-80mm, .receipt-a5, .receipt-a4, #receipt-content { width: 100% !important; max-width: 100% !important; box-sizing: border-box; }'}
       ${receiptVariantCss}
       * { box-sizing: border-box; }
       .flex { display: flex; }
@@ -573,7 +584,7 @@ export function Receipt80mm({
                 ${documentBaseCss}
                 @page { size: ${printPageSize}; margin: ${printPageMargin}; }
                 body { padding: ${isThermalFormat ? '0' : '6mm'}; font-family: 'Courier New', Courier, monospace; direction: ${isRTL ? 'rtl' : 'ltr'}; height: auto; min-height: 0; }
-                ${isThermalFormat ? RECEIPT_80MM_SLIP_CSS : '.receipt-80mm, .receipt-a5, .receipt-a4, #receipt-content { width: 100% !important; max-width: 100% !important; box-sizing: border-box; }'}
+                ${isThermalFormat ? slipCss : '.receipt-80mm, .receipt-a5, .receipt-a4, #receipt-content { width: 100% !important; max-width: 100% !important; box-sizing: border-box; }'}
                 ${receiptVariantCss}
                 * { print-color-adjust: exact; -webkit-print-color-adjust: exact; box-sizing: border-box; }
                 .flex { display: flex; }
@@ -711,8 +722,24 @@ export function Receipt80mm({
           }}
         >
           <div
-            className={`${receiptVariantClassName} ${isThermalFormat ? 'rx-slip' : ''} mx-auto origin-top text-gray-950 antialiased ${isThermalFormat ? 'font-mono text-[13px] font-medium leading-tight print:text-[13px] print:font-medium print:leading-tight' : isA4Format ? 'font-sans text-[13px] font-semibold leading-relaxed print:text-[12px] print:leading-snug' : 'font-sans text-[12px] font-semibold leading-snug print:text-[11px] print:leading-tight'}`}
-            style={{ transformOrigin: 'top center', direction: isRTL ? 'rtl' : 'ltr' }}
+            className={`${receiptVariantClassName} ${isThermalFormat ? 'rx-slip' : ''} mx-auto origin-top text-gray-950 antialiased ${isThermalFormat ? 'font-mono leading-tight print:leading-tight' : isA4Format ? 'font-sans text-[13px] font-semibold leading-relaxed print:text-[12px] print:leading-snug' : 'font-sans text-[12px] font-semibold leading-snug print:text-[11px] print:leading-tight'}`}
+            style={{
+              transformOrigin: 'top center',
+              direction: isRTL ? 'rtl' : 'ltr',
+              ...(isThermalFormat
+                ? {
+                    fontFamily: receiptPrintStyle.fontFamily,
+                    fontSize: receiptPrintStyle.fontSizePx,
+                    fontWeight: receiptPrintStyle.fontWeight,
+                    lineHeight: receiptPrintStyle.lineHeight,
+                    color: receiptPrintStyle.color,
+                    WebkitTextStroke:
+                      receiptPrintStyle.textStrokePx > 0
+                        ? `${receiptPrintStyle.textStrokePx}px ${receiptPrintStyle.color}`
+                        : undefined,
+                  }
+                : {}),
+            }}
           >
           <div
             id="receipt-content"
@@ -748,9 +775,11 @@ export function Receipt80mm({
               <PrintFirmBrand
                 firmName={printFirmName}
                 logoDataUrl={receiptSettings?.logoDataUrl}
+                logoMaxPx={receiptLogoMaxPx}
+                showLogo={showReceiptLogo}
                 nameClassName="text-[1.35rem] font-black mb-0.5 text-gray-950 leading-tight print:text-lg print:font-black"
               />
-              {receiptSettings?.companyPhone && (
+              {showReceiptPhone && receiptSettings?.companyPhone && (
                 <div className="text-[12px] font-bold text-gray-900 mt-0.5 print:text-[13px] print:font-bold">
                   {receiptSettings.companyPhone}
                 </div>
@@ -931,9 +960,11 @@ export function Receipt80mm({
               </table>
             )}
 
+            {showReceiptThanks ? (
             <div data-section="footer" className="text-center text-[12px] text-gray-950 mt-2 pt-2 border-t-2 border-gray-900 font-bold print:text-[11px]">
               <span className="font-black">*** {t.receipt.thanks} ***</span>
             </div>
+            ) : null}
             </>
             ) : (
             <>
@@ -942,12 +973,14 @@ export function Receipt80mm({
               <PrintFirmBrand
                 firmName={printFirmName}
                 logoDataUrl={receiptSettings?.logoDataUrl}
+                logoMaxPx={receiptLogoMaxPx}
+                showLogo={showReceiptLogo}
                 nameClassName="text-[1.35rem] font-black mb-0.5 text-gray-950 leading-tight print:text-lg print:font-black"
               />
-              {(receiptSettings?.companyAddress || receiptSettings?.companyPhone) && (
+              {((showReceiptAddress && receiptSettings?.companyAddress) || (showReceiptPhone && receiptSettings?.companyPhone)) && (
                 <div className="text-[12px] font-bold text-gray-900 space-y-0 leading-tight mt-0.5 print:text-[13px] print:font-bold">
-                  {receiptSettings.companyAddress && <div className="break-words">{receiptSettings.companyAddress}</div>}
-                  {receiptSettings.companyPhone && <div>{receiptSettings.companyPhone}</div>}
+                  {showReceiptAddress && receiptSettings.companyAddress && <div className="break-words">{receiptSettings.companyAddress}</div>}
+                  {showReceiptPhone && receiptSettings.companyPhone && <div>{receiptSettings.companyPhone}</div>}
                 </div>
               )}
               {!receiptSettings?.companyAddress && !receiptSettings?.companyPhone && (
@@ -1210,11 +1243,13 @@ export function Receipt80mm({
             </div>
 
             {/* Footer — iade uyarısı yazdırılmıyor; alt boşluk minimum */}
+            {showReceiptThanks ? (
             <div data-section="footer" className="text-center text-[12px] text-gray-950 mt-2 font-bold print:text-[11px] print:mt-1 print:mb-0">
               <div className="flex items-center justify-center gap-1 font-black text-gray-950 print:font-black">
                 <span>*** {t.receipt.thanks} ***</span>
               </div>
             </div>
+            ) : null}
 
             <div className="receipt-divider border-t-[3px] border-dashed border-gray-900 mt-2 print:mt-1 print:mb-0"></div>
             </>
@@ -1301,9 +1336,9 @@ export function Receipt80mm({
             max-width: ${isThermalFormat ? '72mm' : '100%'} !important;
             margin: ${isThermalFormat ? '0 auto' : '0'} !important;
             direction: ${isRTL ? 'rtl' : 'ltr'};
-            font-size: ${isThermalFormat ? '13px' : '11px'};
-            font-weight: ${isThermalFormat ? '500' : '800'};
-            line-height: ${isThermalFormat ? '1.2' : 'inherit'};
+            font-size: ${isThermalFormat ? `${receiptPrintStyle.fontSizePx}px` : '11px'};
+            font-weight: ${isThermalFormat ? receiptPrintStyle.fontWeight : '800'};
+            line-height: ${isThermalFormat ? String(receiptPrintStyle.lineHeight) : 'inherit'};
             overflow: visible;
             height: auto !important;
             min-height: 0 !important;
@@ -1313,20 +1348,20 @@ export function Receipt80mm({
           ${isThermalFormat ? `
           .receipt-80mm #receipt-content,
           .receipt-80mm #receipt-content * {
-            color: #000 !important;
-            font-size: 13px !important;
-            line-height: 1.2 !important;
-            font-weight: 500;
+            color: ${receiptPrintStyle.color} !important;
+            font-size: ${receiptPrintStyle.fontSizePx}px !important;
+            line-height: ${receiptPrintStyle.lineHeight} !important;
+            font-weight: ${receiptPrintStyle.fontWeight};
           }
           .receipt-80mm #receipt-content .rx-firm-name {
-            font-size: 14px !important;
-            font-weight: 600 !important;
+            font-size: ${receiptPrintStyle.fontSizePx + 1}px !important;
+            font-weight: ${receiptPrintStyle.emphasisWeight} !important;
           }
           .receipt-80mm #receipt-content [data-section="totals"],
           .receipt-80mm #receipt-content [data-section="totals"] *,
           .receipt-80mm #receipt-content [data-section="footer"],
           .receipt-80mm #receipt-content [data-section="footer"] * {
-            font-weight: 600 !important;
+            font-weight: ${receiptPrintStyle.emphasisWeight} !important;
           }
           .receipt-80mm .rx-firm-header,
           .receipt-80mm .rx-firm-logo,
@@ -1343,8 +1378,8 @@ export function Receipt80mm({
             margin-left: auto !important;
             margin-right: auto !important;
             float: none !important;
-            max-height: ${RECEIPT_80MM_LOGO_MAX_PX}px !important;
-            max-width: ${RECEIPT_80MM_LOGO_MAX_PX}px !important;
+            max-height: ${receiptLogoMaxPx}px !important;
+            max-width: ${receiptLogoMaxPx}px !important;
             width: auto !important;
             height: auto !important;
           }
@@ -1367,7 +1402,7 @@ export function Receipt80mm({
           }
           ` : ''}
           @page { size: ${printPageSize}; margin: ${printPageMargin}; }
-          ${isThermalFormat ? RECEIPT_80MM_SLIP_CSS : '.receipt-80mm, .receipt-a5, .receipt-a4 { width: 100% !important; max-width: 100% !important; transform: none !important; }'}
+          ${isThermalFormat ? slipCss : '.receipt-80mm, .receipt-a5, .receipt-a4 { width: 100% !important; max-width: 100% !important; transform: none !important; }'}
           #receipt-content .receipt-items-table {
             width: 100% !important;
             table-layout: fixed !important;

@@ -8,6 +8,8 @@ type PrintFirmBrandProps = {
   nameClassName?: string;
   logoClassName?: string;
   logoStyle?: CSSProperties;
+  logoMaxPx?: number;
+  showLogo?: boolean;
 };
 
 /** Ekran ve tarayıcı yazdırması: logo, hemen altında ortalı firma adı. */
@@ -17,9 +19,11 @@ export function PrintFirmBrand({
   nameClassName = 'font-semibold',
   logoClassName = 'h-auto w-auto object-contain',
   logoStyle,
+  logoMaxPx = RECEIPT_80MM_LOGO_MAX_PX,
+  showLogo = true,
 }: PrintFirmBrandProps) {
   const name = String(firmName ?? '').trim();
-  const logo = printableLogoSrc(logoDataUrl);
+  const logo = showLogo ? printableLogoSrc(logoDataUrl) : '';
   if (!name && !logo) return null;
   const blockCenter: CSSProperties = {
     display: 'block',
@@ -37,8 +41,8 @@ export function PrintFirmBrand({
             alt=""
             className={logoClassName}
             style={{
-              maxHeight: RECEIPT_80MM_LOGO_MAX_PX,
-              maxWidth: RECEIPT_80MM_LOGO_MAX_PX,
+              maxHeight: logoMaxPx,
+              maxWidth: logoMaxPx,
               ...logoStyle,
               display: 'block',
               marginLeft: 'auto',

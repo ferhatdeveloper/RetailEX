@@ -3,7 +3,7 @@
  * Ürün satırı (EXFIN) firma adı değildir. Eski yer tutucular da firma adı sayılmaz.
  */
 import { isGenericFirmName } from '../services/firmNamePreserve';
-import { RECEIPT_80MM_LOGO_IMG_INLINE_STYLE } from './receipt80mmDocumentCss';
+import { RECEIPT_80MM_LOGO_IMG_INLINE_STYLE, buildReceipt80mmLogoImgInlineStyle } from './receipt80mmDocumentCss';
 
 export type PrintFirmNameSource = {
   receiptCompanyName?: string | null;
@@ -80,13 +80,19 @@ export function buildCenteredFirmHeaderHtml(input: {
   firmName?: string | null;
   logoDataUrl?: string | null;
   nameStyle?: string;
+  logoMaxPx?: number;
+  showLogo?: boolean;
 }): string {
   const name = String(input.firmName ?? '').trim();
-  const logo = printableLogoSrc(input.logoDataUrl);
+  const logo = input.showLogo === false ? '' : printableLogoSrc(input.logoDataUrl);
+  const logoStyle =
+    input.logoMaxPx != null
+      ? buildReceipt80mmLogoImgInlineStyle(input.logoMaxPx)
+      : RECEIPT_80MM_LOGO_IMG_INLINE_STYLE;
   const logoHtml = logo
-    ? `<div data-print-firm-logo="1" class="rx-firm-logo" style="display:block;width:100%;max-width:100%;text-align:center;float:none;direction:ltr"><img src=${JSON.stringify(logo)} alt="" style="${RECEIPT_80MM_LOGO_IMG_INLINE_STYLE}" /></div>`
+    ? `<div data-print-firm-logo="1" class="rx-firm-logo" style="display:block;width:100%;max-width:100%;text-align:center;float:none;direction:ltr"><img src=${JSON.stringify(logo)} alt="" style="${logoStyle}" /></div>`
     : '';
-  const nameStyle = input.nameStyle?.trim() || 'display:block;width:100%;float:none;text-align:center;font-weight:600;color:#000;line-height:1.15';
+  const nameStyle = input.nameStyle?.trim() || 'display:block;width:100%;float:none;text-align:center;font-weight:800;color:#000;line-height:1.15';
   const nameHtml = name
     ? `<div data-print-firm-name="1" class="center rx-firm-name" style="${nameStyle}">${escapePrintHtml(name)}</div>`
     : '';

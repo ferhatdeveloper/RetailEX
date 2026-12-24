@@ -1,5 +1,5 @@
 import type { Invoice } from '../core/types';
-import type { Template, TemplateElement, TemplateUsageScope } from '../core/types/templates';
+import { templateFontWeightCss, type Template, type TemplateElement, type TemplateUsageScope } from '../core/types/templates';
 import type { ReportComponent, ReportTemplate } from '../components/reports/designerUtils';
 import { formatNumber } from '../utils/formatNumber';
 import { formatDateTimeShort, formatShortDate, formatTimeShort } from '../utils/dateLocale';
@@ -166,20 +166,38 @@ function elementToReportComponent(element: TemplateElement): ReportComponent {
     binding: extractToken(element.field),
     style: {
       fontSize: `${element.fontSize ?? 11}px`,
-      fontWeight: element.fontWeight ?? 'normal',
+      fontWeight: templateFontWeightCss(element.fontWeight),
+      fontStyle: element.fontStyle ?? 'normal',
+      fontFamily: element.fontFamily || undefined,
       textAlign: element.textAlign ?? 'left',
-      color: element.color || '#111827',
+      color: element.color || '#000000',
       background: element.backgroundColor || 'transparent',
     },
   };
 }
 
+function defaultTemplateFontWeight(template: Template): Template['defaultFontWeight'] {
+  if (template.defaultFontWeight != null) return template.defaultFontWeight;
+  if (template.format === '80mm' || template.format === '58mm') return 800;
+  return 'bold';
+}
+
 export function convertTemplateToReportTemplate(template: Template): ReportTemplate {
+  const fallbackWeight = defaultTemplateFontWeight(template);
   return {
     name: template.name,
     category: template.type === 'label' ? 'etiket' : 'fatura',
     pageSize: { width: template.width, height: template.height },
-    components: template.elements.map(elementToReportComponent),
+    components: template.elements.map((element) => {
+      const component = elementToReportComponent(element);
+      if (component.type === 'text' && element.fontWeight == null) {
+        return {
+          ...component,
+          style: { ...component.style, fontWeight: templateFontWeightCss(fallbackWeight) },
+        };
+      }
+      return component;
+    }),
   };
 }
 

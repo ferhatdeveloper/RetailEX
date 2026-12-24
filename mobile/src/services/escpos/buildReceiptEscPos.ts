@@ -122,14 +122,14 @@ function buildReceiptEscPosBuffer(input: {
   const parts: Uint8Array[] = [];
   const dash = dashLine(input.lineW);
 
-  parts.push(ESC_INIT);
-  parts.push(ESC_ALIGN_CENTER, ESC_DOUBLE_ON, ESC_BOLD_ON, txt(`${input.company}\n`), ESC_BOLD_OFF, ESC_DOUBLE_OFF);
+  parts.push(ESC_INIT, ESC_BOLD_ON);
+  parts.push(ESC_ALIGN_CENTER, ESC_DOUBLE_ON, txt(`${input.company}\n`), ESC_DOUBLE_OFF);
   if (input.settings.companyPhone?.trim()) {
     parts.push(txt(`Tel: ${input.settings.companyPhone.trim()}\n`));
   }
   parts.push(NL);
   parts.push(ESC_ALIGN_LEFT, dash);
-  parts.push(ESC_ALIGN_CENTER, ESC_BOLD_ON, txt(`${input.title}\n`), ESC_BOLD_OFF);
+  parts.push(ESC_ALIGN_CENTER, txt(`${input.title}\n`));
   if (input.subtitle) parts.push(txt(`${input.subtitle}\n`));
   parts.push(ESC_ALIGN_LEFT, dash);
   parts.push(txt(`${input.labels.date}: ${input.printedAt}\n`));
@@ -156,14 +156,13 @@ function buildReceiptEscPosBuffer(input: {
 
   parts.push(dash);
   parts.push(
-    ESC_BOLD_ON,
     txt(
       `${padEnd(input.labels.total, input.lineW - 12)}${formatMoney(input.total)} ${firmCurrency()}\n`,
     ),
-    ESC_BOLD_OFF,
   );
   parts.push(dash);
   parts.push(ESC_ALIGN_CENTER, txt(`${input.footer}\n`));
+  parts.push(ESC_BOLD_OFF);
   parts.push(NL, NL, NL, CUT_PARTIAL);
 
   return cat(...parts);

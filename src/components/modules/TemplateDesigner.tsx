@@ -4,7 +4,7 @@ import {
   Type, Image, Maximize2, Minus, BarChart3, Grid3x3, AlignLeft,
   AlignCenter, AlignRight, Move, ZoomIn, ZoomOut, Trash2
 } from 'lucide-react';
-import type { Template, TemplateElement, TemplateUsageScope } from '../../core/types/templates';
+import { templateFontWeightCss, type Template, type TemplateElement, type TemplateFontWeight, type TemplateUsageScope } from '../../core/types/templates';
 import {
   TEMPLATE_FORMATS,
   TEMPLATE_USAGE_SCOPES,
@@ -142,10 +142,11 @@ export function TemplateDesigner({ type, onClose, livePreviewData }: TemplateDes
       width: 70,
       height: 8,
       content: field.token,
-      fontSize: 11,
-      fontWeight: 'normal',
+      fontSize: activeTemplate.defaultFontSize ?? (activeTemplate.format === '80mm' || activeTemplate.format === '58mm' ? 13 : 11),
+      fontWeight: activeTemplate.defaultFontWeight ?? (activeTemplate.format === '80mm' || activeTemplate.format === '58mm' ? 800 : 'bold'),
+      fontFamily: activeTemplate.defaultFontFamily,
       textAlign: 'left',
-      color: '#000000',
+      color: activeTemplate.defaultColor || '#000000',
     };
     updateTemplate(activeTemplate.id, { elements: [...activeTemplate.elements, newElement] });
     setSelectedElement(newElement);
@@ -181,10 +182,11 @@ export function TemplateDesigner({ type, onClose, livePreviewData }: TemplateDes
       width: elementType === 'barcode' ? 40 : 60,
       height: elementType === 'barcode' ? 15 : elementType === 'line' ? 1 : 20,
       content: elementType === 'text' ? 'Yeni metin' : '',
-      fontSize: 12,
-      fontWeight: 'normal',
+      fontSize: activeTemplate.defaultFontSize ?? (activeTemplate.format === '80mm' || activeTemplate.format === '58mm' ? 13 : 12),
+      fontWeight: activeTemplate.defaultFontWeight ?? (activeTemplate.format === '80mm' || activeTemplate.format === '58mm' ? 800 : 'bold'),
+      fontFamily: activeTemplate.defaultFontFamily,
       textAlign: 'left',
-      color: '#000000',
+      color: activeTemplate.defaultColor || '#000000',
       borderWidth: elementType === 'box' ? 1 : 0,
       borderColor: '#000000'
     };
@@ -256,6 +258,10 @@ export function TemplateDesigner({ type, onClose, livePreviewData }: TemplateDes
       defaultScopes: activeTemplate.defaultScopes,
       margin: activeTemplate.margin,
       elements: activeTemplate.elements,
+      defaultFontSize: activeTemplate.defaultFontSize,
+      defaultFontWeight: activeTemplate.defaultFontWeight,
+      defaultFontFamily: activeTemplate.defaultFontFamily,
+      defaultColor: activeTemplate.defaultColor,
       isDefault: activeTemplate.isDefault,
     });
     await persistTemplatesToDatabase();
@@ -515,9 +521,11 @@ export function TemplateDesigner({ type, onClose, livePreviewData }: TemplateDes
                     width: `${mmToPx(element.width) * zoom}px`,
                     height: `${mmToPx(element.height) * zoom}px`,
                     fontSize: `${(element.fontSize || 12) * zoom}px`,
-                    fontWeight: element.fontWeight,
+                    fontWeight: templateFontWeightCss(element.fontWeight),
+                    fontStyle: element.fontStyle || 'normal',
+                    fontFamily: element.fontFamily,
                     textAlign: element.textAlign,
-                    color: element.color,
+                    color: element.color || '#000000',
                     backgroundColor: element.backgroundColor,
                     border: element.borderWidth ? `${element.borderWidth}px solid ${element.borderColor}` : 'none',
                     display: 'flex',
@@ -684,6 +692,72 @@ export function TemplateDesigner({ type, onClose, livePreviewData }: TemplateDes
                         className="w-full px-3 py-2 border border-gray-300 rounded-lg"
                       />
                     </div>
+
+                    <div>
+                      <label className="block text-xs text-gray-600 mb-1">Yazı kalınlığı</label>
+                      <select
+                        value={String(selectedElement.fontWeight ?? 'normal')}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const fontWeight: TemplateFontWeight =
+                            raw === 'normal' || raw === 'bold' ? raw : (Number(raw) as TemplateFontWeight);
+                          updateElement(selectedElement.id, { fontWeight });
+                        }}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                      >
+                        <option value="normal">Normal (400)</option>
+                        <option value="500">Orta (500)</option>
+                        <option value="600">Yarı kalın (600)</option>
+                        <option value="bold">Kalın (700)</option>
+                        <option value="800">Çok kalın (800)</option>
+                        <option value="900">Siyah (900)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-gray-600 mb-1">Yazı tipi</label>
+                      <select
+                        value={selectedElement.fontFamily || ''}
+                        onChange={(e) => updateElement(selectedElement.id, { fontFamily: e.target.value || undefined })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                      >
+                        <option value="">Varsayılan</option>
+                        <option value="'Courier New', Courier, monospace">Courier</option>
+                        <option value="Arial, Helvetica, sans-serif">Arial</option>
+                        <option value="Tahoma, Geneva, sans-serif">Tahoma</option>
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs text-gray-600 mb-1">Metin rengi</label>
+                        <input
+                          type="color"
+                          value={selectedElement.color && /^#[0-9a-fA-F]{6}$/.test(selectedElement.color) ? selectedElement.color : '#000000'}
+                          onChange={(e) => updateElement(selectedElement.id, { color: e.target.value })}
+                          className="w-full h-10 border border-gray-300 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-gray-600 mb-1">Arka plan</label>
+                        <input
+                          type="color"
+                          value={selectedElement.backgroundColor && /^#[0-9a-fA-F]{6}$/.test(selectedElement.backgroundColor) ? selectedElement.backgroundColor : '#ffffff'}
+                          onChange={(e) => updateElement(selectedElement.id, { backgroundColor: e.target.value })}
+                          className="w-full h-10 border border-gray-300 rounded-lg bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedElement.fontStyle === 'italic'}
+                        onChange={(e) => updateElement(selectedElement.id, { fontStyle: e.target.checked ? 'italic' : 'normal' })}
+                        className="rounded"
+                      />
+                      <span className="text-sm">İtalik</span>
+                    </label>
                     
                     <div>
                       <label className="block text-xs text-gray-600 mb-1">Hizalama</label>
@@ -709,18 +783,32 @@ export function TemplateDesigner({ type, onClose, livePreviewData }: TemplateDes
                       </div>
                     </div>
                     
-                    <div>
-                      <label className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={selectedElement.fontWeight === 'bold'}
-                          onChange={(e) => updateElement(selectedElement.id, { fontWeight: e.target.checked ? 'bold' : 'normal' })}
-                          className="rounded"
-                        />
-                        <span className="text-sm">Kalın</span>
-                      </label>
-                    </div>
                   </>
+                )}
+
+                {(selectedElement.type === 'line' || selectedElement.type === 'box' || selectedElement.type === 'table' || selectedElement.type === 'text') && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs text-gray-600 mb-1">Kenarlık (px)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={8}
+                        value={selectedElement.borderWidth || 0}
+                        onChange={(e) => updateElement(selectedElement.id, { borderWidth: Number(e.target.value) })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-600 mb-1">Kenarlık rengi</label>
+                      <input
+                        type="color"
+                        value={selectedElement.borderColor && /^#[0-9a-fA-F]{6}$/.test(selectedElement.borderColor) ? selectedElement.borderColor : '#000000'}
+                        onChange={(e) => updateElement(selectedElement.id, { borderColor: e.target.value })}
+                        className="w-full h-10 border border-gray-300 rounded-lg bg-white"
+                      />
+                    </div>
+                  </div>
                 )}
                 
                 {selectedElement.type === 'barcode' && (
@@ -757,6 +845,55 @@ export function TemplateDesigner({ type, onClose, livePreviewData }: TemplateDes
             )}
 
             <div className="mt-6 pt-4 border-t border-gray-200 space-y-4">
+              <div>
+                <label className="block text-xs text-gray-600 mb-1">Şablon varsayılan yazı</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={String(activeTemplate.defaultFontWeight ?? 800)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const defaultFontWeight: TemplateFontWeight =
+                        raw === 'normal' || raw === 'bold' ? raw : (Number(raw) as TemplateFontWeight);
+                      updateTemplate(activeTemplate.id, { defaultFontWeight });
+                    }}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="bold">Kalın</option>
+                    <option value="800">Çok kalın</option>
+                    <option value="900">Siyah</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={8}
+                    max={24}
+                    value={activeTemplate.defaultFontSize ?? 12}
+                    onChange={(e) => updateTemplate(activeTemplate.id, { defaultFontSize: Number(e.target.value) })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                    title="Varsayılan punto"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const weight = activeTemplate.defaultFontWeight ?? 800;
+                    const size = activeTemplate.defaultFontSize ?? 12;
+                    const family = activeTemplate.defaultFontFamily;
+                    const color = activeTemplate.defaultColor || '#000000';
+                    updateTemplate(activeTemplate.id, {
+                      elements: activeTemplate.elements.map((el) =>
+                        el.type === 'text'
+                          ? { ...el, fontWeight: weight, fontSize: size, fontFamily: family, color }
+                          : el,
+                      ),
+                    });
+                  }}
+                  className="mt-2 w-full px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
+                >
+                  Tüm metinlere uygula
+                </button>
+              </div>
+
               <TemplatePaperSizeControls
                 template={activeTemplate}
                 templateType={type}

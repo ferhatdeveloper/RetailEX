@@ -538,11 +538,11 @@ export function POSClosePrintPreview({
               padding: 2mm !important;
               color: #000 !important;
               font-size: 13px !important;
-              font-weight: 500;
+              font-weight: 800;
               line-height: 1.2 !important;
             }
             #print-content, #print-content * { color: #000 !important; }
-            #print-content .rx-firm-name { font-weight: 600 !important; font-size: 14px !important; }
+            #print-content .rx-firm-name { font-weight: 900 !important; font-size: 14px !important; }
             ` : ''}
           }
         `}} />

@@ -27,6 +27,12 @@ import { TemplateManager } from '../modules/TemplateManager';
 import { RestaurantCallerIdSettings } from '../restaurant/components/RestaurantCallerIdSettings';
 import { RECEIPT_PRODUCT_NAME_FIELD_OPTIONS } from '../../utils/receiptProductName';
 import {
+  ReceiptDesignPanel,
+  receiptDesignFormFromSettings,
+  receiptDesignPayloadFromForm,
+  type ReceiptDesignForm,
+} from './ReceiptDesignPanel';
+import {
   getRuntimeReportMenuParams,
   loadReportMenuParams,
   subscribeReportMenuParams,
@@ -529,6 +535,7 @@ function ReceiptSettingsView() {
     productNameFieldAr: 'name',
     productNameFieldKu: 'name',
     productNameFieldUz: 'name',
+    design: receiptDesignFormFromSettings(),
   });
 
   useEffect(() => {
@@ -554,6 +561,7 @@ function ReceiptSettingsView() {
             productNameFieldAr: m.ar || 'name',
             productNameFieldKu: m.ku || 'name',
             productNameFieldUz: m.uz || 'name',
+            design: receiptDesignFormFromSettings(data),
           });
         }
       } catch (e) {
@@ -593,6 +601,7 @@ function ReceiptSettingsView() {
           ku: form.productNameFieldKu || 'name',
           uz: form.productNameFieldUz || 'name',
         },
+        ...receiptDesignPayloadFromForm(form.design),
       });
       invalidateReceiptSettingsCache();
       setToast('Fiş ayarları kaydedildi.');
@@ -619,7 +628,7 @@ function ReceiptSettingsView() {
           {tm('receiptCompanyInfo')}
         </h3>
         <p className="text-gray-600 mb-6 text-sm">
-          Hesap (adisyon), mutfak fişi, ödeme ekranı fişi ve 80 mm önizlemede kullanılacak firma bilgisi, logo, varsayılan fiş dili ve ürün adı alanları.
+          Hesap (adisyon), mutfak fişi, ödeme ekranı fişi ve 80 mm önizlemede kullanılacak firma bilgisi, logo, fiş dizaynı, varsayılan fiş dili ve ürün adı alanları.
         </p>
 
         {toast && (
@@ -628,7 +637,7 @@ function ReceiptSettingsView() {
           </div>
         )}
 
-        <div className="space-y-6 max-w-3xl">
+        <div className="space-y-6 max-w-5xl">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Firma logosu (fişte üstte)</label>
             <div className="flex items-start gap-4">
@@ -690,6 +699,15 @@ function ReceiptSettingsView() {
               placeholder="+90 212 ..."
             />
           </div>
+          <ReceiptDesignPanel
+            value={form.design}
+            onChange={(design: ReceiptDesignForm) => setForm((f) => ({ ...f, design }))}
+            companyName={form.companyName}
+            logoDataUrl={form.logoDataUrl}
+            companyAddress={form.companyAddress}
+            companyPhone={form.companyPhone}
+          />
+
           <div className="rounded-lg border border-amber-100 bg-amber-50/50 p-4 space-y-4">
             <h4 className="text-sm font-semibold text-gray-900">Fiş dili ve ürün adı alanları</h4>
             <p className="text-xs text-gray-600">

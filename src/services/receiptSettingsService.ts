@@ -2,6 +2,7 @@
  * Fiş / Firma bilgisi ve logo ayarları — app_settings tablosu üzerinden firma bazlı.
  */
 import { postgres, ERP_SETTINGS } from './postgres';
+import type { ReceiptDesignSettings } from '../utils/receiptPrintStyle';
 
 /** Fiş / önizleme dilleri — POS fişi ve çeviri anahtarları ile uyumlu */
 export type ReceiptLangCode = 'tr' | 'en' | 'ar' | 'ku' | 'uz';
@@ -58,7 +59,7 @@ export function resolveDefaultPosReceiptPrintFormat(
   return '80mm';
 }
 
-export interface ReceiptSettings {
+export interface ReceiptSettings extends ReceiptDesignSettings {
   companyName?: string;
   companyAddress?: string;
   companyPhone?: string;

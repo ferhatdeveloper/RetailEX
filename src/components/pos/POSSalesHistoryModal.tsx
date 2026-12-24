@@ -469,12 +469,12 @@ export function POSSalesHistoryModal({
             margin: 0 !important;
             font-size: 13px !important;
             line-height: 1.2 !important;
-            font-weight: 500;
+            font-weight: 800;
             background: #fff !important;
             box-shadow: none !important;
             border: 0 !important;
           }
-          .rx-sales-print-slip .rx-firm-name { font-weight: 600 !important; font-size: 14px !important; }
+          .rx-sales-print-slip .rx-firm-name { font-weight: 900 !important; font-size: 14px !important; }
         }
       `}</style>
       <div className={`w-full h-full flex flex-col min-h-0 ${darkMode ? 'bg-gray-900' : 'bg-white'}`}>

@@ -3,7 +3,8 @@
  * Önizleme modalındaki görünümle hizalı satır düzeni, kesik çizgiler, ödeme blokları, barkod.
  */
 import type { Sale, SaleItem } from '../core/types/models';
-import { RECEIPT_80MM_DOCUMENT_CSS, RECEIPT_80MM_SLIP_CSS, RECEIPT_80MM_VIEWPORT_FOR_HEADLESS } from './receipt80mmDocumentCss';
+import { buildReceipt80mmDocumentCss, buildReceipt80mmSlipCss, RECEIPT_80MM_VIEWPORT_FOR_HEADLESS } from './receipt80mmDocumentCss';
+import { resolveReceiptPrintStyle } from './receiptPrintStyle';
 import { buildCenteredFirmHeaderHtml, resolvePrintFirmName } from './printFirmHeader';
 import type { ReceiptSettings } from '../services/receiptSettingsService';
 import { formatNumber } from './formatNumber';
@@ -349,30 +350,33 @@ export function buildReceipt80mmPrintHtml(input: BuildReceipt80mmPrintHtmlInput)
     }) ||
     String(receiptSettings.companyName || companyNameFallback || '').trim() ||
     'RetailEX';
+  const printStyle = resolveReceiptPrintStyle(receiptSettings);
   const logoTrim = receiptSettings.logoDataUrl && String(receiptSettings.logoDataUrl).trim();
   const logoSafe =
-    logoTrim && (logoTrim.startsWith('data:image/') || /^https?:\/\//i.test(logoTrim))
+    printStyle.showLogo && logoTrim && (logoTrim.startsWith('data:image/') || /^https?:\/\//i.test(logoTrim))
       ? logoTrim
       : undefined;
   const firmHeaderHtml = buildCenteredFirmHeaderHtml({
     firmName: companyName,
     logoDataUrl: logoSafe,
-    nameStyle: 'text-align:center;font-size:14px;font-weight:600;margin:0;color:#000;line-height:1.15',
+    logoMaxPx: printStyle.logoMaxPx,
+    showLogo: printStyle.showLogo,
+    nameStyle: `text-align:center;font-size:${printStyle.fontSizePx + 1}px;font-weight:${printStyle.emphasisWeight};margin:0;color:${printStyle.color};line-height:1.15`,
   });
 
   const isBeautyReceipt = isBeautyReceiptSale(sale);
   const beautyStaffList = beautyReceiptStaffNames(sale);
-  const addr = receiptSettings.companyAddress?.trim();
-  const phone = receiptSettings.companyPhone?.trim();
+  const addr = printStyle.showAddress ? receiptSettings.companyAddress?.trim() : '';
+  const phone = printStyle.showPhone ? receiptSettings.companyPhone?.trim() : '';
   const hasAddr = !!(addr || phone);
   const addrBlock = hasAddr
-    ? `<div style="font-size:12px;font-weight:600;line-height:1.25;margin-top:4px">${addr ? `<div style="word-break:break-word">${escapeHtml(addr)}</div>` : ''}${phone ? `<div>${escapeHtml(phone)}</div>` : ''}</div>`
-    : `<div style="font-size:12px;font-weight:600">${escapeHtml(T.footerLine)}</div>`;
+    ? `<div style="font-size:${printStyle.fontSizePx}px;font-weight:${printStyle.fontWeight};line-height:${printStyle.lineHeight};margin-top:4px">${addr ? `<div style="word-break:break-word">${escapeHtml(addr)}</div>` : ''}${phone ? `<div>${escapeHtml(phone)}</div>` : ''}</div>`
+    : `<div style="font-size:${printStyle.fontSizePx}px;font-weight:${printStyle.fontWeight}">${escapeHtml(T.footerLine)}</div>`;
 
   const titleTrim = firmTitle.trim();
   const titleLine =
     titleTrim && titleTrim !== companyName
-      ? `<div style="font-size:12px;font-weight:600;margin-top:4px">${escapeHtml(titleTrim)}</div>`
+      ? `<div style="font-size:12px;font-weight:${printStyle.fontWeight};margin-top:4px">${escapeHtml(titleTrim)}</div>`
       : '';
 
   const bannerHtml =
@@ -391,7 +395,7 @@ export function buildReceipt80mmPrintHtml(input: BuildReceipt80mmPrintHtmlInput)
   const notesBlockHtml = notePlain
     ? `<div style="font-size:12px;font-weight:700;line-height:1.2;margin:2px 0 4px;word-break:break-word;padding-top:2px;border-top:1px dashed #000">
   <div style="font-weight:800;margin-bottom:3px">${escapeHtml(T.noteLabel)}</div>
-  <div style="font-weight:600;white-space:pre-wrap">${escapeHtml(notePlain)}</div>
+  <div style="font-weight:${printStyle.fontWeight};white-space:pre-wrap">${escapeHtml(notePlain)}</div>
 </div>`
     : '';
 
@@ -425,7 +429,7 @@ export function buildReceipt80mmPrintHtml(input: BuildReceipt80mmPrintHtmlInput)
 
   if (isBeautyReceipt) {
     const beautyPhoneOnly = phone
-      ? `<div style="font-size:12px;font-weight:600;margin-top:4px">${escapeHtml(phone)}</div>`
+      ? `<div style="font-size:${printStyle.fontSizePx}px;font-weight:${printStyle.fontWeight};margin-top:4px">${escapeHtml(phone)}</div>`
       : '';
 
     const metaRowsHtml: string[] = [];
@@ -462,7 +466,7 @@ export function buildReceipt80mmPrintHtml(input: BuildReceipt80mmPrintHtmlInput)
     const beautyNotesHtml = notePlain
       ? `<div style="font-size:12px;font-weight:700;line-height:1.2;margin:0 0 2px;word-break:break-word">
   <div style="font-weight:800;margin-bottom:3px">${escapeHtml(T.noteLabel)}</div>
-  <div style="font-weight:600;white-space:pre-wrap">${escapeHtml(notePlain)}</div>
+  <div style="font-weight:${printStyle.fontWeight};white-space:pre-wrap">${escapeHtml(notePlain)}</div>
 </div>`
       : '';
 
@@ -502,7 +506,7 @@ ${
       : '';
 
     bodyInner = `
-<div class="rx-slip" style="width:100%;max-width:100%;box-sizing:border-box;margin:0 auto;padding:0;font-family:'Courier New',Courier,monospace;font-size:13px;font-weight:500;color:#000;line-height:1.2;direction:${dir};text-align:${ta};-webkit-print-color-adjust:exact;print-color-adjust:exact">
+<div class="rx-slip" style="width:100%;max-width:100%;box-sizing:border-box;margin:0 auto;padding:0;font-family:${printStyle.fontFamily};font-size:${printStyle.fontSizePx}px;font-weight:${printStyle.fontWeight};color:${printStyle.color};line-height:${printStyle.lineHeight};direction:${dir};text-align:${ta};-webkit-print-color-adjust:exact;print-color-adjust:exact">
   <div data-section="header" style="display:block;width:100%;max-width:100%;float:none;text-align:center;border-bottom:2px solid #000;padding-bottom:2px;margin-bottom:2px">
     ${firmHeaderHtml}
     ${beautyPhoneOnly}
@@ -528,38 +532,38 @@ ${
           ? `<tr><td style="padding:4px 2px;color:#000;font-weight:700;text-align:${ta}">${escapeHtml(T.discount)}</td><td style="padding:4px 2px;color:#000;font-weight:700;text-align:end">-${escapeHtml(fmtMoney(settlement.discount))}</td></tr>`
           : ''
       }
-      <tr class="rx-total"><td style="padding:1px 2px;border-top:2px solid #000;font-size:14px;font-weight:600;text-align:${ta}">${escapeHtml(T.total)}</td><td style="padding:1px 2px;border-top:2px solid #000;font-size:14px;font-weight:600;text-align:end">${escapeHtml(fmtMoney(settlement.net))}</td></tr>
+      <tr class="rx-total"><td style="padding:1px 2px;border-top:2px solid #000;font-size:14px;font-weight:${printStyle.fontWeight};text-align:${ta}">${escapeHtml(T.total)}</td><td style="padding:1px 2px;border-top:2px solid #000;font-size:14px;font-weight:${printStyle.fontWeight};text-align:end">${escapeHtml(fmtMoney(settlement.net))}</td></tr>
     </tbody>
   </table>
   ${beautyPaymentsTable}
-  <div data-section="footer" style="text-align:center;font-size:13px;font-weight:600;margin-top:2px;padding-top:2px;border-top:2px solid #000">*** ${escapeHtml(T.thanks)} ***</div>
+  ${printStyle.showThanks ? `<div data-section="footer" style="text-align:center;font-size:${printStyle.fontSizePx}px;font-weight:${printStyle.emphasisWeight};margin-top:2px;padding-top:2px;border-top:2px solid #000">*** ${escapeHtml(T.thanks)} ***</div>` : ''}
 </div>`;
   } else {
     const metaRows: string[] = [];
     metaRows.push(
-      `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin:2px 0"><span style="font-weight:700">${escapeHtml(T.receiptNo)}:</span><span style="font-weight:800">${escapeHtml(sale.receiptNumber)}</span></div>`
+      `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:${printStyle.fontWeight};margin:2px 0"><span style="font-weight:700">${escapeHtml(T.receiptNo)}:</span><span style="font-weight:800">${escapeHtml(sale.receiptNumber)}</span></div>`
     );
     metaRows.push(
-      `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin:2px 0"><span>${escapeHtml(T.date)}:</span><span>${escapeHtml(dateStr)}</span></div>`
+      `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:${printStyle.fontWeight};margin:2px 0"><span>${escapeHtml(T.date)}:</span><span>${escapeHtml(dateStr)}</span></div>`
     );
     if (sale.cashier) {
       metaRows.push(
-        `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin:2px 0"><span>${escapeHtml(T.cashier)}:</span><span>${escapeHtml(sale.cashier)}</span></div>`
+        `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:${printStyle.fontWeight};margin:2px 0"><span>${escapeHtml(T.cashier)}:</span><span>${escapeHtml(sale.cashier)}</span></div>`
       );
     }
     if (sale.customerName && !retailSkip) {
       metaRows.push(
-        `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin:2px 0"><span>${escapeHtml(T.customer)}:</span><span>${escapeHtml(sale.customerName)}</span></div>`
+        `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:${printStyle.fontWeight};margin:2px 0"><span>${escapeHtml(T.customer)}:</span><span>${escapeHtml(sale.customerName)}</span></div>`
       );
     }
     if (sale.table) {
       metaRows.push(
-        `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin:2px 0"><span>${escapeHtml(T.table)}:</span><span style="font-weight:800">${escapeHtml(String(sale.table))}</span></div>`
+        `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:${printStyle.fontWeight};margin:2px 0"><span>${escapeHtml(T.table)}:</span><span style="font-weight:800">${escapeHtml(String(sale.table))}</span></div>`
       );
     }
     if (deviceRow) {
       metaRows.push(
-        `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin:2px 0;gap:6px"><span style="font-weight:800;flex-shrink:0">${escapeHtml(T.device)}:</span><span style="font-weight:700;text-align:end;word-break:break-word">${escapeHtml(deviceRow)}</span></div>`
+        `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:${printStyle.fontWeight};margin:2px 0;gap:6px"><span style="font-weight:800;flex-shrink:0">${escapeHtml(T.device)}:</span><span style="font-weight:700;text-align:end;word-break:break-word">${escapeHtml(deviceRow)}</span></div>`
       );
     }
 
@@ -623,7 +627,7 @@ ${variantExtra}
       .join('')}</svg>`;
 
     bodyInner = `
-<div class="rx-slip" style="width:100%;max-width:100%;box-sizing:border-box;margin:0 auto;padding:0;font-family:'Courier New',Courier,monospace;font-size:13px;font-weight:500;color:#000;line-height:1.2;direction:${dir};text-align:${ta};-webkit-print-color-adjust:exact;print-color-adjust:exact">
+<div class="rx-slip" style="width:100%;max-width:100%;box-sizing:border-box;margin:0 auto;padding:0;font-family:${printStyle.fontFamily};font-size:${printStyle.fontSizePx}px;font-weight:${printStyle.fontWeight};color:${printStyle.color};line-height:${printStyle.lineHeight};direction:${dir};text-align:${ta};-webkit-print-color-adjust:exact;print-color-adjust:exact">
   <div data-section="header" style="display:block;width:100%;max-width:100%;float:none;text-align:center;border-bottom:2px dashed #000;padding-bottom:2px;margin-bottom:2px">
     ${firmHeaderHtml}
     ${addrBlock}
@@ -637,15 +641,15 @@ ${variantExtra}
   ${itemsTableHtml}
   <div style="border-top:2px dashed #000;margin:2px 0"></div>
   <div style="font-size:13px;margin-bottom:2px">
-    <div style="display:flex;justify-content:space-between;font-weight:500;margin:1px 0"><span>${escapeHtml(T.subtotal)}:</span><span>${escapeHtml(fmtMoney(settlement.gross))}</span></div>
+    <div style="display:flex;justify-content:space-between;font-weight:${printStyle.fontWeight};margin:1px 0"><span>${escapeHtml(T.subtotal)}:</span><span>${escapeHtml(fmtMoney(settlement.gross))}</span></div>
     ${discBlock}
     ${campaignBlock}
     <div style="border-top:1px solid #000;margin:2px 0"></div>
-    <div class="rx-total" style="display:flex;justify-content:space-between;font-size:14px;font-weight:600;margin-top:1px"><span>${escapeHtml(T.total)}:</span><span>${escapeHtml(fmtMoney(settlement.net))}</span></div>
+    <div class="rx-total" style="display:flex;justify-content:space-between;font-size:${printStyle.fontSizePx + 1}px;font-weight:${printStyle.emphasisWeight};margin-top:1px"><span>${escapeHtml(T.total)}:</span><span>${escapeHtml(fmtMoney(settlement.net))}</span></div>
   </div>
   <div style="border-top:2px dashed #000;margin:2px 0"></div>
   <div style="font-size:13px;margin-bottom:2px">
-    <div style="font-weight:600;margin-bottom:2px">${escapeHtml(T.paymentDetails)}:</div>
+    <div style="font-weight:${printStyle.fontWeight};margin-bottom:2px">${escapeHtml(T.paymentDetails)}:</div>
     ${payLines}
     <div style="border-top:1px solid #000;margin:2px 0"></div>
     <div style="display:flex;justify-content:space-between;font-weight:700"><span>${escapeHtml(T.paid)}:</span><span>${escapeHtml(fmtMoney(paymentData.totalPaid || 0))}</span></div>
@@ -659,16 +663,16 @@ ${variantExtra}
       <div style="font-size:12px;margin-top:4px;font-family:system-ui,sans-serif;font-weight:800">${escapeHtml(sale.receiptNumber)}</div>
     </div>
   </div>
-  <div data-section="footer" style="text-align:center;font-size:13px;font-weight:600;margin-top:2px">*** ${escapeHtml(T.thanks)} ***</div>
+  ${printStyle.showThanks ? `<div data-section="footer" style="text-align:center;font-size:${printStyle.fontSizePx}px;font-weight:${printStyle.emphasisWeight};margin-top:2px">*** ${escapeHtml(T.thanks)} ***</div>` : ''}
   <div style="border-top:2px dashed #000;margin-top:2px"></div>
 </div>`;
   }
 
   return `<!DOCTYPE html><html lang="${locale}" dir="${dir}"><head><meta charset="utf-8">${RECEIPT_80MM_VIEWPORT_FOR_HEADLESS}<title>${escapeHtml(companyName)} - ${escapeHtml(sale.receiptNumber)}</title>
 <style>
-${RECEIPT_80MM_DOCUMENT_CSS}
-${RECEIPT_80MM_SLIP_CSS}
-  body { padding: 0; font-family: 'Courier New', Courier, monospace; direction: ${dir}; -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow-x: hidden; height: auto; min-height: 0; }
+${buildReceipt80mmDocumentCss(printStyle)}
+${buildReceipt80mmSlipCss(printStyle)}
+  body { padding: 0; font-family: ${printStyle.fontFamily}; direction: ${dir}; -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow-x: hidden; height: auto; min-height: 0; }
   * { box-sizing: border-box; }
 </style></head><body>${bodyInner}</body></html>`;
 }

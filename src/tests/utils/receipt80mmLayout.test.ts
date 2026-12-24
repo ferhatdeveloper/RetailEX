@@ -34,8 +34,9 @@ describe('80mm fiş yerleşimi', () => {
     expect(css).toContain('margin: 0');
     expect(css).toContain('color: #000');
     expect(css).toContain('font-size: 13px');
-    expect(css).toContain('font-weight: 500');
-    expect(css).toContain('font-weight: 600');
+    expect(css).toContain('font-weight: 800');
+    expect(css).toContain('font-weight: 900');
+    expect(css).toContain('-webkit-text-stroke:0.3px');
     expect(css).toContain('line-height: 1.2');
     expect(css).toContain('min-height: 0');
     expect(css).toContain('max-height: 128px');
@@ -189,7 +190,7 @@ describe('80mm fiş yerleşimi', () => {
     expect(html).toContain('max-width:128px');
     expect(html).not.toContain('56px');
     expect(html).toContain('data-print-firm-name="1"');
-    expect(html).toContain('font-weight:600');
+    expect(html).toContain('font-weight:800');
   });
 
   it('logo görseli blok ve yatayda otomatik kenarlı, başlık ortalı', () => {

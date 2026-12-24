@@ -189,11 +189,11 @@ export function ServiceReceipt80mm({ data, onClose }: ServiceReceiptProps) {
             padding: 2mm !important;
             color: #000 !important;
             font-size: 13px !important;
-            font-weight: 500;
+            font-weight: 800;
             line-height: 1.2 !important;
           }
           #receipt-content, #receipt-content * { color: #000 !important; }
-          #receipt-content .rx-firm-name { font-weight: 600 !important; }
+          #receipt-content .rx-firm-name { font-weight: 900 !important; }
           .print\\:hidden {
             display: none !important;
           }

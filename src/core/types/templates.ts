@@ -64,6 +64,16 @@ export const TEMPLATE_USAGE_SCOPE_LABELS: Record<TemplateUsageScope, string> = {
   patient_file: 'Hasta Dosya',
 };
 
+export type TemplateFontWeight = 'normal' | 'bold' | 400 | 500 | 600 | 700 | 800 | 900;
+
+export function templateFontWeightCss(weight?: TemplateFontWeight | number | string | null): string {
+  if (weight === 'bold') return '700';
+  if (weight === 'normal' || weight == null || weight === '') return '400';
+  const n = Number(weight);
+  if (Number.isFinite(n) && n >= 400 && n <= 900) return String(Math.round(n / 100) * 100);
+  return '400';
+}
+
 export interface TemplateElement {
   id: string;
   type: 'text' | 'image' | 'barcode' | 'qr' | 'line' | 'box' | 'table';
@@ -73,7 +83,9 @@ export interface TemplateElement {
   height: number;
   content?: string;
   fontSize?: number;
-  fontWeight?: 'normal' | 'bold';
+  fontWeight?: TemplateFontWeight;
+  fontStyle?: 'normal' | 'italic';
+  fontFamily?: string;
   textAlign?: 'left' | 'center' | 'right';
   color?: string;
   backgroundColor?: string;
@@ -105,6 +117,11 @@ export interface Template {
     left: number;
   };
   elements: TemplateElement[];
+  /** Şablon varsayılan yazı — yeni metin öğelerine ve toplu uygulamaya */
+  defaultFontSize?: number;
+  defaultFontWeight?: TemplateFontWeight;
+  defaultFontFamily?: string;
+  defaultColor?: string;
   isDefault?: boolean;
   createdAt: string;
   updatedAt: string;

@@ -38,8 +38,8 @@ export async function printPriceChangeVoucher(
         ${RECEIPT_80MM_DOCUMENT_CSS}
         * { box-sizing: border-box; }
         .center { text-align: center; }
-        .bold { font-weight: 600; }
-        .large { font-size: 14px; font-weight: 600; }
+        .bold { font-weight: 900; }
+        .large { font-size: 14px; font-weight: 900; }
         .divider { border-top: 1px dashed #000; margin: 1.5mm 0; }
         .double-divider { border-top: 2px solid #000; margin: 1.5mm 0; }
         table { width: 100%; border-collapse: collapse; margin: 1mm 0; }
@@ -68,7 +68,7 @@ export async function printPriceChangeVoucher(
         .price-up,
         .price-down {
           color: #000;
-          font-weight: 600;
+          font-weight: 800;
         }
         
         .info-row {
@@ -85,7 +85,7 @@ export async function printPriceChangeVoucher(
       ${buildCenteredFirmHeaderHtml({
         firmName: companyInfo.companyName,
         logoDataUrl: companyInfo.logoDataUrl,
-        nameStyle: 'text-align:center;font-weight:600;font-size:14px;color:#000',
+        nameStyle: 'text-align:center;font-weight:900;font-size:14px;color:#000',
       })}
       ${companyInfo.companyAddress ? `<div class="center" style="margin-top: 1mm; font-size: 12px; color: #000;">${companyInfo.companyAddress}</div>` : ''}
       ${companyInfo.companyPhone ? `<div class="center" style="font-size: 12px; color: #000;">Tel: ${companyInfo.companyPhone}</div>` : ''}

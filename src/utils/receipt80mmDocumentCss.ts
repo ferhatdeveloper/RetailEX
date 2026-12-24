@@ -4,18 +4,37 @@
  * Sayfa genişliği 80 mm, yükseklik içeriğe göre. Kenar boşluğu yok;
  * gövde dolgusu yaklaşık 2 mm. Uzun boş fiş üreten min-height yok.
  *
- * Logo üst sınırı tek kaynak: yaklaşık 32 mm (128 px). 36 mm'i geçmez.
+ * Logo üst sınırı varsayılan: yaklaşık 32 mm (128 px). 36 mm'i geçmez.
+ * Yazı varsayılanı kalın (800) + hafif kontur; termalde silik görünmez.
  */
-export const RECEIPT_80MM_LOGO_MAX_PX = 128;
+import {
+  DEFAULT_RECEIPT_PRINT_STYLE,
+  receiptPrintStrokeCss,
+  resolveReceiptPrintStyle,
+  type ReceiptDesignSettings,
+  type ReceiptPrintStyle,
+} from './receiptPrintStyle';
+
+export const RECEIPT_80MM_LOGO_MAX_PX = DEFAULT_RECEIPT_PRINT_STYLE.logoMaxPx;
+
+export function buildReceipt80mmLogoImgInlineStyle(logoMaxPx = RECEIPT_80MM_LOGO_MAX_PX): string {
+  const px = Math.round(logoMaxPx);
+  return `display:block;margin-left:auto;margin-right:auto;float:none;max-height:${px}px;max-width:${px}px;width:auto;height:auto;object-fit:contain`;
+}
 
 /** Yazdırma HTML img style. Boşluksuz; RTL logoyu sola itmesin. */
-export const RECEIPT_80MM_LOGO_IMG_INLINE_STYLE =
-  `display:block;margin-left:auto;margin-right:auto;float:none;max-height:${RECEIPT_80MM_LOGO_MAX_PX}px;max-width:${RECEIPT_80MM_LOGO_MAX_PX}px;width:auto;height:auto;object-fit:contain`;
+export const RECEIPT_80MM_LOGO_IMG_INLINE_STYLE = buildReceipt80mmLogoImgInlineStyle();
 
 export const RECEIPT_80MM_VIEWPORT_FOR_HEADLESS =
   '<meta name="viewport" content="width=302, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">';
 
-export const RECEIPT_80MM_DOCUMENT_CSS = `
+type StyleInput = ReceiptDesignSettings | ReceiptPrintStyle | null | undefined;
+
+export function buildReceipt80mmDocumentCss(input?: StyleInput): string {
+  const s = resolveReceiptPrintStyle(input);
+  const stroke = receiptPrintStrokeCss(s);
+  const firmSize = s.fontSizePx + 1;
+  return `
   @page { size: 80mm auto; margin: 0; }
   @media print {
     @page { size: 80mm auto; margin: 0; }
@@ -26,14 +45,15 @@ export const RECEIPT_80MM_DOCUMENT_CSS = `
       height: auto !important;
       min-height: 0 !important;
       margin: 0 auto !important;
-      padding: 2mm !important;
+      padding: ${s.paddingMm}mm !important;
       box-sizing: border-box !important;
       overflow: visible !important;
-      color: #000 !important;
+      color: ${s.color} !important;
       background: #fff !important;
-      font-size: 13px !important;
-      font-weight: 500 !important;
-      line-height: 1.2 !important;
+      font-size: ${s.fontSizePx}px !important;
+      font-weight: ${s.fontWeight} !important;
+      line-height: ${s.lineHeight} !important;
+      ${stroke}
     }
   }
   html, body {
@@ -42,17 +62,18 @@ export const RECEIPT_80MM_DOCUMENT_CSS = `
     height: auto;
     min-height: 0;
     margin: 0 auto;
-    padding: 2mm;
+    padding: ${s.paddingMm}mm;
     box-sizing: border-box;
-    color: #000;
+    color: ${s.color};
     background: #fff;
-    font-family: 'Courier New', Courier, monospace;
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 1.2;
+    font-family: ${s.fontFamily};
+    font-size: ${s.fontSizePx}px;
+    font-weight: ${s.fontWeight};
+    line-height: ${s.lineHeight};
     -webkit-font-smoothing: none;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: geometricPrecision;
+    ${stroke}
   }
   .rx-firm-header,
   .rx-firm-logo {
@@ -70,9 +91,9 @@ export const RECEIPT_80MM_DOCUMENT_CSS = `
     width: 100%;
     max-width: 100%;
     float: none;
-    color: #000;
-    font-weight: 600;
-    font-size: 14px;
+    color: ${s.color};
+    font-weight: ${s.emphasisWeight};
+    font-size: ${firmSize}px;
     text-align: center;
     line-height: 1.15;
   }
@@ -81,16 +102,21 @@ export const RECEIPT_80MM_DOCUMENT_CSS = `
     margin-left: auto;
     margin-right: auto;
     float: none;
-    max-height: ${RECEIPT_80MM_LOGO_MAX_PX}px;
-    max-width: ${RECEIPT_80MM_LOGO_MAX_PX}px;
+    max-height: ${s.logoMaxPx}px;
+    max-width: ${s.logoMaxPx}px;
     width: auto;
     height: auto;
     object-fit: contain;
   }
 `.trim();
+}
 
 /** Termal fiş gövdesi: dar, ortalı, satır tutarları sağa yaslı. Tailwind’siz yazdırmada da durur. */
-export const RECEIPT_80MM_SLIP_CSS = `
+export function buildReceipt80mmSlipCss(input?: StyleInput): string {
+  const s = resolveReceiptPrintStyle(input);
+  const stroke = receiptPrintStrokeCss(s);
+  const firmSize = s.fontSizePx + 1;
+  return `
   .rx-slip, .rx-slip .receipt-80mm, .rx-slip #receipt-content {
     width: 72mm !important;
     max-width: 72mm !important;
@@ -103,21 +129,24 @@ export const RECEIPT_80MM_SLIP_CSS = `
     page-break-after: avoid;
     break-after: avoid;
     transform: none !important;
-    color: #000 !important;
-    font-size: 13px !important;
-    font-weight: 500 !important;
-    line-height: 1.2 !important;
+    color: ${s.color} !important;
+    font-size: ${s.fontSizePx}px !important;
+    font-weight: ${s.fontWeight} !important;
+    line-height: ${s.lineHeight} !important;
+    font-family: ${s.fontFamily} !important;
+    ${stroke}
   }
   .rx-slip, .rx-slip * {
-    color: #000 !important;
-    font-size: 13px !important;
-    line-height: 1.2 !important;
-    font-weight: 500 !important;
+    color: ${s.color} !important;
+    font-size: ${s.fontSizePx}px !important;
+    line-height: ${s.lineHeight} !important;
+    font-weight: ${s.fontWeight} !important;
+    ${stroke}
   }
   .rx-slip .rx-firm-name {
-    font-size: 14px !important;
-    font-weight: 600 !important;
-    color: #000 !important;
+    font-size: ${firmSize}px !important;
+    font-weight: ${s.emphasisWeight} !important;
+    color: ${s.color} !important;
   }
   .rx-slip .rx-total,
   .rx-slip .rx-total *,
@@ -125,16 +154,16 @@ export const RECEIPT_80MM_SLIP_CSS = `
   .rx-slip [data-section="totals"] *,
   .rx-slip [data-section="footer"],
   .rx-slip [data-section="footer"] * {
-    font-weight: 600 !important;
-    color: #000 !important;
+    font-weight: ${s.emphasisWeight} !important;
+    color: ${s.color} !important;
   }
   .rx-slip .rx-firm-logo img {
     display: block !important;
     margin-left: auto !important;
     margin-right: auto !important;
     float: none !important;
-    max-height: ${RECEIPT_80MM_LOGO_MAX_PX}px !important;
-    max-width: ${RECEIPT_80MM_LOGO_MAX_PX}px !important;
+    max-height: ${s.logoMaxPx}px !important;
+    max-width: ${s.logoMaxPx}px !important;
     width: auto !important;
     height: auto !important;
   }
@@ -149,7 +178,7 @@ export const RECEIPT_80MM_SLIP_CSS = `
   .rx-slip [data-section="footer"] {
     margin-top: 2px !important;
     padding-top: 2px !important;
-    font-weight: 600 !important;
+    font-weight: ${s.emphasisWeight} !important;
   }
   .rx-slip table {
     width: 100% !important;
@@ -200,8 +229,8 @@ export const RECEIPT_80MM_SLIP_CSS = `
     margin-left: auto !important;
     margin-right: auto !important;
     float: none !important;
-    max-height: ${RECEIPT_80MM_LOGO_MAX_PX}px !important;
-    max-width: ${RECEIPT_80MM_LOGO_MAX_PX}px !important;
+    max-height: ${s.logoMaxPx}px !important;
+    max-width: ${s.logoMaxPx}px !important;
   }
   .rx-slip .justify-between { justify-content: space-between !important; }
   .text-center { text-align: center; }
@@ -209,5 +238,9 @@ export const RECEIPT_80MM_SLIP_CSS = `
   .text-left, .text-start { text-align: left; }
   .w-full { width: 100%; }
   .table-fixed { table-layout: fixed; }
-  .font-bold, .font-extrabold, .font-black, .font-semibold { font-weight: 600; }
+  .font-bold, .font-extrabold, .font-black, .font-semibold { font-weight: ${s.emphasisWeight}; }
 `.trim();
+}
+
+export const RECEIPT_80MM_DOCUMENT_CSS = buildReceipt80mmDocumentCss();
+export const RECEIPT_80MM_SLIP_CSS = buildReceipt80mmSlipCss();
