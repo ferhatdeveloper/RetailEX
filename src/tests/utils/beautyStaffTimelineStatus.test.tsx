@@ -127,14 +127,15 @@ describe('personel takvimi durum rengi', () => {
 });
 
 describe('StaffTimelineView durum boyası', () => {
-    it('kuyruk modunda tamamlanan kart personel rengini korur', () => {
+    it('tamamlanan kart zemini personel renginde kalır, sol çizgi yeşile döner', () => {
         const timeline = readFileSync('src/components/beauty/components/StaffTimelineView.tsx', 'utf8');
         const queue = readFileSync('src/components/beauty/components/QueueModeResourceList.tsx', 'utf8');
         expect(timeline).toMatch(/queueMode\s*\?\s*\([\s\S]*?useStatusTint/);
-        expect(timeline).toContain('const borderColor = specColor');
-        expect(timeline).not.toContain('const borderColor = tone.accent');
-        expect(queue).toContain('const bar = specColor');
-        expect(queue).not.toContain("done ? '#059669'");
+        expect(timeline).toContain('const borderColor = tone.accent');
+        expect(timeline).toContain('background: `${specColor}50`');
+        expect(queue).toContain("const bar = done ? '#059669' : '#7c3aed'");
+        expect(queue).toContain('const bg = `${specColor}50`');
         expect(staffTimelineStatusLabel(beautyStaffTimelineBoxTone(AppointmentStatus.COMPLETED))).toBe('Tamamlandı');
+        expect(beautyStaffTimelineBoxTone(AppointmentStatus.COMPLETED).accent).toBe('#059669');
     });
 });

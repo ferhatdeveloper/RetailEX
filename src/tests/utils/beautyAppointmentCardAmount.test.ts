@@ -1,18 +1,60 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { AppointmentStatus, type BeautyAppointment } from '../../types/beauty';
+import {
+    beautyAppointmentCardAmountColor,
+    beautyAppointmentCardAmountText,
+    beautyAppointmentCardAmountValue,
+} from '../../utils/beautyAppointmentCardAmount';
 
-describe('randevu kartında işlem tutarı', () => {
-    it('Detay gör sağında tutar gösterir', () => {
-        const src = readFileSync('src/components/beauty/components/SmartScheduler.tsx', 'utf8');
-        const detailButtons = src.split("{tm('bCardDetailView')}").length - 1;
-        const amountMarks = src.split('data-testid="appointment-card-amount"').length - 1;
-        expect(detailButtons).toBe(3);
-        expect(amountMarks).toBe(3);
-        expect(src).toContain('appointmentCardAmount(apt)');
-        expect(src).toContain('appointmentCardAmount(p.apt)');
-        expect(src).toContain("marginLeft: 'auto'");
-        expect(src).toContain('appointmentCardAmountColor(apt)');
-        expect(src).toContain('appointmentCardAmountColor(p.apt)');
-        expect(src).toContain("completed:   { label: tm('bAppointmentCompleted'), color: '#059669'");
+function apt(partial: Partial<BeautyAppointment> & Pick<BeautyAppointment, 'status'>): BeautyAppointment {
+    return {
+        id: 'apt-1',
+        duration: 60,
+        total_price: 0,
+        is_package_session: false,
+        ...partial,
+    };
+}
+
+describe('randevu kartı işlem tutarı', () => {
+    it('kayıtlı fiyatı yazar, yoksa katalog fiyatına düşer', () => {
+        expect(beautyAppointmentCardAmountValue(apt({ status: AppointmentStatus.SCHEDULED, total_price: 40000 }))).toBe(40000);
+        expect(beautyAppointmentCardAmountText(apt({ status: AppointmentStatus.COMPLETED, total_price: 40000 }))).toBe('40.000');
+        expect(beautyAppointmentCardAmountValue(apt({
+            status: AppointmentStatus.COMPLETED,
+            total_price: 0,
+            service_price: 30000,
+        }))).toBe(30000);
+        expect(beautyAppointmentCardAmountText(apt({ status: AppointmentStatus.COMPLETED, total_price: 0 }))).toBe('—');
+    });
+
+    it('tamamlanan kartta fiyat yeşil kalır', () => {
+        expect(beautyAppointmentCardAmountColor(apt({ status: AppointmentStatus.COMPLETED, total_price: 40000 }))).toBe('#059669');
+        expect(beautyAppointmentCardAmountColor(apt({ status: 'closed' as AppointmentStatus, total_price: 15000 }))).toBe('#059669');
+        expect(beautyAppointmentCardAmountColor(apt({ status: AppointmentStatus.SCHEDULED, total_price: 40000 }))).toBe('#6366f1');
+        expect(beautyAppointmentCardAmountColor(apt({ status: AppointmentStatus.COMPLETED, total_price: 0 }))).toBe('#9ca3af');
+    });
+
+    it('fiyat kartın görünen yüzünde durur, kırpılan alt satıra bağlı kalmaz', () => {
+        const scheduler = readFileSync('src/components/beauty/components/SmartScheduler.tsx', 'utf8');
+        const staff = readFileSync('src/components/beauty/components/StaffTimelineView.tsx', 'utf8');
+        const queue = readFileSync('src/components/beauty/components/QueueModeResourceList.tsx', 'utf8');
+        const mark = readFileSync('src/components/beauty/components/AppointmentCardAmount.tsx', 'utf8');
+        const cardStart = scheduler.indexOf('const renderAptCard');
+        const cardEnd = scheduler.indexOf('const render', cardStart + 1);
+        const cardSrc = scheduler.slice(cardStart, cardEnd > cardStart ? cardEnd : cardStart + 8000);
+        const amountAt = cardSrc.indexOf('<AppointmentCardAmount apt={apt}');
+        const serviceAt = cardSrc.indexOf('{resolveServiceName(apt)}');
+        const deviceStart = scheduler.indexOf('<AppointmentCardAmount apt={p.apt}');
+        expect(mark).toContain('data-testid="appointment-card-amount"');
+        expect(mark).toContain("marginLeft: 'auto'");
+        expect(amountAt).toBeGreaterThan(0);
+        expect(serviceAt).toBeGreaterThan(amountAt);
+        expect(deviceStart).toBeGreaterThan(0);
+        expect(scheduler).toContain('<AppointmentCardAmount apt={apt} fontSize={10} />');
+        expect(scheduler).toContain("completed:   { label: tm('bAppointmentCompleted'), color: '#059669'");
+        expect(staff).toContain('<AppointmentCardAmount apt={p.apt}');
+        expect(queue).toContain('<AppointmentCardAmount apt={display}');
     });
 });

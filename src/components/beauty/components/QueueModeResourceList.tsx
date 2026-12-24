@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { Plus } from 'lucide-react';
-import type { BeautyAppointment, BeautyCustomerLastTreatment } from '../../../types/beauty';
+import { AppointmentStatus, appointmentStatusMatches, type BeautyAppointment, type BeautyCustomerLastTreatment } from '../../../types/beauty';
 import {
     groupBeautyQueueByCustomer,
     mergeQueueGroupForCardDisplay,
@@ -16,6 +16,7 @@ import {
 import { resolveAppointmentProductLabels } from '../../../utils/beautyAppointmentProducts';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useBeautyTimeFormat } from '../../../hooks/useBeautyTimeFormat';
+import { AppointmentCardAmount } from './AppointmentCardAmount';
 
 export interface QueueModeResourceListProps {
     appointments: BeautyAppointment[];
@@ -71,14 +72,13 @@ export function QueueModeResourceList({
     accent,
     onAppointmentClick,
     onAddClick,
-    useStatusTint: _useStatusTint = false,
+    useStatusTint = false,
     resourceDragKind,
     dragResourceTitle,
     productLabelsByAppointmentId,
     lastTreatmentByCustomerId,
 }: QueueModeResourceListProps) {
     const { formatTime } = useBeautyTimeFormat();
-    void _useStatusTint;
     const visible = appointments.filter(beautyAptVisibleOnSchedule);
     const groups = groupBeautyQueueByCustomer(visible);
     const allowDropProps = resourceDragKind ? beautySchedulerResourceDragOverAllowDrop() : {};
@@ -92,7 +92,10 @@ export function QueueModeResourceList({
                 const primary = group[0];
                 const timeLabel = formatTime(display.appointment_time ?? display.time);
                 const specColor = display.specialist_color ?? primary.specialist_color ?? display.service_color ?? primary.service_color ?? accent;
-                const bar = specColor;
+                const done =
+                    useStatusTint &&
+                    group.every(a => appointmentStatusMatches(a.status, AppointmentStatus.COMPLETED));
+                const bar = done ? '#059669' : '#7c3aed';
                 const bg = `${specColor}50`;
                 const cardStyle: React.CSSProperties = {
                     textAlign: 'left',
@@ -161,7 +164,10 @@ export function QueueModeResourceList({
                                 </span>
                             ) : null}
                         </div>
-                        <div style={{ fontWeight: 700, fontSize: 12, color: '#111827' }}>{display.customer_name ?? '—'}</div>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: 12, color: '#111827', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{display.customer_name ?? '—'}</div>
+                            <AppointmentCardAmount apt={display} fontSize={11} />
+                        </div>
                         <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2, lineHeight: 1.35 }}>{display.service_name ?? '—'}</div>
                         {meta}
                     </div>
@@ -196,7 +202,10 @@ export function QueueModeResourceList({
                                 </span>
                             ) : null}
                         </div>
-                        <div style={{ fontWeight: 700, fontSize: 12, color: '#111827' }}>{display.customer_name ?? '—'}</div>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: 12, color: '#111827', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{display.customer_name ?? '—'}</div>
+                            <AppointmentCardAmount apt={display} fontSize={11} />
+                        </div>
                         <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2, lineHeight: 1.35 }}>{display.service_name ?? '—'}</div>
                         {meta}
                     </button>

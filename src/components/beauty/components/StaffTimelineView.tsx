@@ -5,6 +5,7 @@ import { useBeautyStore } from '../store/useBeautyStore';
 import { BeautyAppointment, BeautySpecialist } from '../../../types/beauty';
 import { beautyAppointmentDateKey, formatLocalYmd } from '../../../utils/dateLocal';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { AppointmentCardAmount } from './AppointmentCardAmount';
 import { buildBeautySpanPlacements, isBeautySpanContinuation } from '../../../utils/beautyScheduleGrid';
 import '../ClinicStyles.css';
 import { QueueModeResourceList } from './QueueModeResourceList';
@@ -297,7 +298,7 @@ export function StaffTimelineView({
                                                     const tone = beautyStaffTimelineBoxTone(p.apt.status);
                                                     const statusLabel = staffTimelineStatusLabel(tone, tm);
                                                     const specColor = p.apt.specialist_color ?? p.apt.service_color ?? accent;
-                                                    const borderColor = specColor;
+                                                    const borderColor = tone.accent;
                                                     return (
                                                         <div
                                                             key={p.apt.id}
@@ -349,7 +350,7 @@ export function StaffTimelineView({
                                                                         title={statusLabel}
                                                                         style={{
                                                                             flex: '0 1 auto',
-                                                                            maxWidth: '48%',
+                                                                            maxWidth: '36%',
                                                                             margin: 0,
                                                                             fontSize: 9,
                                                                             fontWeight: 800,
@@ -362,6 +363,7 @@ export function StaffTimelineView({
                                                                     >
                                                                         {statusLabel}
                                                                     </span>
+                                                                    <AppointmentCardAmount apt={p.apt} fontSize={10} />
                                                                 </div>
                                                                 <p style={{ color: '#6b7280', margin: 0, flex: 1, minHeight: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.apt.service_name ?? '—'}</p>
                                                             </div>

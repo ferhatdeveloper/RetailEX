@@ -267,6 +267,8 @@ export interface BeautyAppointment {
     type?: string;
     notes?: string;
     total_price: number;
+    /** Liste sorgusunda hizmet kataloğu fiyatı; kayıtlı tutar boşsa kartta kullanılır. */
+    service_price?: number;
     commission_amount?: number;
     is_package_session: boolean;
     package_purchase_id?: string;

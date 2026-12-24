@@ -26,6 +26,7 @@ import { StaffTimelineView } from './StaffTimelineView';
 import { QueueModeResourceList } from './QueueModeResourceList';
 import { AppointmentPOS } from './AppointmentPOS';
 import { formatMoneyAmount } from '../../../utils/formatMoney';
+import { AppointmentCardAmount } from './AppointmentCardAmount';
 import { getZoomCompensatedFullscreenStyle } from '../../../utils/appZoomCompensation';
 import { safeInvoke, IS_BROWSER } from '../../../utils/env';
 import { useBeautyTimeFormat } from '../../../hooks/useBeautyTimeFormat';
@@ -1167,19 +1168,6 @@ export function SmartScheduler() {
         return y && m && d ? `${d}.${m}.${y}` : ymd;
     };
 
-    const appointmentCardAmount = (apt: BeautyAppointment): string => {
-        const n = Number(apt.total_price ?? 0);
-        if (!Number.isFinite(n) || n <= 0) return '—';
-        return formatMoneyAmount(n, { minFrac: 0, maxFrac: 0 });
-    };
-
-    const appointmentCardAmountColor = (apt: BeautyAppointment): string => {
-        const n = Number(apt.total_price ?? 0);
-        if (!Number.isFinite(n) || n <= 0) return '#9ca3af';
-        const cfg = STATUS_CFG[apt.status] ?? STATUS_CFG.scheduled;
-        return cfg.color;
-    };
-
     const renderAptCard = (apt: BeautyAppointment) => {
         const color = apt.specialist_color ?? apt.service_color ?? '#7c3aed';
         const cfg   = STATUS_CFG[apt.status] ?? STATUS_CFG.scheduled;
@@ -1200,10 +1188,10 @@ export function SmartScheduler() {
         const lastDegree = String(lastTreat?.treatment_degree ?? '').trim();
         const depositAmount = Number(apt.deposit_amount ?? 0);
         const hasDeposit = Number.isFinite(depositAmount) && depositAmount > 0;
-        // Kart zemini ve sol çizgi personel rengidir. Ödeme / tamamlandı personel rengini değiştirmez.
+        // Kart zemini personel rengi. Sol çizgi işlem durumu: tamamlandı yeşil.
         const cardBg = earlyDone ? '#fef3c7' : hasNote ? '#fffbeb' : `${color}50`;
         const cardBorder = earlyDone ? '#f59e0b88' : hasNote ? '#fde68a' : `${color}40`;
-        const cardBorderLeft = hasDeposit && !done ? CLINIC.depositAccent : earlyDone && !done ? '#d97706' : color;
+        const cardBorderLeft = done ? cfg.color : hasDeposit ? CLINIC.depositAccent : earlyDone ? '#d97706' : cfg.color;
         const statusBg = earlyDone ? '#fde68a' : cfg.bg;
         const statusColor = earlyDone ? '#92400e' : cfg.color;
         const statusLabel = earlyDone ? 'Erken geldi' : cfg.label;
@@ -1215,18 +1203,22 @@ export function SmartScheduler() {
                     background: cardBg,
                     border: `1px solid ${cardBorder}`,
                     borderLeft: `10px solid ${cardBorderLeft}`,
-                    borderRadius: 6, padding: '10px 12px', cursor: 'pointer',
+                    borderRadius: 6, padding: '2px 4px', cursor: 'pointer',
+                    width: '100%', height: '100%', boxSizing: 'border-box', overflow: 'hidden',
                     transition: 'box-shadow 0.1s',
                 }}
                 onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.08)')}
                 onMouseLeave={e => (e.currentTarget.style.boxShadow = 'none')}
             >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-                    <p style={{ fontSize: 12, fontWeight: 700, color: '#111827', lineHeight: 1.3 }}>{apt.customer_name ?? '—'}</p>
-                    {!beautyQueueMode && (
-                        <span style={{ fontSize: 10, fontWeight: 700, fontFamily: 'monospace', color: '#6b7280' }}>{formatAptTime(apt.appointment_time ?? apt.time)}</span>
-                    )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, marginBottom: 2, minWidth: 0 }}>
+                    <p style={{ fontSize: 12, fontWeight: 700, color: '#111827', lineHeight: 1.3, minWidth: 0, flex: '1 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{apt.customer_name ?? '—'}</p>
+                    <AppointmentCardAmount apt={apt} fontSize={9} />
                 </div>
+                {!beautyQueueMode && (
+                    <div style={{ fontSize: 10, fontWeight: 700, fontFamily: 'monospace', color: '#6b7280', marginBottom: 6, textAlign: 'right' }}>
+                        {formatAptTime(apt.appointment_time ?? apt.time)}
+                    </div>
+                )}
                 {phone ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 6, minWidth: 0 }}>
                         <Phone size={10} style={{ flexShrink: 0, color: '#9ca3af' }} />
@@ -1405,12 +1397,6 @@ export function SmartScheduler() {
                                 {tm('bCardOpenInPos')}
                             </button>
                         ) : null}
-                    </span>
-                    <span
-                        data-testid="appointment-card-amount"
-                        style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 800, color: appointmentCardAmountColor(apt), whiteSpace: 'nowrap', textAlign: 'right' }}
-                    >
-                        {appointmentCardAmount(apt)}
                     </span>
                 </div>
             </div>
@@ -2347,7 +2333,9 @@ export function SmartScheduler() {
                                                                                         padding: '6px 8px',
                                                                                         borderRadius: 4,
                                                                                         background: `${p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed'}50`,
-                                                                                        borderLeft: `10px solid ${p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed'}`,
+                                                                                        borderLeft: `10px solid ${(appointmentStatusMatches(p.apt.status, AppointmentStatus.COMPLETED))
+                                                                                            ? (STATUS_CFG.completed?.color ?? '#059669')
+                                                                                            : (STATUS_CFG[p.apt.status]?.color ?? '#7c3aed')}`,
                                                                                         fontSize: 11,
                                                                                         cursor: 'grab',
                                                                                         display: 'flex',
@@ -2356,7 +2344,10 @@ export function SmartScheduler() {
                                                                                         overflow: 'hidden',
                                                                                     }}
                                                                                 >
-                                                                                    <p style={{ fontWeight: 700, color: '#111827', margin: 0 }}>{p.apt.customer_name ?? '—'}</p>
+                                                                                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
+                                                                                        <p style={{ fontWeight: 700, color: '#111827', margin: 0, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.apt.customer_name ?? '—'}</p>
+                                                                                        <AppointmentCardAmount apt={p.apt} fontSize={10} />
+                                                                                    </div>
                                                                                     {customerPhoneLine(p.apt) ? (
                                                                                         <p style={{ color: '#6b7280', margin: '2px 0 0', fontSize: 10, fontWeight: 600 }}>{customerPhoneLine(p.apt)}</p>
                                                                                     ) : null}
@@ -2413,12 +2404,6 @@ export function SmartScheduler() {
                                                                                                     {tm('bCardOpenInPos')}
                                                                                                 </button>
                                                                                             ) : null}
-                                                                                        </span>
-                                                                                        <span
-                                                                                            data-testid="appointment-card-amount"
-                                                                                            style={{ marginLeft: 'auto', fontSize: 9, fontWeight: 800, color: appointmentCardAmountColor(p.apt), whiteSpace: 'nowrap', textAlign: 'right' }}
-                                                                                        >
-                                                                                            {appointmentCardAmount(p.apt)}
                                                                                         </span>
                                                                                     </div>
                                                                                 </div>
@@ -2647,12 +2632,7 @@ export function SmartScheduler() {
                                                                     </button>
                                                                 ) : null}
                                                             </span>
-                                                            <span
-                                                                data-testid="appointment-card-amount"
-                                                                style={{ marginLeft: 'auto', fontSize: 10, fontWeight: 800, color: appointmentCardAmountColor(apt), whiteSpace: 'nowrap', textAlign: 'right' }}
-                                                            >
-                                                                {appointmentCardAmount(apt)}
-                                                            </span>
+                                                            <AppointmentCardAmount apt={apt} fontSize={10} />
                                                         </div>
                                                     </div>
                                                     <span style={{ fontSize: 11, fontWeight: 600, color: '#6b7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{apt.specialist_name ?? '—'}</span>

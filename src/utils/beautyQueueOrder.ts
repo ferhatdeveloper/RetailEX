@@ -65,6 +65,7 @@ export function mergeQueueGroupForCardDisplay(group: BeautyAppointment[]): Beaut
     const services = [...new Set(sorted.map(g => (g.service_name ?? '').trim()).filter(Boolean))];
     base.service_name = services.join(' · ');
     base.total_price = sorted.reduce((s, g) => s + Number(g.total_price ?? 0), 0);
+    base.service_price = sorted.reduce((s, g) => s + Number(g.service_price ?? 0), 0);
     // Peşinat ilk satırda durur; toplamada ikiye katlanmasın.
     base.deposit_amount = Math.max(0, ...sorted.map((g) => Number(g.deposit_amount) || 0));
     const groupId = sorted.map((g) => String(g.sale_group_id ?? '').trim()).find((id) => id.length > 0);

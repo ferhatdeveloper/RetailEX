@@ -3,7 +3,7 @@
  */
 import React, { useMemo, useRef } from 'react';
 import { Plus } from 'lucide-react';
-import { BeautyAppointment, BeautyDevice, BeautySpecialist } from '../../../types/beauty';
+import { AppointmentStatus, appointmentStatusMatches, BeautyAppointment, BeautyDevice, BeautySpecialist } from '../../../types/beauty';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { formatWeekdayShort } from '../../../utils/dateLocale';
 import { beautyAppointmentDateKey, formatLocalYmd } from '../../../utils/dateLocal';
@@ -19,6 +19,7 @@ import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisi
 import { beautyBoardPaintDurationMin } from '../../../utils/beautyScheduleGrid';
 import { useBeautyTimeFormat } from '../../../hooks/useBeautyTimeFormat';
 import { formatBeautyMinutes } from '../../../utils/beautyTimeFormat';
+import { AppointmentCardAmount } from './AppointmentCardAmount';
 import {
     beautySchedulerResourceColumnDropHandlers,
     beautySchedulerResourceDragOverAllowDrop,
@@ -590,7 +591,7 @@ export function ResourceGroupedDayView({
                                                     height: `${Math.max(height, 2.5)}%`,
                                                     left: `${leftPct}%`,
                                                     width: `${widthPct}%`,
-                                                    padding: '1px 3px',
+                                                    padding: '1px 1px',
                                                     boxSizing: 'border-box',
                                                     pointerEvents: 'auto',
                                                     zIndex: 2,
@@ -890,7 +891,7 @@ export function ResourceGroupedWeekMatrix({
                                                         padding: '4px 6px',
                                                         borderRadius: 6,
                                                         border: `1px solid ${(apt.specialist_color || apt.service_color || CLINIC.violet)}40`,
-                                                        borderLeft: `10px solid ${apt.specialist_color || apt.service_color || CLINIC.violet}`,
+                                                        borderLeft: `10px solid ${appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED) ? '#059669' : '#7c3aed'}`,
                                                         background: `${apt.specialist_color || apt.service_color || CLINIC.violet}50`,
                                                         fontSize: 10,
                                                         cursor:
@@ -902,8 +903,11 @@ export function ResourceGroupedWeekMatrix({
                                                             ? `#${gi + 1}`
                                                             : formatTime(aptTimeRaw(apt))}
                                                     </div>
-                                                    <div style={{ color: CLINIC.textSub, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                        {apt.customer_name ?? '—'}
+                                                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, minWidth: 0 }}>
+                                                        <div style={{ color: CLINIC.textSub, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                                                            {apt.customer_name ?? '—'}
+                                                        </div>
+                                                        <AppointmentCardAmount apt={apt} fontSize={9} />
                                                     </div>
                                                     {queueMode && (apt.service_name ?? '').trim() ? (
                                                         <div style={{ color: CLINIC.textMuted, fontSize: 9, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

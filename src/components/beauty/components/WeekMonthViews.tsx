@@ -3,7 +3,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, CalendarDays, List, X } from 'lucide-react';
 import { useBeautyStore } from '../store/useBeautyStore';
-import { BeautyAppointment } from '../../../types/beauty';
+import { AppointmentStatus, appointmentStatusMatches, BeautyAppointment } from '../../../types/beauty';
 import { beautyAppointmentDateKey, formatLocalYmd } from '../../../utils/dateLocal';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { CLINIC } from '../clinicDesignTokens';
@@ -14,6 +14,7 @@ import {
 } from '../../../utils/beautyQueueOrder';
 import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisibility';
 import { useBeautyTimeFormat } from '../../../hooks/useBeautyTimeFormat';
+import { AppointmentCardAmount } from './AppointmentCardAmount';
 import '../ClinicStyles.css';
 
 function aptTimeRaw(apt: BeautyAppointment): string {
@@ -120,12 +121,15 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                             onClick={(e) => { e.stopPropagation(); onAppointmentClick(primary); }}
                                                             className="p-2 rounded-lg border-l-[10px] shadow-sm cursor-pointer hover:shadow-md transition-all text-[10px]"
                                                             style={{
-                                                                borderLeftColor: accent,
+                                                                borderLeftColor: group.every(g => appointmentStatusMatches(g.status, AppointmentStatus.COMPLETED)) ? '#059669' : '#7c3aed',
                                                                 backgroundColor: `${accent}50`,
                                                             }}
                                                         >
                                                             <div className="text-[8px] font-bold text-gray-400 mb-0.5">#{ord + 1}</div>
-                                                            <div className="font-bold text-gray-900 truncate uppercase">{apt.customer_name ?? '—'}</div>
+                                                            <div className="flex items-baseline gap-1 min-w-0">
+                                                                <div className="font-bold text-gray-900 truncate uppercase min-w-0">{apt.customer_name ?? '—'}</div>
+                                                                <AppointmentCardAmount apt={apt} fontSize={9} />
+                                                            </div>
                                                             <div className="text-gray-600 truncate mt-0.5 leading-snug">{apt.service_name ?? '—'}</div>
                                                             <div className="text-[8px] text-gray-400 mt-0.5 font-medium">{apt.specialist_name ?? apt.staff_name ?? '—'}</div>
                                                         </div>
@@ -175,11 +179,14 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                             onClick={(e) => { e.stopPropagation(); onAppointmentClick(apt); }}
                                                             className="p-2 rounded-lg border-l-[10px] shadow-sm cursor-pointer hover:shadow-md transition-all text-[10px]"
                                                             style={{
-                                                                borderLeftColor: accent,
+                                                                borderLeftColor: appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED) ? '#059669' : '#7c3aed',
                                                                 backgroundColor: `${accent}50`,
                                                             }}
                                                         >
-                                                            <div className="font-bold text-gray-900 truncate uppercase">{apt.customer_name ?? '—'}</div>
+                                                            <div className="flex items-baseline gap-1 min-w-0">
+                                                                <div className="font-bold text-gray-900 truncate uppercase min-w-0">{apt.customer_name ?? '—'}</div>
+                                                                <AppointmentCardAmount apt={apt} fontSize={9} />
+                                                            </div>
                                                             <div className="text-gray-600 truncate mt-0.5">{apt.service_name ?? '—'}</div>
                                                             <div className="text-[8px] text-gray-400 mt-0.5 font-medium">{apt.specialist_name ?? apt.staff_name ?? '—'}</div>
                                                         </div>
@@ -419,7 +426,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                                 border: `1px solid ${CLINIC.border}`,
                                                 background: `${apt.specialist_color || apt.service_color || CLINIC.violet}50`,
                                                 borderLeftWidth: 10,
-                                                borderLeftColor: apt.specialist_color || apt.service_color || CLINIC.violet,
+                                                borderLeftColor: appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED) ? '#059669' : '#7c3aed',
                                             }}
                                             onClick={(e) => { e.stopPropagation(); onAppointmentClick(apt); }}
                                         >
@@ -429,6 +436,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                             <span className="truncate" style={{ color: CLINIC.textPrimary }}>
                                                 {apt.customer_name}
                                             </span>
+                                            <AppointmentCardAmount apt={apt} fontSize={8} />
                                         </div>
                                     ))}
                                     {dayAppointments.length > 3 && (
@@ -508,7 +516,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                         border: `1px solid ${CLINIC.border}`,
                                         background: `${apt.specialist_color || apt.service_color || CLINIC.violet}50`,
                                         borderLeftWidth: 10,
-                                        borderLeftColor: apt.specialist_color || apt.service_color || CLINIC.violet,
+                                        borderLeftColor: appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED) ? '#059669' : '#7c3aed',
                                     }}
                                     onClick={() => {
                                         onAppointmentClick(apt);
@@ -519,9 +527,10 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                         <span className="font-mono font-bold" style={{ color: CLINIC.textMuted }}>
                                             {formatTime(aptTimeRaw(apt))}
                                         </span>
-                                        <span className="truncate font-bold" style={{ color: CLINIC.textPrimary }}>
+                                        <span className="truncate font-bold min-w-0" style={{ color: CLINIC.textPrimary }}>
                                             {apt.customer_name ?? '—'}
                                         </span>
+                                        <AppointmentCardAmount apt={apt} fontSize={10} />
                                     </div>
                                     <div className="truncate mt-0.5" style={{ color: CLINIC.textSub }}>
                                         {apt.service_name ?? '—'}
@@ -631,9 +640,12 @@ export function AgendaView({
                                                 <span className="text-xs font-mono font-bold text-gray-500 tabular-nums shrink-0 pt-0.5">
                                                     {formatTime(aptTimeRaw(apt))}
                                                 </span>
-                                                <span className="w-2.5 self-stretch rounded-full shrink-0 mt-0.5" style={{ background: apt.specialist_color || apt.service_color || '#9333ea' }} />
+                                                <span className="w-2.5 self-stretch rounded-full shrink-0 mt-0.5" style={{ background: appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED) ? '#059669' : '#7c3aed' }} />
                                                 <div className="min-w-0 flex-1">
-                                                    <div className="text-xs font-bold text-gray-900 truncate">{apt.customer_name ?? '—'}</div>
+                                                    <div className="flex items-baseline gap-2 min-w-0">
+                                                        <div className="text-xs font-bold text-gray-900 truncate min-w-0">{apt.customer_name ?? '—'}</div>
+                                                        <AppointmentCardAmount apt={apt} fontSize={11} />
+                                                    </div>
                                                     <div className="text-[10px] text-gray-500 font-medium truncate">{apt.service_name ?? '—'}</div>
                                                     <div className="text-[9px] text-gray-400 mt-0.5 truncate">{apt.specialist_name ?? apt.staff_name ?? '—'}</div>
                                                 </div>

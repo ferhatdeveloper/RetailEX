@@ -28,10 +28,11 @@ describe('ödeme randevu yerini ve personel rengini korur', () => {
         expect(src).not.toContain('duration_min ?? 30) * lineQty');
     });
 
-    it('takvim kartı tamamlanınca personel rengini bırakmaz', () => {
+    it('takvim kartı tamamlanınca zemin personel renginde kalır, sol çizgi yeşile döner', () => {
         const scheduler = readFileSync('src/components/beauty/components/SmartScheduler.tsx', 'utf8');
-        expect(scheduler).toContain('Ödeme / tamamlandı personel rengini değiştirmez');
-        expect(scheduler).not.toContain('completed = yeşil');
-        expect(scheduler).toContain("borderLeft: `10px solid ${p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed'}`");
+        expect(scheduler).toContain('Kart zemini personel rengi. Sol çizgi işlem durumu: tamamlandı yeşil.');
+        expect(scheduler).toContain("background: `${p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed'}50`");
+        expect(scheduler).toContain("STATUS_CFG.completed?.color ?? '#059669'");
+        expect(scheduler).not.toContain("borderLeft: `10px solid ${p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed'}`");
     });
 });
