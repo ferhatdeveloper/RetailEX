@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   beautyAppointmentDateKey,
   beautyAppointmentEarlyCompletionDateKey,
+  formatLocalYmd,
+  pgDateCellToLocalYmd,
 } from '../../utils/dateLocal';
 
 describe('beautyAppointmentDateKey', () => {
@@ -34,5 +36,16 @@ describe('beautyAppointmentDateKey', () => {
     expect(beautyAppointmentDateKey({
       appointment_date: '2026-06-25',
     })).toBe('2026-06-25');
+  });
+});
+
+describe('pgDateCellToLocalYmd', () => {
+  it('keeps a plain PG date string', () => {
+    expect(pgDateCellToLocalYmd('2026-12-22')).toBe('2026-12-22');
+  });
+
+  it('reads the local calendar day from a bridge ISO timestamp', () => {
+    const iso = '2026-12-21T21:00:00.000Z';
+    expect(pgDateCellToLocalYmd(iso)).toBe(formatLocalYmd(new Date(iso)));
   });
 });

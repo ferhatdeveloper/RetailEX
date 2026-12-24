@@ -114,7 +114,7 @@ import {
 import { mergeFollowUpRemindersWithActions } from '../utils/beautyFollowUpReminderUtils';
 import { normalizePaymentMethodBucket } from '../utils/paymentMethodUtils';
 import { resolvePosCheckoutSettlement } from '../utils/saleCollectedAmounts';
-import { formatLocalYmd } from '../utils/dateLocal';
+import { formatLocalYmd, pgDateCellToLocalYmd } from '../utils/dateLocal';
 /** Müşteri profili: randevu / satış / paket sorgularında aynı kişiye ait yinelenen kartları bulmak için */
 export type BeautyCustomerProfileQueryOpts = {
     phone?: string | null;
@@ -336,18 +336,7 @@ function normalizeParentCategory(v: unknown): string | null {
 }
 
 function pgCellToYmd(v: unknown): string {
-    if (v == null) return '';
-    if (typeof v === 'string') {
-        const m = v.match(/^(\d{4}-\d{2}-\d{2})/);
-        return m ? m[1] : v.slice(0, 10);
-    }
-    if (v instanceof Date) {
-        const y = v.getFullYear();
-        const mo = String(v.getMonth() + 1).padStart(2, '0');
-        const da = String(v.getDate()).padStart(2, '0');
-        return `${y}-${mo}-${da}`;
-    }
-    return String(v).slice(0, 10);
+    return pgDateCellToLocalYmd(v);
 }
 
 function normalizeAppointmentTimeCell(v: unknown): string {

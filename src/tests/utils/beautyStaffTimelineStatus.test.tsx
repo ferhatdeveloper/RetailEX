@@ -127,12 +127,14 @@ describe('personel takvimi durum rengi', () => {
 });
 
 describe('StaffTimelineView durum boyası', () => {
-    it('kuyruk modunda useStatusTint ile tamamlanan kart yeşil olur', () => {
-        const src = readFileSync('src/components/beauty/components/StaffTimelineView.tsx', 'utf8');
-        // Personel kuyruk listesi cihaz görünümü gibi durum boyası kullanmalı.
-        expect(src).toMatch(/queueMode\s*\?\s*\([\s\S]*?useStatusTint/);
-        expect(beautyStaffTimelineBoxTone(AppointmentStatus.COMPLETED).className).toContain(
-            'beauty-staff-apt--green',
-        );
+    it('kuyruk modunda tamamlanan kart personel rengini korur', () => {
+        const timeline = readFileSync('src/components/beauty/components/StaffTimelineView.tsx', 'utf8');
+        const queue = readFileSync('src/components/beauty/components/QueueModeResourceList.tsx', 'utf8');
+        expect(timeline).toMatch(/queueMode\s*\?\s*\([\s\S]*?useStatusTint/);
+        expect(timeline).toContain('const borderColor = specColor');
+        expect(timeline).not.toContain('const borderColor = tone.accent');
+        expect(queue).toContain('const bar = specColor');
+        expect(queue).not.toContain("done ? '#059669'");
+        expect(staffTimelineStatusLabel(beautyStaffTimelineBoxTone(AppointmentStatus.COMPLETED))).toBe('Tamamlandı');
     });
 });

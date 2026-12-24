@@ -9,6 +9,24 @@ export function formatLocalYmd(d: Date): string {
 }
 
 /**
+ * PG `date` köprüde yerel gece yarısı Date olur ve JSON UTC ISO’ya döner.
+ * UTC+ dilimlerde `2026-12-22` → `2026-12-21T21:00:00.000Z` gelir; takvim günü yerel saatten okunur.
+ */
+export function pgDateCellToLocalYmd(v: unknown): string {
+    if (v == null) return '';
+    if (v instanceof Date && !Number.isNaN(v.getTime())) return formatLocalYmd(v);
+    const s = String(v).trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+        const d = new Date(s);
+        if (!Number.isNaN(d.getTime())) return formatLocalYmd(d);
+    }
+    const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : s.slice(0, 10);
+}
+
+/**
  * Güzellik randevu satırından YYYY-MM-DD anahtarı (ISO datetime veya PG date string ile uyumlu).
  * Tüm takvim görünümlerinde aynı filtreyi kullanmak için.
  */

@@ -1187,11 +1187,10 @@ export function SmartScheduler() {
         const lastDegree = String(lastTreat?.treatment_degree ?? '').trim();
         const depositAmount = Number(apt.deposit_amount ?? 0);
         const hasDeposit = Number.isFinite(depositAmount) && depositAmount > 0;
-        // Ters mantık: Kart arka planı personel rengi, sol çizgi işlem durumu
+        // Kart zemini ve sol çizgi personel rengidir. Ödeme / tamamlandı personel rengini değiştirmez.
         const cardBg = earlyDone ? '#fef3c7' : hasNote ? '#fffbeb' : `${color}50`;
         const cardBorder = earlyDone ? '#f59e0b88' : hasNote ? '#fde68a' : `${color}40`;
-        // Sol çizgi: işlem durumu (completed = yeşil, diğer = durum rengi)
-        const cardBorderLeft = done ? cfg.color : hasDeposit ? CLINIC.depositAccent : earlyDone ? '#d97706' : cfg.color;
+        const cardBorderLeft = hasDeposit && !done ? CLINIC.depositAccent : earlyDone && !done ? '#d97706' : color;
         const statusBg = earlyDone ? '#fde68a' : cfg.bg;
         const statusColor = earlyDone ? '#92400e' : cfg.color;
         const statusLabel = earlyDone ? 'Erken geldi' : cfg.label;
@@ -2326,9 +2325,7 @@ export function SmartScheduler() {
                                                                                         padding: '6px 8px',
                                                                                         borderRadius: 4,
                                                                                         background: `${p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed'}50`,
-                                                                                        borderLeft: `10px solid ${(appointmentStatusMatches(p.apt.status, AppointmentStatus.COMPLETED))
-                                                                                            ? (STATUS_CFG.completed?.color ?? '#059669')
-                                                                                            : (STATUS_CFG[p.apt.status]?.color ?? '#7c3aed')}`,
+                                                                                        borderLeft: `10px solid ${p.apt.specialist_color ?? p.apt.service_color ?? '#7c3aed'}`,
                                                                                         fontSize: 11,
                                                                                         cursor: 'grab',
                                                                                         display: 'flex',

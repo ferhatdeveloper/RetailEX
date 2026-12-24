@@ -4,7 +4,6 @@
 import React from 'react';
 import { Plus } from 'lucide-react';
 import type { BeautyAppointment, BeautyCustomerLastTreatment } from '../../../types/beauty';
-import { AppointmentStatus, appointmentStatusMatches } from '../../../types/beauty';
 import {
     groupBeautyQueueByCustomer,
     mergeQueueGroupForCardDisplay,
@@ -72,13 +71,14 @@ export function QueueModeResourceList({
     accent,
     onAppointmentClick,
     onAddClick,
-    useStatusTint = false,
+    useStatusTint: _useStatusTint = false,
     resourceDragKind,
     dragResourceTitle,
     productLabelsByAppointmentId,
     lastTreatmentByCustomerId,
 }: QueueModeResourceListProps) {
     const { formatTime } = useBeautyTimeFormat();
+    void _useStatusTint;
     const visible = appointments.filter(beautyAptVisibleOnSchedule);
     const groups = groupBeautyQueueByCustomer(visible);
     const allowDropProps = resourceDragKind ? beautySchedulerResourceDragOverAllowDrop() : {};
@@ -91,15 +91,12 @@ export function QueueModeResourceList({
                 const display = mergeQueueGroupForCardDisplay(group);
                 const primary = group[0];
                 const timeLabel = formatTime(display.appointment_time ?? display.time);
-                const done =
-                    useStatusTint &&
-                    group.every(a => appointmentStatusMatches(a.status, AppointmentStatus.COMPLETED));
                 const specColor = display.specialist_color ?? primary.specialist_color ?? display.service_color ?? primary.service_color ?? accent;
-                const bar = done ? '#059669' : '#7c3aed';
+                const bar = specColor;
                 const bg = `${specColor}50`;
                 const cardStyle: React.CSSProperties = {
                     textAlign: 'left',
-                    border: `1px solid ${done ? '#bbf7d0' : '#e8e4f0'}`,
+                    border: `1px solid ${specColor}40`,
                     borderLeft: `10px solid ${bar}`,
                     borderRadius: 6,
                     padding: '8px 10px',

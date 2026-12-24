@@ -3,7 +3,7 @@
  */
 import React, { useMemo, useRef } from 'react';
 import { Plus } from 'lucide-react';
-import { AppointmentStatus, appointmentStatusMatches, BeautyAppointment, BeautyDevice, BeautySpecialist } from '../../../types/beauty';
+import { BeautyAppointment, BeautyDevice, BeautySpecialist } from '../../../types/beauty';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { formatWeekdayShort } from '../../../utils/dateLocale';
 import { beautyAppointmentDateKey, formatLocalYmd } from '../../../utils/dateLocal';
@@ -863,7 +863,6 @@ export function ResourceGroupedWeekMatrix({
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                                             {shownGroups.map((group, gi) => {
                                                 const apt = mergeQueueGroupForCardDisplay(group);
-                                                const done = appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED);
                                                 return (
                                                 <button
                                                     key={group[0].id}
@@ -889,8 +888,8 @@ export function ResourceGroupedWeekMatrix({
                                                         textAlign: 'left',
                                                         padding: '4px 6px',
                                                         borderRadius: 6,
-                                                        border: `1px solid ${done ? '#a7f3d0' : CLINIC.border}`,
-                                                        borderLeft: `10px solid ${done ? '#059669' : '#7c3aed'}`,
+                                                        border: `1px solid ${(apt.specialist_color || apt.service_color || CLINIC.violet)}40`,
+                                                        borderLeft: `10px solid ${apt.specialist_color || apt.service_color || CLINIC.violet}`,
                                                         background: `${apt.specialist_color || apt.service_color || CLINIC.violet}50`,
                                                         fontSize: 10,
                                                         cursor:

@@ -2478,7 +2478,9 @@ export function AppointmentPOS({
                 notes: aptNotes || undefined,
                 status: statusForLines,
                 total_price: primaryTotal,
-                duration: Math.max(1, Math.round(aptActualDurationMin || totalDur || Number(existingAppointment.duration) || 30)),
+                duration: appointmentBookLines.length <= 1
+                    ? Math.max(1, Math.round(aptActualDurationMin || Number(primaryLine?.duration_min ?? existingAppointment.duration) || 30))
+                    : Math.max(1, Math.round(Number(primaryLine?.duration_min ?? 30) * primaryQty)),
                 staff_id: primaryLine?.staff_id?.trim() || undefined,
                 service_id: primaryLine?.item_id,
                 ...(existingGroup || createdIds.length > 0 || postReservation || deleteIds.length > 0
@@ -3416,7 +3418,7 @@ export function AppointmentPOS({
                         }
                         : {};
                 // Kardeş satırlar önce (tek store yenilemesi ana satırda).
-                // Tamamlandıysa kuyruk kartı yeşile döner — group.every şartı.
+                // Ödeme randevu saatini ve süresini yazmaz; kart tahtada yerinde kalır.
                 const siblingCloseIds = visitIds.filter((id) => id !== String(existingAppointment.id));
                 if (siblingCloseIds.length > 0) {
                     await Promise.all(
@@ -3431,15 +3433,10 @@ export function AppointmentPOS({
                     );
                 }
                 await updateAppointment(existingAppointment.id, {
-                    appointment_date: safeDateYmd(aptDate),
-                    appointment_time: safeTimeHHmm(aptTime),
-                    date: safeDateYmd(aptDate),
-                    time: safeTimeHHmm(aptTime),
                     device_id: aptDevice || undefined,
                     notes: aptNotes || undefined,
                     status: finalAptStatus,
                     total_price: firstBookTotal,
-                    duration: Math.max(1, Math.round(aptActualDurationMin || totalDur || Number(existingAppointment.duration) || 30)),
                     treatment_degree: receiptTreatmentDegree.trim() || null,
                     treatment_shots: receiptTreatmentShots.trim() || null,
                     // Rezervasyon ön ödeme: deposit tutarı + sales fiş bağlantısı.

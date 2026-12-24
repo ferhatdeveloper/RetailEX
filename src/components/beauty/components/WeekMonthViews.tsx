@@ -3,7 +3,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, CalendarDays, List, X } from 'lucide-react';
 import { useBeautyStore } from '../store/useBeautyStore';
-import { AppointmentStatus, appointmentStatusMatches, BeautyAppointment } from '../../../types/beauty';
+import { BeautyAppointment } from '../../../types/beauty';
 import { beautyAppointmentDateKey, formatLocalYmd } from '../../../utils/dateLocal';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { CLINIC } from '../clinicDesignTokens';
@@ -113,7 +113,6 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                 {dayGroups.map((group, ord) => {
                                                     const apt = mergeQueueGroupForCardDisplay(group);
                                                     const primary = group[0];
-                                                    const done = appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED);
                                                     const accent = apt.specialist_color || primary.specialist_color || apt.service_color || '#9333ea';
                                                     return (
                                                         <div
@@ -121,7 +120,7 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                             onClick={(e) => { e.stopPropagation(); onAppointmentClick(primary); }}
                                                             className="p-2 rounded-lg border-l-[10px] shadow-sm cursor-pointer hover:shadow-md transition-all text-[10px]"
                                                             style={{
-                                                                borderLeftColor: done ? '#059669' : '#7c3aed',
+                                                                borderLeftColor: accent,
                                                                 backgroundColor: `${accent}50`,
                                                             }}
                                                         >
@@ -169,7 +168,6 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                             {dayAppointments.length > 0 ? (
                                                 <div className="space-y-1">
                                                     {dayAppointments.map(apt => {
-                                                        const done = appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED);
                                                         const accent = apt.specialist_color || apt.service_color || '#9333ea';
                                                         return (
                                                         <div
@@ -177,7 +175,7 @@ export function WeekView({ currentDate, timeSlots = [], onAppointmentClick, onNe
                                                             onClick={(e) => { e.stopPropagation(); onAppointmentClick(apt); }}
                                                             className="p-2 rounded-lg border-l-[10px] shadow-sm cursor-pointer hover:shadow-md transition-all text-[10px]"
                                                             style={{
-                                                                borderLeftColor: done ? '#059669' : '#7c3aed',
+                                                                borderLeftColor: accent,
                                                                 backgroundColor: `${accent}50`,
                                                             }}
                                                         >
@@ -421,7 +419,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                                 border: `1px solid ${CLINIC.border}`,
                                                 background: `${apt.specialist_color || apt.service_color || CLINIC.violet}50`,
                                                 borderLeftWidth: 10,
-                                                borderLeftColor: appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED) ? '#059669' : '#7c3aed',
+                                                borderLeftColor: apt.specialist_color || apt.service_color || CLINIC.violet,
                                             }}
                                             onClick={(e) => { e.stopPropagation(); onAppointmentClick(apt); }}
                                         >
@@ -510,7 +508,7 @@ export function MonthView({ currentDate, onAppointmentClick, onNewAppointment, o
                                         border: `1px solid ${CLINIC.border}`,
                                         background: `${apt.specialist_color || apt.service_color || CLINIC.violet}50`,
                                         borderLeftWidth: 10,
-                                        borderLeftColor: appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED) ? '#059669' : '#7c3aed',
+                                        borderLeftColor: apt.specialist_color || apt.service_color || CLINIC.violet,
                                     }}
                                     onClick={() => {
                                         onAppointmentClick(apt);
@@ -633,7 +631,7 @@ export function AgendaView({
                                                 <span className="text-xs font-mono font-bold text-gray-500 tabular-nums shrink-0 pt-0.5">
                                                     {formatTime(aptTimeRaw(apt))}
                                                 </span>
-                                                <span className="w-2.5 self-stretch rounded-full shrink-0 mt-0.5" style={{ background: appointmentStatusMatches(apt.status, AppointmentStatus.COMPLETED) ? '#059669' : '#7c3aed' }} />
+                                                <span className="w-2.5 self-stretch rounded-full shrink-0 mt-0.5" style={{ background: apt.specialist_color || apt.service_color || '#9333ea' }} />
                                                 <div className="min-w-0 flex-1">
                                                     <div className="text-xs font-bold text-gray-900 truncate">{apt.customer_name ?? '—'}</div>
                                                     <div className="text-[10px] text-gray-500 font-medium truncate">{apt.service_name ?? '—'}</div>

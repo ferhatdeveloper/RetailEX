@@ -88,6 +88,7 @@ describe('POS ödemesi randevuyu kapatır', () => {
     expect(store).toContain('appointmentIdsWithPostedServiceSale');
     const staff = readFileSync('src/components/beauty/components/StaffTimelineView.tsx', 'utf8');
     expect(staff).toContain('useStatusTint');
+    expect(staff).toContain('const borderColor = specColor');
   });
 
   it('aynı ziyaretin açık hizmet satırlarını kapanış için toplar', () => {
