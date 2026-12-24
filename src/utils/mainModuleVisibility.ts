@@ -1,33 +1,12 @@
 import type { Module } from '../App';
-import { shellEnabledModulesForTenantRegistryModule } from '../services/merkezTenantRegistry';
-
-function readStoredShellEnabledModules(): string[] {
-  try {
-    const enabled: unknown = JSON.parse(localStorage.getItem('retailex_enabled_modules') || '[]');
-    return Array.isArray(enabled) ? (enabled as string[]) : [];
-  } catch {
-    return [];
-  }
-}
+import { resolveClientShellEnabledModules } from './firmShellModules';
 
 /**
- * Kabuk için açık modül listesi: önce `retailex_enabled_modules`; boşsa merkez server
- * `retailex_web_config.tenant_module` (tenant_registry.module) ile türetilir; ikisi de yoksa null (bayi / tümü mantığı).
+ * Kabuk için açık modül listesi: kiracı dikeyi, `retailex_enabled_modules` ve
+ * `tenant_module` birlikte çözülür. İkisi de yoksa null (bayi / tümü mantığı).
  */
 function getExplicitShellEnabledList(): string[] | null {
-  const stored = readStoredShellEnabledModules();
-  if (stored.length > 0) return stored;
-  try {
-    const rawCfg = localStorage.getItem('retailex_web_config');
-    if (!rawCfg) return null;
-    const cfg = JSON.parse(rawCfg) as { tenant_module?: string };
-    const tm = String(cfg.tenant_module || '').trim().toLowerCase();
-    if (!tm) return null;
-    const shell = shellEnabledModulesForTenantRegistryModule(tm);
-    return shell.length > 0 ? shell : null;
-  } catch {
-    return null;
-  }
+  return resolveClientShellEnabledModules();
 }
 
 /**
@@ -37,9 +16,8 @@ function getExplicitShellEnabledList(): string[] | null {
  */
 export function isMainModuleVisible(moduleId: string): boolean {
   if (moduleId === 'management') return true;
-  if (moduleId === 'beauty') return true;
-  // Kabukta pasif — üst sekme asla gösterilmez (sadece güzellik ve yönetim kalacak)
-  if (moduleId === 'wms' || moduleId === 'mobile-pos' || moduleId === 'pos' || moduleId === 'restaurant') return false;
+  // Kabukta pasif — üst sekme asla gösterilmez
+  if (moduleId === 'wms' || moduleId === 'mobile-pos') return false;
   if (typeof localStorage === 'undefined') return true;
   const bayiSeti = localStorage.getItem('retailex_bayi_seti') === 'true';
   try {

@@ -36,28 +36,89 @@ export function normalizeFirmEnabledModules(raw: unknown): string[] | null {
   return out;
 }
 
-function tenantFallbackModules(): string[] {
+function tenantModuleIsAll(tm: string): boolean {
+  const m = tm.trim().toLowerCase();
+  return (
+    m === 'all' ||
+    m === 'full' ||
+    m === 'complete' ||
+    m === 'demo' ||
+    m.includes('all') ||
+    m.includes('full')
+  );
+}
+
+function storedShellMatchesTenant(stored: string[], tm: string): boolean {
+  if (tenantModuleIsAll(tm)) return stored.length > 0;
+  const tenantShell = shellEnabledModulesForTenantRegistryModule(tm).filter(
+    (m) => !PASSIVE_SHELL_IDS.has(m),
+  );
+  if (tenantShell.length === 0) return stored.length > 0;
+  return stored.every((id) => tenantShell.includes(id));
+}
+
+/**
+ * İstemci kabuk listesi: belirli kiracı dikeyi (restoran / klinik / perakende)
+ * eski Güzellik önbelleğini ezmesin. Firma `enabled_modules` ayrı uygulanır.
+ */
+export function resolveClientShellEnabledModules(): string[] | null {
+  if (typeof localStorage === 'undefined') return null;
+  let stored: string[] = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem('retailex_enabled_modules') || '[]') as unknown;
+    stored = normalizeFirmEnabledModules(raw) ?? [];
+  } catch {
+    stored = [];
+  }
+
+  let tm = '';
+  let fromCfg: string[] | null = null;
   try {
     const rawCfg = localStorage.getItem('retailex_web_config');
     if (rawCfg) {
       const cfg = JSON.parse(rawCfg) as { tenant_module?: string; enabled_modules?: unknown };
-      const fromFirmCfg = normalizeFirmEnabledModules(cfg.enabled_modules);
-      if (fromFirmCfg) {
-        return fromFirmCfg.filter((m) => !PASSIVE_SHELL_IDS.has(m));
-      }
-      const tm = String(cfg.tenant_module || '').trim();
-      if (tm) {
-        return shellEnabledModulesForTenantRegistryModule(tm).filter(
-          (m) => !PASSIVE_SHELL_IDS.has(m),
-        );
-      }
+      tm = String(cfg.tenant_module || '').trim();
+      fromCfg = normalizeFirmEnabledModules(cfg.enabled_modules);
     }
   } catch {
     /* ignore */
   }
+
+  const tenantShell = tm
+    ? shellEnabledModulesForTenantRegistryModule(tm).filter((m) => !PASSIVE_SHELL_IDS.has(m))
+    : [];
+
+  if (tm && !tenantModuleIsAll(tm) && tenantShell.length > 0) {
+    if (stored.length > 0 && storedShellMatchesTenant(stored, tm)) return stored;
+    if (fromCfg && storedShellMatchesTenant(fromCfg, tm)) return fromCfg;
+    return tenantShell;
+  }
+
+  if (stored.length > 0) return stored;
+  if (fromCfg) return fromCfg;
+  if (tenantShell.length > 0) return tenantShell;
+  return null;
+}
+
+function tenantFallbackModules(): string[] {
+  const resolved = resolveClientShellEnabledModules();
+  if (resolved && resolved.length > 0) return resolved;
   return shellEnabledModulesForTenantRegistryModule('all').filter(
     (m) => !PASSIVE_SHELL_IDS.has(m),
   );
+}
+
+/** Server bağlanınca kiracı kabuğunu istemci varsayılanı yapar. */
+export function applyShellModulesAsDefault(mods: string[]): string[] {
+  if (typeof localStorage === 'undefined') return [];
+  const normalized =
+    normalizeFirmEnabledModules(mods) ??
+    mods
+      .map((item) => String(item || '').trim().toLowerCase())
+      .filter((id) => SHELL_IDS.has(id) && !PASSIVE_SHELL_IDS.has(id));
+  if (!normalized.includes('management')) normalized.unshift('management');
+  persistShellModules(normalized);
+  return normalized;
 }
 
 function persistShellModules(mods: string[]): void {
