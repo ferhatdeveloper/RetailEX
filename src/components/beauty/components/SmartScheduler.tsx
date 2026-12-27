@@ -137,8 +137,8 @@ function readBeautyToolbarPrefs(): { slot: number; queue: boolean; sep: boolean 
 export function SmartScheduler() {
     const {
         appointments, loadAppointmentsInRange, updateAppointment, updateAppointmentStatus, isLoading,
-        specialists, services, customers, devices,
-        loadSpecialists, loadServices, loadCustomers, loadDevices,
+        specialists, services, devices,
+        loadSpecialists, loadServices, loadDevices,
     } = useBeautyStore();
     const { tm, language } = useLanguage();
     const { format: beautyTimeFormat, setFormat: setBeautyTimeFormatPref, formatTime: formatAptTime } = useBeautyTimeFormat();
@@ -365,8 +365,9 @@ export function SmartScheduler() {
     useEffect(() => {
         loadSpecialists();
         loadServices();
-        loadCustomers();
         loadDevices();
+        // Store skip-if-loaded: boş başarılı katalog yeniden çekilmez.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
@@ -1016,6 +1017,24 @@ export function SmartScheduler() {
         return slots;
     }, [schedulerSlotMin]);
 
+    const visibleEnrichmentKey = useMemo(() => {
+        const aptIds = [
+            ...new Set(
+                visibleAppointments
+                    .map((a) => String(a.id ?? '').trim())
+                    .filter(Boolean),
+            ),
+        ].sort();
+        const custIds = [
+            ...new Set(
+                visibleAppointments
+                    .map((a) => String(a.customer_id ?? a.client_id ?? '').trim())
+                    .filter(Boolean),
+            ),
+        ].sort();
+        return `${aptIds.join(',')}|${custIds.join(',')}`;
+    }, [visibleAppointments]);
+
     useEffect(() => {
         const apts = visibleAppointments;
         const aptIds = apts.map((a) => String(a.id ?? '').trim()).filter(Boolean);
@@ -1044,7 +1063,9 @@ export function SmartScheduler() {
         return () => {
             cancelled = true;
         };
-    }, [visibleAppointments]);
+        // Kimlik kümesi aynıysa search/services yüzünden dizi kimliği değişse de yeniden çekme.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [visibleEnrichmentKey]);
 
     const slotBucket = useCallback((raw: string, interval: number): string => {
         const s = String(raw ?? '').trim();
@@ -2041,7 +2062,7 @@ export function SmartScheduler() {
                 }}
                 className="custom-scrollbar"
             >
-                {isLoading ? (
+                {isLoading && appointments.length === 0 ? (
                     <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <p style={{ fontSize: 12, fontWeight: 600, color: '#9ca3af' }}>{tm('bLoading')}</p>
                     </div>

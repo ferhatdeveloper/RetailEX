@@ -1138,6 +1138,17 @@ export async function fetchKasaIslemleri(params?: {
         order: 'date.desc',
       };
       if (params?.kasa_id) query.register_id = `eq.${params.kasa_id}`;
+      // SQL ile aynı sınırlar: date >= baslangic AND date <= bitis.
+      // Çift `date` anahtarı çakışmasın diye her iki uç varsa `and=(...)`.
+      const dateFrom = params?.baslangic_tarihi;
+      const dateTo = params?.bitis_tarihi;
+      if (dateFrom && dateTo) {
+        query.and = `(date.gte.${dateFrom},date.lte.${dateTo})`;
+      } else if (dateFrom) {
+        query.date = `gte.${dateFrom}`;
+      } else if (dateTo) {
+        query.date = `lte.${dateTo}`;
+      }
       const fetched = await postgrest.get<any[]>(tableName, query, { schema: 'public' });
       rows = (Array.isArray(fetched) ? fetched : []).filter((r: any) => {
         const d = String(r?.date || '').slice(0, 10);

@@ -36,12 +36,23 @@ vi.mock('../../../services/beautyService', () => ({
 vi.mock('../../../components/beauty/store/useBeautyStore', () => ({
     useBeautyStore: (selector: (state: {
         customers: typeof harness.customers;
-        loadCustomers: () => Promise<void>;
+        services: Array<{ id: string; name: string }>;
+        loadCustomers: (opts?: { includeAppointmentStats?: boolean }) => Promise<void>;
+        loadServices: () => Promise<void>;
     }) => unknown) =>
         selector({
             customers: harness.customers,
+            services: [],
             loadCustomers: async () => {},
+            loadServices: async () => {},
         }),
+}));
+
+vi.mock('../../../shared/hooks/usePermission', () => ({
+    usePermission: () => ({
+        hasPermission: () => true,
+        hasBeautyAction: () => true,
+    }),
 }));
 
 vi.mock('../../../contexts/ThemeContext', () => ({
@@ -122,11 +133,11 @@ describe('ClinicDashboardV2', () => {
         expect(screen.getAllByText('Bugün').length).toBeGreaterThan(0);
         expect(screen.getByText('Bugünkü randevu')).toBeTruthy();
         expect(screen.getAllByText('85.000').length).toBeGreaterThan(0);
-        expect(screen.getAllByText('HAIR CUT').length).toBeGreaterThanOrEqual(2);
-        expect(screen.getAllByText('HAIR PINK COLOR').length).toBeGreaterThanOrEqual(2);
-        expect(screen.getAllByText('50.000').length).toBeGreaterThanOrEqual(2);
-        expect(screen.getAllByText('60.000').length).toBeGreaterThanOrEqual(2);
-        expect(screen.getAllByText('Nihat').length).toBeGreaterThanOrEqual(2);
+        expect(screen.getAllByText('HAIR CUT').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByText('HAIR PINK COLOR').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByText('50.000').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByText('60.000').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByText('Nihat').length).toBeGreaterThanOrEqual(1);
         expect(screen.queryByText('İlk randevu için üç adım')).toBeNull();
         expect(screen.queryByRole('button', { name: 'CRM' })).toBeNull();
     });

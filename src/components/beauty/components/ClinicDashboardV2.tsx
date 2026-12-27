@@ -6,7 +6,11 @@ import { beautyAppointmentDateKey, formatLocalYmd, getWeekRangeLocal } from '../
 import { formatMoneyAmount } from '../../../utils/formatMoney';
 import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisibility';
 import { buildClinicV2View } from '../../../utils/clinicV2Charts';
-import { buildClinicMonthSeries, clinicChartFetchBounds } from '../../../utils/clinicDashboardRich';
+import { buildClinicMonthSeries } from '../../../utils/clinicDashboardRich';
+import {
+    clinicDashboardV2FetchBounds,
+    stampClinicAppointmentDisplayNames,
+} from '../../../utils/clinicAppointmentDisplayNames';
 import { ClinicDashboardV2Rich } from './ClinicDashboardV2Rich';
 import { ClinicV2SearchGrafanaBar } from './ClinicV2SearchGrafanaBar';
 import { ClinicV2ActivityPair } from './ClinicV2ActivityPair';
@@ -101,6 +105,8 @@ export function ClinicDashboardV2({
     const canSurvey = canAccessBeautySurveyScreens(hasPermission);
     const customers = useBeautyStore((s) => s.customers);
     const loadCustomers = useBeautyStore((s) => s.loadCustomers);
+    const services = useBeautyStore((s) => s.services) ?? [];
+    const loadServices = useBeautyStore((s) => s.loadServices);
     const [dayOffset, setDayOffset] = useState(0);
     const [clock, setClock] = useState(() => new Date());
     const [boardQuery, setBoardQuery] = useState('');
@@ -119,23 +125,16 @@ export function ClinicDashboardV2({
     }, []);
 
     useEffect(() => {
-        void loadCustomers().catch(() => {});
-    }, [loadCustomers]);
+        void loadCustomers({ includeAppointmentStats: false }).catch(() => {});
+        void loadServices?.().catch(() => {});
+    }, [loadCustomers, loadServices]);
 
-    const range = useMemo(() => {
-        const week = getWeekRangeLocal(ymdToDate(todayStr));
-        const bounds = clinicChartFetchBounds(todayStr);
-        const weekEnd = addDaysYmd(week.end, 1);
-        const from180 = addDaysYmd(todayStr, -180);
-        const start = [week.start, from180, bounds.start].reduce((a, b) => (a < b ? a : b));
-        const end = bounds.end > weekEnd ? bounds.end : weekEnd;
-        return { start, end };
-    }, [todayStr]);
+    const range = useMemo(() => clinicDashboardV2FetchBounds(todayStr), [todayStr]);
 
     useEffect(() => {
         let cancel = false;
         beautyService
-            .getAppointmentsInRange(range.start, range.end)
+            .getAppointmentsInRange(range.start, range.end, { enrich: false })
             .then((rows) => {
                 if (!cancel) setFetched(Array.isArray(rows) ? rows : []);
             })
@@ -147,7 +146,14 @@ export function ClinicDashboardV2({
         };
     }, [range.start, range.end]);
 
-    const source = fetched !== null ? fetched : appointments;
+    const source = useMemo(
+        () => stampClinicAppointmentDisplayNames(fetched !== null ? fetched : appointments, {
+            customers,
+            services,
+            specialists,
+        }),
+        [fetched, appointments, customers, services, specialists],
+    );
     const todayRows = source.filter((a) => beautyAppointmentDateKey(a) === todayStr);
     const selectedRows = source.filter((a) => beautyAppointmentDateKey(a) === selectedYmd);
     const selectedVisible = selectedRows

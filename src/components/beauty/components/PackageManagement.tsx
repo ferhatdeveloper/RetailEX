@@ -31,7 +31,7 @@ const DRAFT_KEY = '__draft__';
 
 export function PackageManagement() {
     const {
-        packages, services, specialists, isLoading,
+        packages, services, specialists,
         packageCommissions,
         loadPackages, loadServices, loadSpecialists,
         createPackage, updatePackage, deletePackage,
@@ -43,6 +43,7 @@ export function PackageManagement() {
     const canCreatePackage = hasBeautyAction('beauty.packages', 'CREATE');
     const canUpdatePackage = hasBeautyAction('beauty.packages', 'UPDATE');
     const canDeletePackage = hasBeautyAction('beauty.packages', 'DELETE');
+    const [catalogLoading, setCatalogLoading] = useState(true);
 
     // ----- Paket bilgi modalı (Adım A) -----
     const [infoModalOpen, setInfoModalOpen] = useState(false);
@@ -66,9 +67,12 @@ export function PackageManagement() {
     const deleteAbortRef = useRef<AbortController | null>(null);
 
     useEffect(() => {
-        loadPackages();
-        loadServices();
-        loadSpecialists();
+        let cancelled = false;
+        setCatalogLoading(true);
+        void Promise.all([loadPackages(), loadServices(), loadSpecialists()]).finally(() => {
+            if (!cancelled) setCatalogLoading(false);
+        });
+        return () => { cancelled = true; };
     }, [loadPackages, loadServices, loadSpecialists]);
 
     // ----- Paket bilgi modalı açıcılar -----
@@ -228,7 +232,7 @@ let suggested = pct;
                     <div>
                         <h1 className="text-xl font-bold text-slate-900">{tm('bPackageManagement')}</h1>
                         <p className="text-xs text-slate-500 font-medium">
-                            {isLoading ? tm('bLoading') : `${packages.length} aktif paket`}
+                            {catalogLoading ? tm('bLoading') : `${packages.length} aktif paket`}
                         </p>
                     </div>
                 </div>
@@ -243,7 +247,7 @@ let suggested = pct;
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
-                {isLoading ? (
+                {catalogLoading ? (
                     <div className="flex items-center justify-center h-40 text-slate-400 text-sm">{tm('bLoading')}</div>
                 ) : packages.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-40 gap-3 text-slate-400">

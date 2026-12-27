@@ -701,6 +701,19 @@ export function AppointmentPOS({
     const [cancelAptConfirmOpen, setCancelAptConfirmOpen] = useState(false);
     const [cancelAptBusy, setCancelAptBusy] = useState(false);
 
+    /** Toplu randevu yazımından sonra takvimi tek seferde tazele. */
+    const refreshAppointmentsAfterBatch = useCallback(async (dayHint?: string) => {
+        try {
+            const range = useBeautyStore.getState().lastAppointmentRange;
+            if (range?.start && range?.end) {
+                await loadAppointmentsInRange(range.start, range.end);
+                return;
+            }
+            const day = safeDateYmd(dayHint || aptDate);
+            await loadAppointmentsInRange(day, day);
+        } catch { /* kayıt yazıldı; tazeleme sessizce geçilir */ }
+    }, [aptDate, loadAppointmentsInRange]);
+
     /** "Hizmet Ver ve Kapat" inline modal — kalan ödeme tahsilat + tamamlama */
     const [remainerModalOpen, setRemainerModalOpen] = useState(false);
     const [remainerAmountInput, setRemainerAmountInput] = useState('');
@@ -2283,9 +2296,12 @@ export function AppointmentPOS({
                         notes: aptNotes?.trim() ? aptNotes : undefined,
                         treatment_degree: receiptTreatmentDegree.trim() || null,
                         treatment_shots: receiptTreatmentShots.trim() || null,
-                    });
+                    }, { skipReload: true });
                     toast.success(tm('bAppointmentUpdatedOk'));
                     setExistingEditBaselineFlush((f) => f + 1);
+                    await refreshAppointmentsAfterBatch(
+                        beautyAppointmentDateKey(existingAppointment) || safeDateYmd(aptDate),
+                    );
                 } catch (e: unknown) {
                     logger.crudError('AppointmentPOS', 'updateExistingAppointment', e);
                     const msg = extractTechnicalError(e);
@@ -2391,7 +2407,7 @@ export function AppointmentPOS({
                         treatment_shots: receiptTreatmentShots.trim() || null,
                         sale_group_id: groupId,
                         deposit_amount: 0,
-                    });
+                    }, { skipReload: true });
                     createdIds.push(newId);
                     createdByUid.set(line.uid, newId);
                     createdLineIdsRef.current.set(line.uid, newId);
@@ -2464,7 +2480,7 @@ export function AppointmentPOS({
                                     duration: beautyBookedLineDurationMin(line.duration_min),
                                 }
                                 : {}),
-                        });
+                        }, { skipReload: true });
                     }));
                 }
             }
@@ -2487,7 +2503,7 @@ export function AppointmentPOS({
                     : {}),
                 treatment_degree: receiptTreatmentDegree.trim() || null,
                 treatment_shots: receiptTreatmentShots.trim() || null,
-            });
+            }, { skipReload: true });
             if (anchorId !== String(existingAppointment.id)) {
                 try {
                     const nextApt = await beautyService.getAppointmentById(anchorId);
@@ -2508,6 +2524,7 @@ export function AppointmentPOS({
             }
             if (!paidDeleteBlocked) toast.success(tm('bAppointmentUpdatedOk'));
             setExistingEditBaselineFlush((f) => f + 1);
+            await refreshAppointmentsAfterBatch(safeDateYmd(aptDate));
         } catch (e: unknown) {
             logger.crudError('AppointmentPOS', 'updateExistingAppointment', e);
             const msg = extractTechnicalError(e);
@@ -2562,7 +2579,7 @@ export function AppointmentPOS({
                 await updateAppointment(sib.id, {
                     status: AppointmentStatus.CANCELLED,
                     notes: aptNotes?.trim() ? aptNotes : undefined,
-                });
+                }, { skipReload: true });
             }
             setAptStatus(AppointmentStatus.CANCELLED);
             // 3) Bilgilendirme toast'u:
@@ -2588,6 +2605,9 @@ export function AppointmentPOS({
             }
             setCancelAptConfirmOpen(false);
             setExistingEditBaselineFlush((f) => f + 1);
+            await refreshAppointmentsAfterBatch(
+                beautyAppointmentDateKey(existingAppointment) || safeDateYmd(aptDate),
+            );
         } catch (e: unknown) {
             logger.crudError('AppointmentPOS', 'toolbarCancelAppointment', e);
             toast.error(extractTechnicalError(e) || tm('bBookingErrorGeneric'));
@@ -2727,7 +2747,7 @@ export function AppointmentPOS({
                         deposit_sale_fiche_no: fiche.invoiceNumber,
                     }
                     : {}),
-            })),
+            }, { skipReload: true })),
         );
         const advanceLanded =
             sameDepositAlreadyPosted
@@ -2788,7 +2808,7 @@ export function AppointmentPOS({
             });
             const createdIds: string[] = [];
             for (const p of planned) {
-                createdIds.push(await createAppointment(p));
+                createdIds.push(await createAppointment(p, { skipReload: true }));
             }
             if (hasReservation && customer?.id && createdIds[0]) {
                 await persistReservationDeposit(createdIds, { fatal: true });
@@ -2863,6 +2883,7 @@ export function AppointmentPOS({
             void generateNewReceiptNumber();
             setShowReceiptModal(true);
             toast.success(tm('bAppointmentCreated'));
+            await refreshAppointmentsAfterBatch(safeDateYmd(aptDate));
         } catch (e: unknown) {
             logger.crudError('AppointmentPOS', 'bookAppointment', e);
             const msg = extractTechnicalError(e);
@@ -3249,7 +3270,7 @@ export function AppointmentPOS({
                 }
                 await updateAppointment(existingAppointment.id, {
                     status: AppointmentStatus.COMPLETED,
-                });
+                }, { skipReload: true });
                 setAptStatus(AppointmentStatus.COMPLETED);
                 try {
                     await beautyService.completeLinkedReservationsForGreen(existingAppointment.id);
@@ -3261,6 +3282,7 @@ export function AppointmentPOS({
                 setShowPay(false);
                 toast.info(tm('bPaymentAlreadyReceived'));
                 notifyPosSaleSuccess();
+                await refreshAppointmentsAfterBatch(aptDateYmd);
                 return;
             }
 
@@ -3457,7 +3479,7 @@ export function AppointmentPOS({
                     // peşinat — `reservationAmount` inputu boş olsa bile);
                     // aksi durumda `reservationAmt > 0` şartı aranır.
                     ...depositPatch,
-                });
+                }, { skipReload: true });
             } else if (!isStandaloneProductSales && canBookApt) {
                 // Direkt ödeme ile açılan işlemde randevu kapatılır (completed veya
                 // peşinatlı ise "başladı").
@@ -3487,7 +3509,7 @@ export function AppointmentPOS({
                     };
                 });
                 if (planned.length > 0) {
-                    const ids = await Promise.all(planned.map((p) => createAppointment(p)));
+                    const ids = await Promise.all(planned.map((p) => createAppointment(p, { skipReload: true })));
                     for (const id of ids) {
                         if (typeof id === 'string' && id.trim()) {
                             createdAppointmentIds.push(id.trim());
@@ -3809,6 +3831,7 @@ export function AppointmentPOS({
                 );
                 notifyPosSaleSuccess();
             }
+            await refreshAppointmentsAfterBatch(aptDateYmd);
         } catch (e: unknown) {
             setShowPay(false);
             logger.crudError('AppointmentPOS', 'payAndBook', e);

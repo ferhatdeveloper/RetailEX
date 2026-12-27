@@ -139,7 +139,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
     const shellV2 = useClinicShellV2();
     const crmMenuOn = useClinicV2CrmMenu();
     const [rtlMode, setRtlMode] = useState(() => localStorage.getItem('retailos_rtl_mode') === 'true');
-    const { specialists, devices, loadSpecialists, loadServices, loadAppointments, loadDevices } = useBeautyStore();
+    const { specialists, devices, loadSpecialists, loadServices, loadAppointments, loadDevices, loadCustomers, loadPackages } = useBeautyStore();
     const { selectedFirm } = useFirmaDonem();
     const beautyFirmNr = String(selectedFirm?.firm_nr ?? '').trim();
     /**
@@ -319,15 +319,24 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
         dietitian: tm('bShellNavDietitian'),
     }), [language, tm]);
 
+    const prevBeautyFirmNrRef = React.useRef<string | null>(null);
     React.useEffect(() => {
         // Market (001) vb. henüz güzellik firmasına geçmeden yükleme — boş liste yarışını önler
         if (!firmHasBeauty || !beautyFirmNr) return;
         const today = formatLocalYmd(new Date());
-        loadSpecialists();
-        loadServices();
-        loadDevices();
+        const firmChanged = prevBeautyFirmNrRef.current != null && prevBeautyFirmNrRef.current !== beautyFirmNr;
+        prevBeautyFirmNrRef.current = beautyFirmNr;
+        const loadOpts = firmChanged ? { force: true as const } : undefined;
+        loadSpecialists(loadOpts);
+        loadServices(loadOpts);
+        loadDevices(loadOpts);
+        if (firmChanged) {
+            // Önceki firmanın katalog skip'i yeni firmada eski listeyi bırakmasın.
+            loadCustomers({ force: true });
+            loadPackages({ force: true });
+        }
         loadAppointments(today);
-    }, [beautyFirmNr, firmHasBeauty, loadSpecialists, loadServices, loadDevices, loadAppointments]);
+    }, [beautyFirmNr, firmHasBeauty, loadSpecialists, loadServices, loadDevices, loadCustomers, loadPackages, loadAppointments]);
 
     React.useEffect(() => {
         if (activeTab !== 'clients') setBeautyClientDetailId(null);

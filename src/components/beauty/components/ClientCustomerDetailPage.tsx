@@ -311,7 +311,7 @@ type UnifiedHistoryRow =
       };
 
 export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerDetailPageProps) {
-    const { customers, packages, specialists, isLoading, loadCustomers, loadPackages, loadSpecialists, updateCustomer } = useBeautyStore();
+    const { customers, packages, specialists, customersLoaded, loadCustomers, loadPackages, loadSpecialists, updateCustomer } = useBeautyStore();
     const { tm } = useLanguage();
     const { hasBeautyAction } = usePermission();
     const canUpdateCustomer = hasBeautyAction('beauty.clients', 'UPDATE');
@@ -323,6 +323,7 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
         getAppDefaultCurrency() ||
         'IQD';
     const [erpAccountsLoaded, setErpAccountsLoaded] = useState(false);
+    const [customersCatalogLoading, setCustomersCatalogLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
     const [editing, setEditing] = useState<Partial<BeautyCustomer>>(EMPTY_FORM);
     const [isEdit, setIsEdit] = useState(false);
@@ -377,6 +378,7 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
                 );
                 await repairCariLedgerConsistency().catch(() => undefined);
                 await loadCustomers();
+                setCustomersCatalogLoading(false);
                 const accounts = await fetchCurrentAccounts(ERP_SETTINGS.firmNr, 'MUSTERI');
                 setCurrentAccountCustomers(
                     accounts
@@ -399,6 +401,7 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
             } catch (e) {
                 logger.error('ClientCustomerDetailPage', 'fetchCurrentAccounts failed', e);
             } finally {
+                setCustomersCatalogLoading(false);
                 setErpAccountsLoaded(true);
             }
         })();
@@ -1017,8 +1020,9 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
 
     const formatCurrency = (n?: number) => formatMoneyAmount(n ?? 0, { minFrac: 0, maxFrac: 0 });
 
-    const showLoader = !selected && (isLoading || !erpAccountsLoaded);
-    const showMissing = !selected && erpAccountsLoaded && !isLoading;
+    const customersPending = !customersLoaded && customersCatalogLoading;
+    const showLoader = !selected && (customersPending || !erpAccountsLoaded);
+    const showMissing = !selected && !customersPending && erpAccountsLoaded;
 
     /**
      * Ana hizmet satışları — KPI ve bakiye hesabında deposit + parent_sale_id

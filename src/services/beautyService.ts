@@ -24,6 +24,11 @@ import {
     type UnpaidAppointmentSaleRow,
 } from '../utils/beautyUnpaidAppointmentDelete';
 import { completeLinkedReservationsForGreen as syncLinkedReservationGreenStatus } from './beautyReservationStatusSync';
+import {
+    BEAUTY_APPT_NOTES_OR_CHUNK,
+    chunkBeautyAppointmentNotesOrFilters,
+} from '../utils/beautyAppointmentNotesOrFilter';
+import { beautySaleAppointmentIdForRequested } from '../utils/beautySaleRequestedAppointmentId';
 import { postgres, ERP_SETTINGS } from './postgres';
 import {
     beautyInvoicePrefix,
@@ -1065,21 +1070,25 @@ async function getServicesPostgrestBranch(): Promise<BeautyService[] | null> {
 async function getAppointmentsInRangePostgrestBranch(
     startDate: string,
     endDate: string,
-    options?: { includeDepositCollected?: boolean },
+    options?: { includeDepositCollected?: boolean; enrich?: boolean },
 ): Promise<BeautyAppointment[] | null> {
     if (!shouldUseTenantPostgrestApi()) return null;
     const fn = erpFirmNrForRow();
     const pn = periodPaddedForBeauty();
+    const enrich = options?.enrich !== false;
     try {
         const { postgrest } = await import('./api/postgrestClient');
         const aptPath = `/rex_${fn}_${pn}_beauty_appointments`;
         const depositClause = options?.includeDepositCollected
             ? `,and(deposit_date.gte.${startDate}T00:00:00.000Z,deposit_date.lte.${endDate}T23:59:59.999Z)`
             : '';
+        const aptSelect = enrich
+            ? '*'
+            : 'id,client_id,service_id,specialist_id,device_id,body_region_id,appointment_date,appointment_time,duration,status,type,notes,total_price,commission_amount,is_package_session,package_purchase_id,session_series_id,reminder_sent,branch_id,room_id,tele_meeting_url,booking_channel,corporate_account_id,reminder_sent_at,last_notification_channel,confirmation_call_at,pre_visit_activity_at,treatment_degree,treatment_shots,clinical_data,deposit_amount,deposit_date,deposit_provider,deposit_sale_id,deposit_sale_fiche_no,remainder_sale_id,remainder_sale_fiche_no,sale_group_id,remainder_paid_amount,created_at,updated_at';
         const rows = await postgrest.get<Record<string, unknown>[]>(
             aptPath,
             {
-                select: '*',
+                select: aptSelect,
                 or: `(and(appointment_date.gte.${startDate},appointment_date.lte.${endDate}),and(status.eq.completed,updated_at.gte.${startDate}T00:00:00.000Z,updated_at.lte.${endDate}T23:59:59.999Z)${depositClause})`,
                 order: 'appointment_date.asc,appointment_time.asc',
                 limit: 4000,
@@ -1087,6 +1096,16 @@ async function getAppointmentsInRangePostgrestBranch(
             { schema: 'beauty' }
         );
         const appointments = Array.isArray(rows) ? rows : [];
+        if (!enrich) {
+            return appointments.map((a) =>
+                normalizeAppointmentRow({
+                    ...a,
+                    customer_id: a.client_id,
+                    date: a.appointment_date,
+                    time: a.appointment_time,
+                }),
+            );
+        }
         const svcIds: string[] = [];
         const spIds: string[] = [];
         const custIds: string[] = [];
@@ -1742,13 +1761,13 @@ export const beautyService = {
     // =========================================================================
     // CUSTOMERS  (general rex_{firm}_customers table)
     // =========================================================================
-    async getCustomers(): Promise<BeautyCustomer[]> {
+    async getCustomers(options?: { includeAppointmentStats?: boolean }): Promise<BeautyCustomer[]> {
+        const includeAppointmentStats = options?.includeAppointmentStats !== false;
         const { sortByFileIdAsc } = await import('../utils/customerFileIdSort');
         if (shouldUseTenantPostgrestApi()) {
             try {
                 const { postgrest } = await import('./api/postgrestClient');
                 const fn = erpFirmNrForRow();
-                const pn = periodPaddedForBeauty();
                 const rows = await postgrest.get<BeautyCustomer[]>(
                     `/rex_${fn}_customers`,
                     {
@@ -1762,7 +1781,11 @@ export const beautyService = {
                     { schema: 'public' }
                 );
                 const list = Array.isArray(rows) ? rows : [];
+                if (!includeAppointmentStats) {
+                    return sortByFileIdAsc(list);
+                }
 
+                const pn = periodPaddedForBeauty();
                 type AptAggRow = {
                     client_id?: string | null;
                     appointment_date?: string | null;
@@ -1861,6 +1884,43 @@ export const beautyService = {
         const svcFirm = postgres.getCardTableName('services');
         const prodTbl = postgres.getCardTableName('products');
         const fn = erpFirmNrForRow();
+        const customerOrderSql = `
+              CASE WHEN NULLIF(BTRIM(COALESCE(c.file_id, '')), '') ~ '^[0-9]+$'
+                THEN NULLIF(BTRIM(c.file_id), '')::bigint ELSE NULL END ASC NULLS LAST,
+              NULLIF(BTRIM(COALESCE(c.file_id, '')), '') ASC NULLS LAST,
+              c.name ASC`;
+        if (!includeAppointmentStats) {
+            try {
+                const { rows } = await postgres.query(`
+            SELECT
+                c.id, c.code, c.name, c.phone, c.phone2, c.age, c.birth_date, c.file_id, c.occupation,
+                c.gender, c.customer_tier, c.heard_from, c.email,
+                c.address, c.city, c.points, c.total_spent, c.balance,
+                c.is_active, c.merged_into_id, c.notes, c.created_at
+            FROM ${t} c
+            WHERE COALESCE(c.is_active, true) = true
+              AND lpad(trim(c.firm_nr::text), 3, '0') = $1
+            ORDER BY
+              ${customerOrderSql}
+        `, [fn]);
+                return sortByFileIdAsc(rows as BeautyCustomer[]);
+            } catch (e) {
+                console.warn('[beautyService] getCustomers lite with merged_into_id failed, fallback:', e);
+                const { rows } = await postgres.query(`
+            SELECT
+                c.id, c.code, c.name, c.phone, c.phone2, c.age, c.birth_date, c.file_id, c.occupation,
+                c.gender, c.customer_tier, c.heard_from, c.email,
+                c.address, c.city, c.points, c.total_spent, c.balance,
+                c.is_active, c.notes, c.created_at
+            FROM ${t} c
+            WHERE COALESCE(c.is_active, true) = true
+              AND lpad(trim(c.firm_nr::text), 3, '0') = $1
+            ORDER BY
+              ${customerOrderSql}
+        `, [fn]);
+                return sortByFileIdAsc(rows as BeautyCustomer[]);
+            }
+        }
         try {
             const { rows } = await postgres.query(`
             SELECT
@@ -1884,10 +1944,7 @@ export const beautyService = {
               AND lpad(trim(c.firm_nr::text), 3, '0') = $2
             GROUP BY c.id
             ORDER BY
-              CASE WHEN NULLIF(BTRIM(COALESCE(c.file_id, '')), '') ~ '^[0-9]+$'
-                THEN NULLIF(BTRIM(c.file_id), '')::bigint ELSE NULL END ASC NULLS LAST,
-              NULLIF(BTRIM(COALESCE(c.file_id, '')), '') ASC NULLS LAST,
-              c.name ASC
+              ${customerOrderSql}
         `, [fn, fn]);
             return sortByFileIdAsc(rows as BeautyCustomer[]);
         } catch (e) {
@@ -1914,10 +1971,7 @@ export const beautyService = {
               AND lpad(trim(c.firm_nr::text), 3, '0') = $2
             GROUP BY c.id
             ORDER BY
-              CASE WHEN NULLIF(BTRIM(COALESCE(c.file_id, '')), '') ~ '^[0-9]+$'
-                THEN NULLIF(BTRIM(c.file_id), '')::bigint ELSE NULL END ASC NULLS LAST,
-              NULLIF(BTRIM(COALESCE(c.file_id, '')), '') ASC NULLS LAST,
-              c.name ASC
+              ${customerOrderSql}
         `, [fn, fn]);
             return sortByFileIdAsc(rows as BeautyCustomer[]);
         }
@@ -3104,7 +3158,7 @@ export const beautyService = {
     async getAppointmentsInRange(
         startDate: string,
         endDate: string,
-        options?: { includeDepositCollected?: boolean },
+        options?: { includeDepositCollected?: boolean; enrich?: boolean },
     ): Promise<BeautyAppointment[]> {
         if (shouldUseTenantPostgrestApi()) {
             try {
@@ -3115,10 +3169,80 @@ export const beautyService = {
             }
         }
         const includeDepositCollected = options?.includeDepositCollected === true;
+        const enrich = options?.enrich !== false;
         const table = postgres.getMovementTableName('beauty_appointments', 'beauty');
         const svcBeauty = postgres.getCardTableName('beauty_services', 'beauty');
         const svcFirm = postgres.getCardTableName('services');
         const prodTbl = postgres.getCardTableName('products');
+        const rangeWhere = `
+            WHERE (
+                a.appointment_date >= $1 AND a.appointment_date <= $2
+                OR (
+                    LOWER(TRIM(COALESCE(a.status::text, ''))) = 'completed'
+                    AND a.updated_at IS NOT NULL
+                    AND a.updated_at::date >= $1
+                    AND a.updated_at::date <= $2
+                )
+                OR (
+                    ${enrich ? '$4' : '$3'}::boolean
+                    AND a.deposit_date IS NOT NULL
+                    AND a.deposit_date::date >= $1::date
+                    AND a.deposit_date::date <= $2::date
+                )
+            )
+            ORDER BY a.appointment_date, a.appointment_time
+        `;
+        if (!enrich) {
+            const query = `
+            SELECT
+                a.id,
+                a.client_id        AS customer_id,
+                a.service_id,
+                a.specialist_id    AS staff_id,
+                a.device_id,
+                a.body_region_id,
+                a.appointment_date AS date,
+                a.appointment_time AS time,
+                a.appointment_time,
+                a.duration,
+                a.status,
+                a.type,
+                a.notes,
+                a.total_price,
+                a.commission_amount,
+                a.is_package_session,
+                a.package_purchase_id,
+                a.session_series_id,
+                a.reminder_sent,
+                a.branch_id,
+                a.room_id,
+                a.tele_meeting_url,
+                a.booking_channel,
+                a.corporate_account_id,
+                a.reminder_sent_at,
+                a.last_notification_channel,
+                a.confirmation_call_at,
+                a.pre_visit_activity_at,
+                a.treatment_degree,
+                a.treatment_shots,
+                a.clinical_data,
+                a.deposit_amount,
+                a.deposit_date,
+                a.deposit_provider,
+                a.deposit_sale_id,
+                a.deposit_sale_fiche_no,
+                a.remainder_sale_id,
+                a.remainder_sale_fiche_no,
+                a.sale_group_id,
+                a.remainder_paid_amount,
+                a.created_at,
+                a.updated_at
+            FROM ${table} a
+            ${rangeWhere}
+            `;
+            const result = await postgres.query(query, [startDate, endDate, includeDepositCollected]);
+            return result.rows.map((r: Record<string, unknown> & { clinical_data?: unknown }) => normalizeAppointmentRow(r));
+        }
         const query = `
             SELECT
                 a.id,
@@ -3193,22 +3317,7 @@ export const beautyService = {
             LEFT JOIN users u ON a.specialist_id = u.id AND lpad(trim(u.firm_nr::text), 3, '0') = $3
             LEFT JOIN ${postgres.getCardTableName('beauty_devices', 'beauty')} d ON a.device_id = d.id
             LEFT JOIN ${postgres.getCardTableName('customers')}                    c  ON a.client_id     = c.id
-            WHERE (
-                a.appointment_date >= $1 AND a.appointment_date <= $2
-                OR (
-                    LOWER(TRIM(COALESCE(a.status::text, ''))) = 'completed'
-                    AND a.updated_at IS NOT NULL
-                    AND a.updated_at::date >= $1
-                    AND a.updated_at::date <= $2
-                )
-                OR (
-                    $4::boolean
-                    AND a.deposit_date IS NOT NULL
-                    AND a.deposit_date::date >= $1::date
-                    AND a.deposit_date::date <= $2::date
-                )
-            )
-            ORDER BY a.appointment_date, a.appointment_time
+            ${rangeWhere}
         `;
         const fn = erpFirmNrForRow();
         const result = await postgres.query(query, [startDate, endDate, fn, includeDepositCollected]);
@@ -3228,23 +3337,67 @@ export const beautyService = {
         if (ids.length === 0) return [];
         const open = ids.map((id) => ({ id, status: 'scheduled' }));
         try {
+            const requestedLower = new Set(ids.map((id) => id.toLowerCase()));
+            const idByLower = new Map(ids.map((id) => [id.toLowerCase(), id]));
+            const canonicalAptId = (linked: string, notes: string) => {
+                const matched = beautySaleAppointmentIdForRequested(requestedLower, linked, notes);
+                return matched ? (idByLower.get(matched.toLowerCase()) ?? matched) : '';
+            };
             if (shouldUseTenantPostgrestApi()) {
                 const { postgrest } = await import('./api/postgrestClient');
                 const fn = erpFirmNrForRow();
                 const pn = erpPeriodNrForRow();
-                const rows = await postgrest.get<Array<Record<string, unknown>>>(
-                    `/rex_${fn}_${pn}_beauty_sales`,
-                    {
-                        select: 'linked_appointment_id,is_deposit,paid_amount,total,payment_status,notes',
-                        linked_appointment_id: `in.(${ids.join(',')})`,
-                        limit: 500,
-                    },
-                    { schema: 'beauty' },
-                );
+                const salesPath = `/rex_${fn}_${pn}_beauty_sales`;
+                const saleById = new Map<string, Record<string, unknown>>();
+                const ingest = (part: Array<Record<string, unknown>> | null) => {
+                    for (const row of Array.isArray(part) ? part : []) {
+                        const sid = String(row.id ?? '').trim();
+                        const key = sid || `${String(row.linked_appointment_id ?? '')}|${String(row.notes ?? '')}`;
+                        if (!key) continue;
+                        saleById.set(key, row);
+                    }
+                };
+                const PAGE = 500;
+                const pullPages = async (filter: Record<string, string>) => {
+                    for (let offset = 0; ; offset += PAGE) {
+                        const part = await postgrest.get<Array<Record<string, unknown>>>(
+                            salesPath,
+                            {
+                                select: 'id,linked_appointment_id,is_deposit,paid_amount,total,payment_status,notes',
+                                ...filter,
+                                limit: PAGE,
+                                offset,
+                            },
+                            { schema: 'beauty' },
+                        );
+                        const chunk = Array.isArray(part) ? part : [];
+                        ingest(chunk);
+                        if (chunk.length < PAGE) break;
+                    }
+                };
+                for (let i = 0; i < ids.length; i += BEAUTY_PGREST_CHUNK) {
+                    const chunk = ids.slice(i, i + BEAUTY_PGREST_CHUNK);
+                    try {
+                        await pullPages({ linked_appointment_id: `in.(${chunk.join(',')})` });
+                    } catch {
+                        /* bağlı kolon yoksa notes yedeği */
+                    }
+                }
+                for (const orFilter of chunkBeautyAppointmentNotesOrFilters(ids)) {
+                    if (!orFilter) continue;
+                    try {
+                        await pullPages({ or: orFilter });
+                    } catch {
+                        /* notes süzgeci bazı tenantlarda yoksa bağlı kolon yeter */
+                    }
+                }
                 return appointmentIdsClosedByServiceSale(
                     open,
-                    (Array.isArray(rows) ? rows : []).map((row) => ({
-                        appointmentId: row.linked_appointment_id == null ? '' : String(row.linked_appointment_id),
+                    [...saleById.values()].map((row) => ({
+                        appointmentId: canonicalAptId(
+                            row.linked_appointment_id == null ? '' : String(row.linked_appointment_id),
+                            row.notes == null ? '' : String(row.notes),
+                        ),
                         isDeposit: row.is_deposit === true,
                         paidAmount: Number(row.paid_amount) || 0,
                         total: Number(row.total) || 0,
@@ -3275,9 +3428,8 @@ export const beautyService = {
                 (Array.isArray(rows) ? rows : []).map((row: Record<string, unknown>) => {
                     const notes = String(row.notes ?? '');
                     const linked = String(row.appointment_id ?? '').trim();
-                    const fromNotes = notes.match(/rex_appt:([0-9a-f-]{36})/i)?.[1] ?? '';
                     return {
-                        appointmentId: linked || fromNotes,
+                        appointmentId: canonicalAptId(linked, notes),
                         isDeposit: row.is_deposit === true,
                         paidAmount: Number(row.paid_amount) || 0,
                         total: Number(row.total) || 0,
@@ -4008,9 +4160,10 @@ export const beautyService = {
                 }
             };
             await pullSales({ linked_appointment_id: idFilter });
-            for (const id of ids) {
+            for (const orFilter of chunkBeautyAppointmentNotesOrFilters(ids)) {
+                if (!orFilter) continue;
                 try {
-                    await pullSales({ notes: `like.*rex_appt:${id}*` });
+                    await pullSales({ or: orFilter });
                 } catch {
                     // notes süzgeci bazı tenantlarda yoksa bağlı kolon yeter
                 }
@@ -4376,7 +4529,9 @@ export const beautyService = {
                     if (row?.id) byId.set(String(row.id), row);
                 }
             };
-            await pull({ notes: `like.*rex_appt:${aid}*` });
+            const voidNotesOr = chunkBeautyAppointmentNotesOrFilters([aid])[0];
+            if (voidNotesOr) await pull({ or: voidNotesOr });
+            else await pull({ notes: `like.*rex_appt:${aid}*` });
             await pull({ linked_appointment_id: `eq.${aid}` });
             for (const group of scope.saleGroupIds) await pull({ sale_group_id: `eq.${group}` });
             for (const fiche of scope.ficheNos) await pull({ invoice_number: `eq.${fiche}` });
@@ -4402,7 +4557,8 @@ export const beautyService = {
                         if (row?.id) erpById.set(String(row.id), row);
                     }
                 };
-                await pullErp({ notes: `like.*rex_appt:${aid}*` });
+                if (voidNotesOr) await pullErp({ or: voidNotesOr });
+                else await pullErp({ notes: `like.*rex_appt:${aid}*` });
                 await pullErp({ linked_appointment_id: `eq.${aid}` });
                 for (const fiche of scope.ficheNos) await pullErp({ fiche_no: `eq.${fiche}` });
                 for (const saleId of scope.saleIds) await pullErp({ id: `eq.${saleId}` });
@@ -8289,13 +8445,17 @@ export const beautyService = {
             unit_price?: number | string | null;
             quantity?: number | string | null;
         };
+        const requestedAptLower = new Set(appointmentIds.map((id) => id.toLowerCase()));
         const mapLines = (sales: SaleHead[], items: ItemRow[]) => {
             const byId = new Map(sales.map((sale) => [String(sale.id), sale]));
             return items.flatMap((item) => {
                 const sale = byId.get(String(item.sale_id));
                 if (!sale) return [];
-                const linked = String(sale.linked_appointment_id ?? '').trim()
-                    || (beautyService.parseRexAppointmentIdFromNotes(sale.notes) ?? '');
+                const linked = beautySaleAppointmentIdForRequested(
+                    requestedAptLower,
+                    sale.linked_appointment_id,
+                    sale.notes,
+                );
                 const depositFlag = sale.is_deposit === true || String(sale.is_deposit ?? '').toLowerCase() === 'true';
                 return [{
                     saleId: String(sale.id),
@@ -8333,8 +8493,13 @@ export const beautyService = {
                 };
                 if (appointmentIds.length) {
                     await pull({ linked_appointment_id: `in.(${appointmentIds.join(',')})` });
-                    for (const id of appointmentIds) {
-                        await pull({ notes: `like.*rex_appt:${id}*` });
+                    for (const orFilter of chunkBeautyAppointmentNotesOrFilters(appointmentIds)) {
+                        if (!orFilter) continue;
+                        try {
+                            await pull({ or: orFilter });
+                        } catch {
+                            // notes süzgeci bazı tenantlarda yoksa bağlı kolon yeter
+                        }
                     }
                 }
                 if (saleIds.length) await pull({ id: `in.(${saleIds.join(',')})` });
@@ -8418,25 +8583,53 @@ export const beautyService = {
                 const pn = periodPaddedForBeauty();
                 const salesPath = `/rex_${fn}_${pn}_beauty_sales`;
                 const itemsPath = `/rex_${fn}_${pn}_beauty_sale_items`;
-                const saleRows: { id: string; notes: string | null }[] = [];
-                for (const aptId of ids) {
+                const saleById = new Map<string, { id: string; notes: string | null; linked_appointment_id?: string | null }>();
+                const ingestSales = (part: Array<{ id: string; notes: string | null; linked_appointment_id?: string | null }> | null) => {
+                    for (const row of Array.isArray(part) ? part : []) {
+                        const sid = String(row.id ?? '').trim();
+                        if (!sid) continue;
+                        saleById.set(sid, row);
+                    }
+                };
+                const queryIds = filterUuidIds(ids);
+                for (let i = 0; i < queryIds.length; i += BEAUTY_PGREST_CHUNK) {
+                    const chunk = queryIds.slice(i, i + BEAUTY_PGREST_CHUNK);
                     try {
-                        const part = await postgrest.get<{ id: string; notes: string | null }[]>(
+                        const part = await postgrest.get<Array<{ id: string; notes: string | null; linked_appointment_id?: string | null }>>(
                             salesPath,
                             {
-                                select: 'id,notes',
-                                notes: `like.*rex_appt:${aptId}*`,
-                                limit: 20,
+                                select: 'id,notes,linked_appointment_id',
+                                linked_appointment_id: `in.(${chunk.join(',')})`,
+                                limit: 500,
                             },
                             { schema: 'beauty' },
                         );
-                        if (Array.isArray(part)) saleRows.push(...part);
+                        ingestSales(part);
+                    } catch {
+                        /* bağlı kolon yoksa notes yedeği */
+                    }
+                }
+                for (const orFilter of chunkBeautyAppointmentNotesOrFilters(queryIds, BEAUTY_APPT_NOTES_OR_CHUNK)) {
+                    if (!orFilter) continue;
+                    try {
+                        const part = await postgrest.get<Array<{ id: string; notes: string | null; linked_appointment_id?: string | null }>>(
+                            salesPath,
+                            {
+                                select: 'id,notes,linked_appointment_id',
+                                or: orFilter,
+                                limit: 500,
+                            },
+                            { schema: 'beauty' },
+                        );
+                        ingestSales(part);
                     } catch {
                         /* */
                     }
                 }
+                const saleRows = [...saleById.values()];
                 if (!saleRows.length) return out;
-                const saleIds = [...new Set(saleRows.map((s) => String(s.id)))];
+                const saleIds = saleRows.map((s) => String(s.id));
+                const requested = new Set(ids.map((id) => id.toLowerCase()));
                 const itemsBySale = new Map<string, string[]>();
                 for (let i = 0; i < saleIds.length; i += BEAUTY_PGREST_CHUNK) {
                     const chunk = saleIds.slice(i, i + BEAUTY_PGREST_CHUNK);
@@ -8464,7 +8657,11 @@ export const beautyService = {
                     }
                 }
                 for (const sale of saleRows) {
-                    const aptId = beautyService.parseRexAppointmentIdFromNotes(sale.notes);
+                    const aptId = beautySaleAppointmentIdForRequested(
+                        requested,
+                        sale.linked_appointment_id,
+                        sale.notes,
+                    );
                     if (!aptId) continue;
                     const labels = itemsBySale.get(sale.id) ?? [];
                     if (!labels.length) continue;

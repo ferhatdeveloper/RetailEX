@@ -42,17 +42,26 @@ export function AppointmentChangeCustomerModal({
     onChanged,
 }: AppointmentChangeCustomerModalProps) {
     const { tm } = useLanguage();
-    const { customers, isLoading, loadCustomers } = useBeautyStore();
+    const { customers, customersLoaded, loadCustomers } = useBeautyStore();
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [note, setNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [catalogLoading, setCatalogLoading] = useState(false);
 
     useEffect(() => {
-        if (open && customers.length === 0 && !isLoading) {
-            void loadCustomers();
+        if (!open) return;
+        if (customersLoaded) {
+            setCatalogLoading(false);
+            return;
         }
-    }, [open, customers.length, isLoading, loadCustomers]);
+        let cancelled = false;
+        setCatalogLoading(true);
+        void loadCustomers().finally(() => {
+            if (!cancelled) setCatalogLoading(false);
+        });
+        return () => { cancelled = true; };
+    }, [open, customersLoaded, loadCustomers]);
 
     useEffect(() => {
         if (!open) {
@@ -60,6 +69,7 @@ export function AppointmentChangeCustomerModal({
             setSelectedId(null);
             setNote('');
             setSubmitting(false);
+            setCatalogLoading(false);
         }
     }, [open]);
 
@@ -145,7 +155,7 @@ export function AppointmentChangeCustomerModal({
             </div>
 
             <PercentBodyModalScrollBody className="p-3">
-                {isLoading && customers.length === 0 ? (
+                {customers.length === 0 && (catalogLoading || !customersLoaded) ? (
                     <div className="flex items-center justify-center gap-2 py-12 text-gray-500 text-sm">
                         <Loader2 className="w-4 h-4 animate-spin" />
                         Yükleniyor...

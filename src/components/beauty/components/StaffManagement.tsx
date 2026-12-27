@@ -28,7 +28,8 @@ export function StaffManagement() {
     const { hasBeautyAction } = usePermission();
     const canCreateStaff = hasBeautyAction('beauty.staff', 'CREATE');
     const canUpdateStaff = hasBeautyAction('beauty.staff', 'UPDATE');
-    const { specialists, isLoading, loadSpecialists, createSpecialist, updateSpecialist, toggleSpecialist } = useBeautyStore();
+    const { specialists, loadSpecialists, createSpecialist, updateSpecialist, toggleSpecialist } = useBeautyStore();
+    const [catalogLoading, setCatalogLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
     const [editing, setEditing] = useState<Partial<BeautySpecialist>>(EMPTY_FORM);
     const [isEdit, setIsEdit] = useState(false);
@@ -36,7 +37,23 @@ export function StaffManagement() {
 
     const locale = language === 'ar' ? 'ar' : language === 'ku' ? 'ku' : language === 'en' ? 'en-US' : 'tr-TR';
 
-    useEffect(() => { loadSpecialists(); }, []);
+    useEffect(() => {
+        let cancelled = false;
+        setCatalogLoading(true);
+        void loadSpecialists().finally(() => {
+            if (!cancelled) setCatalogLoading(false);
+        });
+        return () => { cancelled = true; };
+    }, [loadSpecialists]);
+
+    const refreshStaff = useCallback(async () => {
+        setCatalogLoading(true);
+        try {
+            await loadSpecialists({ force: true });
+        } finally {
+            setCatalogLoading(false);
+        }
+    }, [loadSpecialists]);
 
     const openCreate = () => {
         if (!assertBeautyAction(canCreateStaff, tm)) return;
@@ -168,7 +185,7 @@ export function StaffManagement() {
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900 tracking-tight">{tm('bStaffMgmtTitle')}</h1>
                     <p className="text-sm text-gray-500 mt-1">
-                        {isLoading
+                        {catalogLoading
                             ? tm('bLoading')
                             : tm('bStaffRegisteredCount').replace('{n}', String(specialists.length))}
                     </p>
@@ -229,8 +246,8 @@ export function StaffManagement() {
                     enablePagination
                     storageNamespace="beautyStaffList"
                     height="calc(100vh - 320px)"
-                    onRefresh={() => loadSpecialists()}
-                    refreshing={isLoading}
+                    onRefresh={() => { void refreshStaff(); }}
+                    refreshing={catalogLoading}
                     onRowDoubleClick={(row) => { if (canUpdateStaff) openEdit(row); }}
                     getRowClassName={(row) => (row.is_active ? undefined : 'opacity-70')}
                     className="[&_th]:text-sm [&_th]:font-semibold [&_td]:py-3"

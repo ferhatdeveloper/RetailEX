@@ -110,7 +110,9 @@ const EMPTY_FORM: Partial<BeautyService> = {
 };
 
 export function ServiceManagement() {
-    const { services, specialists, isLoading, error, loadServices, createService, updateService, deleteService, loadSpecialists } = useBeautyStore();
+    const { services, specialists, error, loadServices, createService, updateService, deleteService, loadSpecialists } = useBeautyStore();
+    const [catalogLoading, setCatalogLoading] = useState(true);
+    const prevFirmNrRef = useRef<string | null>(null);
     const { tm } = useLanguage();
     const { hasBeautyAction } = usePermission();
     const canCreateService = hasBeautyAction('beauty.services', 'CREATE');
@@ -177,9 +179,22 @@ export function ServiceManagement() {
     useEffect(() => {
         // Yanlış firmada (001 Market) boş liste çekilmesin — MainLayout ensureBeautyFirm sonrası yükle
         const hasBeauty = !!normalizeFirmEnabledModules(selectedFirm?.enabled_modules)?.includes('beauty');
-        if (!hasBeauty) return;
-        loadServices();
-        loadSpecialists();
+        if (!hasBeauty) {
+            setCatalogLoading(false);
+            return;
+        }
+        let cancelled = false;
+        setCatalogLoading(true);
+        const firmChanged = prevFirmNrRef.current != null && prevFirmNrRef.current !== firmNr;
+        prevFirmNrRef.current = firmNr;
+        const loadOpts = firmChanged ? { force: true as const } : undefined;
+        void Promise.all([
+            loadServices(loadOpts),
+            loadSpecialists(loadOpts),
+        ]).finally(() => {
+            if (!cancelled) setCatalogLoading(false);
+        });
+        return () => { cancelled = true; };
     }, [firmNr, selectedFirm?.enabled_modules, loadServices, loadSpecialists]);
 
     useEffect(() => {
@@ -589,7 +604,7 @@ export function ServiceManagement() {
                             return updateService(s.id, patch);
                         }),
                     );
-                    await loadServices();
+                    await loadServices({ force: true });
                 }
                 syncEditingCategoryKey(oldKey, keepKey);
                 await reloadBackofficeCategories();
@@ -640,7 +655,7 @@ export function ServiceManagement() {
                         return updateService(s.id, patch);
                     }),
                 );
-                await loadServices();
+                await loadServices({ force: true });
             }
             const ok = await finishDeleteCategoryKey(from, to);
             if (!ok) throw new Error('delete failed');
@@ -872,7 +887,7 @@ export function ServiceManagement() {
                     });
                 }),
             );
-            await loadServices();
+            await loadServices({ force: true });
             const ok = results.filter(r => r.status === 'fulfilled').length;
             const fail = results.length - ok;
             if (ok > 0) {
@@ -1012,7 +1027,7 @@ export function ServiceManagement() {
                 toast.error(outcome.fileError, { id: toastId });
                 return;
             }
-            await loadServices();
+            await loadServices({ force: true });
             const summary = formatServiceExcelImportSummary(outcome);
             if (outcome.created + outcome.updated === 0) {
                 toast.error(outcome.errors[0]?.message || summary, { id: toastId });
@@ -1197,7 +1212,7 @@ export function ServiceManagement() {
                                         {tm('bServiceDefinitionsTitle')}
                                     </Typography.Title>
                                     <Typography.Text type="secondary" className="text-xs">
-                                        {isLoading ? tm('bLoading') : definedSubtitle}
+                                        {catalogLoading ? tm('bLoading') : definedSubtitle}
                                     </Typography.Text>
                                 </div>
                             </Space>
@@ -1391,7 +1406,7 @@ export function ServiceManagement() {
                             rowKey="id"
                             size="middle"
                             bordered
-                            loading={isLoading}
+                            loading={catalogLoading}
                             columns={columns}
                             dataSource={filteredServices}
                             rowSelection={{

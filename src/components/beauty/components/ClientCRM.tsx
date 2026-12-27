@@ -53,7 +53,8 @@ export type ClientCRMProps = { onOpenCustomer: (customerId: string) => void };
 const columnHelper = createColumnHelper<BeautyCustomer>();
 
 export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
-    const { customers, isLoading, loadCustomers, createCustomer, updateCustomer } = useBeautyStore();
+    const { customers, loadCustomers, createCustomer, updateCustomer } = useBeautyStore();
+    const [catalogLoading, setCatalogLoading] = useState(true);
     const { tm } = useLanguage();
     const { hasBeautyAction } = usePermission();
     const canCreateCustomer = hasBeautyAction('beauty.clients', 'CREATE');
@@ -72,10 +73,26 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
     // Liste bakiyesi göstermiyor — cari repair + fetchCurrentAccounts açılışı
     // (sales/cash onbinlerce satır) kaldırıldı; yalnızca müşteri + randevu agregatı.
     useEffect(() => {
+        let cancelled = false;
+        setCatalogLoading(true);
         void loadCustomers().catch(e => {
             logger.error('ClientCRM', 'loadCustomers failed', e);
+        }).finally(() => {
+            if (!cancelled) setCatalogLoading(false);
         });
+        return () => { cancelled = true; };
     }, [loadCustomers]);
+
+    const refreshCustomers = async () => {
+        setCatalogLoading(true);
+        try {
+            await loadCustomers({ force: true });
+        } catch (e) {
+            logger.error('ClientCRM', 'loadCustomers failed', e);
+        } finally {
+            setCatalogLoading(false);
+        }
+    };
 
     const mergedCustomers = useMemo(
         () => sortByFileIdAsc(customers),
@@ -399,7 +416,7 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
                                     {tm('bClientCRM')}
                                 </Typography.Title>
                                 <Typography.Text type="secondary" className="text-xs">
-                                    {isLoading
+                                    {catalogLoading
                                         ? tm('bLoading')
                                         : (() => {
                                               const passive = mergedCustomers.filter(c => c.is_active === false).length;
@@ -449,13 +466,13 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
                     <CustomerFileIdDuplicatesPanel
                         customers={mergedCustomers}
                         onChanged={async () => {
-                            await loadCustomers();
+                            await loadCustomers({ force: true });
                         }}
                     />
                     <CustomerPhoneDuplicatesPanel
                         customers={mergedCustomers}
                         onChanged={async () => {
-                            await loadCustomers();
+                            await loadCustomers({ force: true });
                         }}
                         onOpenCustomer={onOpenCustomer}
                     />
@@ -525,7 +542,8 @@ export function ClientCRM({ onOpenCustomer }: ClientCRMProps) {
                             onSelectionChange={setSelectedCustomers}
                             storageNamespace="beautyClientCrmList"
                             height="calc(100vh - 240px)"
-                            onRefresh={() => loadCustomers()}
+                            onRefresh={() => { void refreshCustomers(); }}
+                            refreshing={catalogLoading}
                             getRowClassName={row =>
                                 row.is_active === false ? 'opacity-70 bg-gray-50' : undefined
                             }

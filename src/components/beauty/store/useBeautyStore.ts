@@ -9,9 +9,28 @@ import { beautyService } from '../../../services/beautyService';
 import { logger } from '../../../services/loggingService';
 import { formatLocalYmd } from '../../../utils/dateLocal';
 import { ERP_SETTINGS } from '../../../services/postgres';
+import {
+    beautyCustomersNeedAppointmentStats,
+    shouldSkipBeautyCustomersLoad,
+    type BeautyCustomersLoadOpts,
+} from '../../../utils/beautyCustomersLoadSkip';
 
 /** Stale loadServices yanıtlarının boş listeyle üzerine yazmasını önler. */
 let servicesLoadSeq = 0;
+/** Aralık yükü / fiş kapanışı stale yanıtının yeni aralığı ezmesini önler. */
+let appointmentsRangeLoadSeq = 0;
+
+/** Katalog / müşteri yükleyicileri: `{ force: true }` veya `true` yeniden çeker. */
+export type BeautyCatalogLoadOpts = { force?: boolean };
+
+export type { BeautyCustomersLoadOpts };
+
+/** Randevu yazımı sonrası otomatik aralık yenilemesini atlamak için. */
+export type BeautyAppointmentWriteOpts = { skipReload?: boolean };
+
+function catalogLoadForced(opts?: BeautyCatalogLoadOpts | boolean): boolean {
+    return opts === true || (typeof opts === 'object' && opts != null && opts.force === true);
+}
 
 const TERMINAL_APPOINTMENT_STATUS = new Set([
     'completed',
@@ -98,6 +117,18 @@ async function closeAppointmentsWithPostedServiceSale(
     ));
 }
 
+function patchAppointmentRow(
+    appointments: BeautyAppointment[],
+    id: string,
+    data: Partial<BeautyAppointment>,
+): BeautyAppointment[] {
+    const target = String(id ?? '').trim();
+    if (!target) return appointments;
+    return appointments.map((row) => (
+        String(row.id ?? '').trim() === target ? { ...row, ...data } : row
+    ));
+}
+
 interface BeautyState {
     // Data
     appointments:       BeautyAppointment[];
@@ -110,6 +141,14 @@ interface BeautyState {
     customers:          BeautyCustomer[];
     isLoading:          boolean;
     error:              string | null;
+    /** Boş başarılı katalog da yüklendi sayılır; klinik her seferinde yeniden çekmesin. */
+    specialistsLoaded:  boolean;
+    servicesLoaded:     boolean;
+    devicesLoaded:      boolean;
+    customersLoaded:    boolean;
+    /** Tam randevu agregatı yüklendiyse true; hafif listede false. */
+    customersAppointmentStatsLoaded: boolean;
+    packagesLoaded:     boolean;
     /** Son yüklenen randevu aralığı (yenileme / kayıt sonrası aynı görünümü korumak için). */
     lastAppointmentRange: { start: string; end: string } | null;
     /**
@@ -127,28 +166,28 @@ interface BeautyState {
     // Appointment actions
     loadAppointments:       (date: string) => Promise<void>;
     loadAppointmentsInRange:(start: string, end: string) => Promise<void>;
-    createAppointment:      (data: Partial<BeautyAppointment>) => Promise<string>;
-    updateAppointment:      (id: string, data: Partial<BeautyAppointment>) => Promise<void>;
-    updateAppointmentStatus:(id: string, status: AppointmentStatus) => Promise<void>;
+    createAppointment:      (data: Partial<BeautyAppointment>, opts?: BeautyAppointmentWriteOpts) => Promise<string>;
+    updateAppointment:      (id: string, data: Partial<BeautyAppointment>, opts?: BeautyAppointmentWriteOpts) => Promise<void>;
+    updateAppointmentStatus:(id: string, status: AppointmentStatus, opts?: BeautyAppointmentWriteOpts) => Promise<void>;
     deleteUnpaidAppointments: (
         ids: string[],
         opts?: { remainingAppointmentIds?: string[] },
     ) => Promise<string[]>;
 
     // Specialist actions
-    loadSpecialists:    () => Promise<void>;
+    loadSpecialists:    (opts?: BeautyCatalogLoadOpts | boolean) => Promise<void>;
     createSpecialist:   (data: Partial<BeautySpecialist>) => Promise<void>;
     updateSpecialist:   (id: string, data: Partial<BeautySpecialist>) => Promise<void>;
     toggleSpecialist:   (id: string, active: boolean) => Promise<void>;
 
     // Service actions
-    loadServices:       () => Promise<void>;
+    loadServices:       (opts?: BeautyCatalogLoadOpts | boolean) => Promise<void>;
     createService:      (data: Partial<BeautyService>) => Promise<void>;
     updateService:      (id: string, data: Partial<BeautyService>) => Promise<void>;
     deleteService:      (id: string) => Promise<void>;
 
     // Package actions
-    loadPackages:       () => Promise<void>;
+    loadPackages:       (opts?: BeautyCatalogLoadOpts | boolean) => Promise<void>;
     createPackage:      (data: Partial<BeautyPackage>) => Promise<string>;
     updatePackage:      (id: string, data: Partial<BeautyPackage>) => Promise<void>;
     deletePackage:      (id: string, opts?: { signal?: AbortSignal }) => Promise<void>;
@@ -180,7 +219,7 @@ interface BeautyState {
     loadPackageCommissions: (pkgId: string) => Promise<void>;
 
     // Device actions
-    loadDevices:        () => Promise<void>;
+    loadDevices:        (opts?: BeautyCatalogLoadOpts | boolean) => Promise<void>;
     createDevice:       (data: Partial<BeautyDevice>) => Promise<void>;
     updateDevice:       (id: string, data: Partial<BeautyDevice>) => Promise<void>;
 
@@ -191,7 +230,7 @@ interface BeautyState {
     convertLead:        (leadId: string) => Promise<void>;
 
     // Customer actions
-    loadCustomers:      () => Promise<void>;
+    loadCustomers:      (opts?: BeautyCustomersLoadOpts | boolean) => Promise<void>;
     createCustomer:     (data: Partial<BeautyCustomer>) => Promise<void>;
     updateCustomer:     (id: string, data: Partial<BeautyCustomer>) => Promise<void>;
 
@@ -210,6 +249,12 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     customers:      [],
     isLoading:      false,
     error:          null,
+    specialistsLoaded: false,
+    servicesLoaded:    false,
+    devicesLoaded:     false,
+    customersLoaded:   false,
+    customersAppointmentStatsLoaded: false,
+    packagesLoaded:    false,
     lastAppointmentRange: null,
     packageCommissions: {},
 
@@ -217,15 +262,21 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     // Appointments
     // -------------------------------------------------------------------------
     loadAppointmentsInRange: async (start, end) => {
+        const seq = ++appointmentsRangeLoadSeq;
         set({ isLoading: true, error: null, lastAppointmentRange: { start, end } });
         try {
             let appointments = await beautyService.getAppointmentsInRange(start, end);
+            if (seq !== appointmentsRangeLoadSeq) return;
+            // Takvim hemen açılsın; hizmet fişi kapanışı arkada sürer, isLoading tutulmaz.
+            set({ appointments, isLoading: false });
             appointments = await closeAppointmentsWithPostedServiceSale(appointments);
+            if (seq !== appointmentsRangeLoadSeq) return;
             set({ appointments });
         } catch (e: any) {
+            if (seq !== appointmentsRangeLoadSeq) return;
             set({ error: e?.message || String(e) });
         } finally {
-            set({ isLoading: false });
+            if (seq === appointmentsRangeLoadSeq) set({ isLoading: false });
         }
     },
 
@@ -233,9 +284,24 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
         await get().loadAppointmentsInRange(date, date);
     },
 
-    createAppointment: async (data) => {
+    createAppointment: async (data, opts) => {
         try {
             const createdId = await beautyService.createAppointment(data);
+            if (opts?.skipReload) {
+                const id = String(createdId ?? '').trim();
+                if (id) {
+                    set((state) => {
+                        const exists = state.appointments.some((row) => String(row.id ?? '').trim() === id);
+                        const nextRow = { ...data, id } as BeautyAppointment;
+                        return {
+                            appointments: exists
+                                ? patchAppointmentRow(state.appointments, id, nextRow)
+                                : [...state.appointments, nextRow],
+                        };
+                    });
+                }
+                return createdId;
+            }
             const r = get().lastAppointmentRange;
             const fallback = data.date ?? data.appointment_date ?? formatLocalYmd(new Date());
             if (r) await get().loadAppointmentsInRange(r.start, r.end);
@@ -247,9 +313,15 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
         }
     },
 
-    updateAppointment: async (id, data) => {
+    updateAppointment: async (id, data, opts) => {
         try {
             await beautyService.updateAppointment(id, data);
+            if (opts?.skipReload) {
+                set((state) => ({
+                    appointments: patchAppointmentRow(state.appointments, id, data),
+                }));
+                return;
+            }
             const r = get().lastAppointmentRange;
             const fallback = data.date ?? data.appointment_date ?? formatLocalYmd(new Date());
             if (r) await get().loadAppointmentsInRange(r.start, r.end);
@@ -260,7 +332,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
         }
     },
 
-    updateAppointmentStatus: async (id, status) => {
+    updateAppointmentStatus: async (id, status, opts) => {
         try {
             const updatedAt = new Date().toISOString();
             await beautyService.updateAppointmentStatus(id, status);
@@ -268,6 +340,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
             set((state) => ({
                 appointments: state.appointments.map(a => a.id === id ? { ...a, status, updated_at: updatedAt } : a),
             }));
+            if (opts?.skipReload) return;
             // Sunucu ile hizala — ClinicDashboard KPI ve takvim yenilensin
             const r = get().lastAppointmentRange;
             if (r) await get().loadAppointmentsInRange(r.start, r.end);
@@ -298,22 +371,20 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     // -------------------------------------------------------------------------
     // Specialists
     // -------------------------------------------------------------------------
-    loadSpecialists: async () => {
-        set({ isLoading: true });
+    loadSpecialists: async (opts) => {
+        if (!catalogLoadForced(opts) && get().specialistsLoaded) return;
         try {
             const specialists = await beautyService.getSpecialists();
-            set({ specialists });
+            set({ specialists, specialistsLoaded: true });
         } catch (e: any) {
             set({ error: e?.message || String(e) });
-        } finally {
-            set({ isLoading: false });
         }
     },
 
     createSpecialist: async (data) => {
         try {
             await beautyService.createSpecialist(data);
-            await get().loadSpecialists();
+            await get().loadSpecialists({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'createSpecialist', e);
             throw e;
@@ -323,7 +394,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     updateSpecialist: async (id, data) => {
         try {
             await beautyService.updateSpecialist(id, data);
-            await get().loadSpecialists();
+            await get().loadSpecialists({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'updateSpecialist', e, { id });
             throw e;
@@ -345,9 +416,10 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     // -------------------------------------------------------------------------
     // Services
     // -------------------------------------------------------------------------
-    loadServices: async () => {
+    loadServices: async (opts) => {
+        if (!catalogLoadForced(opts) && get().servicesLoaded) return;
         const seq = ++servicesLoadSeq;
-        set({ isLoading: true, error: null });
+        set({ error: null });
         try {
             const firmNr = String(ERP_SETTINGS.firmNr ?? '').trim();
             if (import.meta.env.DEV) {
@@ -355,17 +427,17 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
             }
             const services = await beautyService.getServices();
             if (seq !== servicesLoadSeq) return;
-            set({ services, error: null, isLoading: false });
+            set({ services, servicesLoaded: true, error: null });
         } catch (e: any) {
             if (seq !== servicesLoadSeq) return;
-            set({ error: e?.message || String(e), isLoading: false });
+            set({ error: e?.message || String(e) });
         }
     },
 
     createService: async (data) => {
         try {
             await beautyService.createService(data);
-            await get().loadServices();
+            await get().loadServices({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'createService', e);
             throw e;
@@ -375,7 +447,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     updateService: async (id, data) => {
         try {
             await beautyService.updateService(id, data);
-            await get().loadServices();
+            await get().loadServices({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'updateService', e, { id });
             throw e;
@@ -386,6 +458,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
         try {
             await beautyService.deleteService(id);
             set((state) => ({ services: state.services.filter(s => s.id !== id) }));
+            await get().loadServices({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'deleteService', e, { id });
             throw e;
@@ -395,10 +468,11 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     // -------------------------------------------------------------------------
     // Packages
     // -------------------------------------------------------------------------
-    loadPackages: async () => {
+    loadPackages: async (opts) => {
+        if (!catalogLoadForced(opts) && get().packagesLoaded) return;
         try {
             const packages = await beautyService.getPackages();
-            set({ packages });
+            set({ packages, packagesLoaded: true });
         } catch (e: any) {
             set({ error: e?.message || String(e) });
         }
@@ -407,7 +481,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     createPackage: async (data) => {
         try {
             const newId = await beautyService.createPackage(data);
-            await get().loadPackages();
+            await get().loadPackages({ force: true });
             return newId;
         } catch (e: any) {
             logger.crudError('BeautyStore', 'createPackage', e);
@@ -418,7 +492,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     updatePackage: async (id, data) => {
         try {
             await beautyService.updatePackage(id, data);
-            await get().loadPackages();
+            await get().loadPackages({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'updatePackage', e, { id });
             throw e;
@@ -442,6 +516,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
                     Object.entries(state.packageCommissions).filter(([k]) => k !== id),
                 ),
             }));
+            await get().loadPackages({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'deletePackage', e, { id });
             throw e;
@@ -559,22 +634,20 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     // -------------------------------------------------------------------------
     // Devices
     // -------------------------------------------------------------------------
-    loadDevices: async () => {
-        set({ isLoading: true });
+    loadDevices: async (opts) => {
+        if (!catalogLoadForced(opts) && get().devicesLoaded) return;
         try {
             const devices = await beautyService.getDevices();
-            set({ devices });
+            set({ devices, devicesLoaded: true });
         } catch (e: any) {
             set({ error: e?.message || String(e) });
-        } finally {
-            set({ isLoading: false });
         }
     },
 
     createDevice: async (data) => {
         try {
             await beautyService.createDevice(data);
-            await get().loadDevices();
+            await get().loadDevices({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'createDevice', e);
             throw e;
@@ -584,7 +657,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     updateDevice: async (id, data) => {
         try {
             await beautyService.updateDevice(id, data);
-            await get().loadDevices();
+            await get().loadDevices({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'updateDevice', e, { id });
             throw e;
@@ -595,14 +668,11 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     // Leads
     // -------------------------------------------------------------------------
     loadLeads: async () => {
-        set({ isLoading: true });
         try {
             const leads = await beautyService.getLeads();
             set({ leads });
         } catch (e: any) {
             set({ error: e?.message || String(e) });
-        } finally {
-            set({ isLoading: false });
         }
     },
 
@@ -630,7 +700,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
         try {
             await beautyService.convertLeadToCustomer(leadId);
             await get().loadLeads();
-            await get().loadCustomers();
+            await get().loadCustomers({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'convertLead', e, { leadId });
             throw e;
@@ -640,22 +710,25 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     // -------------------------------------------------------------------------
     // Customers
     // -------------------------------------------------------------------------
-    loadCustomers: async () => {
-        set({ isLoading: true });
+    loadCustomers: async (opts) => {
+        if (shouldSkipBeautyCustomersLoad(get(), opts)) return;
+        const includeAppointmentStats = beautyCustomersNeedAppointmentStats(opts);
         try {
-            const customers = await beautyService.getCustomers();
-            set({ customers });
+            const customers = await beautyService.getCustomers({ includeAppointmentStats });
+            set({
+                customers,
+                customersLoaded: true,
+                customersAppointmentStatsLoaded: includeAppointmentStats,
+            });
         } catch (e: any) {
             set({ error: e?.message || String(e) });
-        } finally {
-            set({ isLoading: false });
         }
     },
 
     createCustomer: async (data) => {
         try {
             await beautyService.createCustomer(data);
-            await get().loadCustomers();
+            await get().loadCustomers({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'createCustomer', e);
             throw e;
@@ -665,7 +738,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     updateCustomer: async (id, data) => {
         try {
             await beautyService.updateCustomer(id, data);
-            await get().loadCustomers();
+            await get().loadCustomers({ force: true });
         } catch (e: any) {
             logger.crudError('BeautyStore', 'updateCustomer', e, { id });
             throw e;

@@ -31,11 +31,12 @@ const EMPTY_FORM: Partial<BeautyDevice> = {
 };
 
 export function DeviceManagement() {
-    const { devices, bodyRegions, isLoading, loadDevices, loadBodyRegions, createDevice, updateDevice } = useBeautyStore();
+    const { devices, bodyRegions, loadDevices, loadBodyRegions, createDevice, updateDevice } = useBeautyStore();
     const { tm } = useLanguage();
     const { hasBeautyAction } = usePermission();
     const canCreateDevice = hasBeautyAction('beauty.devices', 'CREATE');
     const canUpdateDevice = hasBeautyAction('beauty.devices', 'UPDATE');
+    const [catalogLoading, setCatalogLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
     const [editing, setEditing] = useState<Partial<BeautyDevice>>(EMPTY_FORM);
     const [isEdit, setIsEdit] = useState(false);
@@ -46,9 +47,13 @@ export function DeviceManagement() {
     >(new Map());
 
     useEffect(() => {
-        loadDevices();
-        loadBodyRegions();
-    }, []);
+        let cancelled = false;
+        setCatalogLoading(true);
+        void Promise.all([loadDevices(), loadBodyRegions()]).finally(() => {
+            if (!cancelled) setCatalogLoading(false);
+        });
+        return () => { cancelled = true; };
+    }, [loadDevices, loadBodyRegions]);
 
     useEffect(() => {
         const end = formatLocalYmd(new Date());
@@ -119,7 +124,7 @@ export function DeviceManagement() {
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900 tracking-tight">{tm('bDeviceManagement')}</h1>
                     <p className="text-sm text-gray-500 mt-1">
-                        {isLoading ? tm('bLoading') : `${devices.length} tanımlı cihaz`}
+                        {catalogLoading ? tm('bLoading') : `${devices.length} tanımlı cihaz`}
                         {bodyRegions.length > 0 && ` · ${bodyRegions.length} bölge tanımı`}
                     </p>
                 </div>
@@ -145,7 +150,7 @@ export function DeviceManagement() {
             </div>
 
             {/* Devices Grid */}
-            {isLoading ? (
+            {catalogLoading ? (
                 <div className="flex items-center justify-center h-40 text-gray-400 text-sm">{tm('bLoading')}</div>
             ) : devices.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-40 gap-3 text-gray-400">
