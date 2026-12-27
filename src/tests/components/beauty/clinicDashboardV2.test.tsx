@@ -24,6 +24,7 @@ import {
 const harness = vi.hoisted(() => ({
     customers: [] as Array<{ id: string; name: string; is_active: boolean; created_at?: string }>,
     range: ((_start?: string, _end?: string) => new Promise(() => {}) as Promise<unknown[]>),
+    chart: (() => new Promise(() => {}) as Promise<Array<{ dateKey: string }>>),
 }));
 
 vi.mock('../../../services/beautyService', () => ({
@@ -33,18 +34,41 @@ vi.mock('../../../services/beautyService', () => ({
     },
 }));
 
+vi.mock('../../../components/beauty/components/clinicDashboardFetch', async () => {
+    const actual = await vi.importActual<typeof import('../../../components/beauty/components/clinicDashboardFetch')>(
+        '../../../components/beauty/components/clinicDashboardFetch',
+    );
+    return {
+        ...actual,
+        fetchClinicDashboardWidgetAppointments: (start: string, end: string) => harness.range(start, end),
+        fetchClinicDashboardChartDateKeys: () => harness.chart(),
+        scheduleClinicDashboardDeferred: (task: () => void) => {
+            task();
+            return () => {};
+        },
+    };
+});
+
 vi.mock('../../../components/beauty/store/useBeautyStore', () => ({
     useBeautyStore: (selector: (state: {
         customers: typeof harness.customers;
         services: Array<{ id: string; name: string }>;
+        specialists: Array<{ id: string; name: string }>;
+        devices: Array<{ id: string; name: string; is_active: boolean }>;
         loadCustomers: (opts?: { includeAppointmentStats?: boolean }) => Promise<void>;
         loadServices: () => Promise<void>;
+        loadDevices: () => Promise<void>;
+        updateAppointment: () => Promise<void>;
     }) => unknown) =>
         selector({
             customers: harness.customers,
             services: [],
+            specialists: [],
+            devices: [],
             loadCustomers: async () => {},
             loadServices: async () => {},
+            loadDevices: async () => {},
+            updateAppointment: async () => {},
         }),
 }));
 
@@ -111,6 +135,7 @@ describe('ClinicDashboardV2', () => {
     beforeEach(() => {
         harness.customers = [];
         harness.range = () => new Promise(() => {});
+        harness.chart = () => new Promise(() => {});
         localStorage.removeItem(CLINIC_V2_GRAFANA_PICKS_KEY);
         localStorage.removeItem(CLINIC_V2_CRM_MENU_KEY);
     });

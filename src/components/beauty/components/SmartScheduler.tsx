@@ -5,7 +5,7 @@ import { formatLongDate, formatMediumDate, formatShortMonthDay, formatWeekdaySho
 import {
     ChevronLeft, ChevronRight, Plus, Clock,
     User, Cpu, List, Search, X,
-    CalendarDays, Banknote, Undo2, Phone, MessageSquare, Send, Users,
+    CalendarDays, Banknote, Undo2, Phone, MessageSquare, Send, Users, Loader2,
 } from 'lucide-react';
 import { useBeautyStore } from '../store/useBeautyStore';
 import {
@@ -24,6 +24,7 @@ import { DaySchedulerGrid } from './DaySchedulerGrid';
 import { ResourceGroupedDayView, ResourceGroupedWeekMatrix } from './ResourceGroupedViews';
 import { StaffTimelineView } from './StaffTimelineView';
 import { QueueModeResourceList } from './QueueModeResourceList';
+import { shouldSkipSchedulerReloadAfterPosClose } from '../../../utils/appointmentPosSessionLoad';
 import { lazyWithChunkRecovery } from '../../../utils/chunkLoadRecovery';
 import { ClinicInnerSpinner } from './ClinicInnerSpinner';
 import { formatMoneyAmount } from '../../../utils/formatMoney';
@@ -514,6 +515,35 @@ export function SmartScheduler() {
             (a.specialist_name ?? a.staff_name ?? '').toLowerCase().includes(q)
         );
     }, [appointments, searchTerm, serviceNameById]);
+
+    /** Yeniden yüklemede ızgarayı boşaltma: son hazır tahtayı tut. */
+    const calendarBoardIdentity = view === 'svcboard'
+        ? `svcboard|${serviceBoardRange.start}|${serviceBoardRange.end}`
+        : `${view}|${formatLocalYmd(currentDate)}`;
+    const [readyCalendarBoard, setReadyCalendarBoard] = useState<{
+        identity: string;
+        date: Date;
+        appointments: BeautyAppointment[];
+    } | null>(null);
+    useEffect(() => {
+        if (isLoading) return;
+        setReadyCalendarBoard({
+            identity: calendarBoardIdentity,
+            date: currentDate,
+            appointments: visibleAppointments,
+        });
+        // Tarih/görünüm değişince kimlik hemen yenilenir; yükleme bitmeden tahtayı ezme.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isLoading, visibleAppointments]);
+    const holdPreviousCalendarBoard = Boolean(
+        readyCalendarBoard && (isLoading || readyCalendarBoard.identity !== calendarBoardIdentity),
+    );
+    const boardDate = holdPreviousCalendarBoard && readyCalendarBoard
+        ? readyCalendarBoard.date
+        : currentDate;
+    const boardAppointments = holdPreviousCalendarBoard && readyCalendarBoard
+        ? readyCalendarBoard.appointments
+        : visibleAppointments;
 
     const serviceBoardDateKeys = useMemo(
         () => enumerateLocalYmdInclusive(serviceBoardRange.start, serviceBoardRange.end),
@@ -1520,8 +1550,23 @@ export function SmartScheduler() {
                             setPrefillServiceId(undefined);
                             setPrefillCustomerId(undefined);
                             setEditingApt(null);
-                            const r = useBeautyStore.getState().lastAppointmentRange;
-                            if (r) void loadAppointmentsInRange(r.start, r.end);
+                            const boardRange = view === 'svcboard'
+                                ? serviceBoardRange
+                                : view === 'week'
+                                    ? getWeekRangeLocal(currentDate)
+                                    : view === 'workweek'
+                                        ? getWorkWeekRangeLocal(currentDate)
+                                        : view === 'month'
+                                            ? getMonthRangeLocal(currentDate)
+                                            : view === 'agenda'
+                                                ? getAgendaRangeLocal(currentDate, 7)
+                                                : (() => {
+                                                    const day = formatLocalYmd(currentDate);
+                                                    return { start: day, end: day };
+                                                })();
+                            const lastRange = useBeautyStore.getState().lastAppointmentRange;
+                            if (shouldSkipSchedulerReloadAfterPosClose(lastRange, boardRange)) return;
+                            void loadAppointmentsInRange(boardRange.start, boardRange.end);
                         }}
                     />
                     </Suspense>
@@ -2067,20 +2112,46 @@ export function SmartScheduler() {
                     padding: isMobile ? 8 : 16,
                     display: view === 'day' && !beautyQueueMode ? 'flex' : undefined,
                     flexDirection: view === 'day' && !beautyQueueMode ? 'column' : undefined,
+                    position: 'relative',
                 }}
                 className="custom-scrollbar"
             >
-                {isLoading && appointments.length === 0 ? (
-                    <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <p style={{ fontSize: 12, fontWeight: 600, color: '#9ca3af' }}>{tm('bLoading')}</p>
+                {isLoading ? (
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        aria-busy="true"
+                        data-testid="scheduler-reload-indicator"
+                        style={{
+                            position: 'absolute',
+                            top: 8,
+                            left: '50%',
+                            transform: 'translateX(-50%)',
+                            zIndex: 6,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '3px 10px',
+                            borderRadius: 999,
+                            background: 'rgba(255,255,255,0.94)',
+                            border: '1px solid #e5e7eb',
+                            boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            color: '#6b7280',
+                            pointerEvents: 'none',
+                        }}
+                    >
+                        <Loader2 size={12} className="animate-spin" aria-hidden />
+                        {tm('bLoading')}
                     </div>
-                ) : (
+                ) : null}
                     <>
                         {/* ── DAY VIEW ─ */}
                         {view === 'day' && groupMode === 'none' && (
                             <DaySchedulerGrid
-                                currentDate={currentDate}
-                                appointments={visibleAppointments}
+                                currentDate={boardDate}
+                                appointments={boardAppointments}
                                 queueMode={beautyQueueMode}
                                 queueSnapMinutes={schedulerSlotMin}
                                 pixelsPerHour={isMobile ? 56 : 68}
@@ -2096,8 +2167,8 @@ export function SmartScheduler() {
                         )}
                         {view === 'day' && groupMode !== 'none' && (
                             <ResourceGroupedDayView
-                                currentDate={currentDate}
-                                appointments={visibleAppointments}
+                                currentDate={boardDate}
+                                appointments={boardAppointments}
                                 specialists={specialists}
                                 devices={devices}
                                 mode={groupMode}
@@ -2126,12 +2197,12 @@ export function SmartScheduler() {
 
                         {view === 'workweek' && groupMode === 'none' && (
                             <WeekView
-                                currentDate={currentDate}
+                                currentDate={boardDate}
                                 timeSlots={timeSlots}
                                 workWeekOnly
                                 queueMode={beautyQueueMode}
                                 queueSnapMinutes={schedulerSlotMin}
-                                appointmentsOverride={visibleAppointments}
+                                appointmentsOverride={boardAppointments}
                                 onAppointmentClick={handleAppointmentPrimaryClick}
                                 onNewAppointment={(t, d) => {
                                     if (d) {
@@ -2144,8 +2215,8 @@ export function SmartScheduler() {
                         )}
                         {view === 'workweek' && groupMode !== 'none' && (
                             <ResourceGroupedWeekMatrix
-                                currentDate={currentDate}
-                                appointments={visibleAppointments}
+                                currentDate={boardDate}
+                                appointments={boardAppointments}
                                 specialists={specialists}
                                 devices={devices}
                                 mode={groupMode}
@@ -2181,11 +2252,11 @@ export function SmartScheduler() {
 
                         {view === 'week' && groupMode === 'none' && (
                             <WeekView
-                                currentDate={currentDate}
+                                currentDate={boardDate}
                                 timeSlots={timeSlots}
                                 queueMode={beautyQueueMode}
                                 queueSnapMinutes={schedulerSlotMin}
-                                appointmentsOverride={visibleAppointments}
+                                appointmentsOverride={boardAppointments}
                                 onAppointmentClick={handleAppointmentPrimaryClick}
                                 onNewAppointment={(t, d) => {
                                     if (d) {
@@ -2198,8 +2269,8 @@ export function SmartScheduler() {
                         )}
                         {view === 'week' && groupMode !== 'none' && (
                             <ResourceGroupedWeekMatrix
-                                currentDate={currentDate}
-                                appointments={visibleAppointments}
+                                currentDate={boardDate}
+                                appointments={boardAppointments}
                                 specialists={specialists}
                                 devices={devices}
                                 mode={groupMode}
@@ -2234,8 +2305,8 @@ export function SmartScheduler() {
                         )}
                         {view === 'month' && (
                             <MonthView
-                                currentDate={currentDate}
-                                appointmentsOverride={visibleAppointments}
+                                currentDate={boardDate}
+                                appointmentsOverride={boardAppointments}
                                 onAppointmentClick={handleAppointmentPrimaryClick}
                                 onDayNavigate={day => { setCurrentDate(day); setView('day'); }}
                                 onNewAppointment={(_t, d) => { if (d) openNewApt(undefined, d); }}
@@ -2243,20 +2314,20 @@ export function SmartScheduler() {
                         )}
                         {view === 'agenda' && (
                             <AgendaView
-                                currentDate={currentDate}
-                                appointmentsOverride={visibleAppointments}
+                                currentDate={boardDate}
+                                appointmentsOverride={boardAppointments}
                                 onAppointmentClick={handleAppointmentPrimaryClick}
                                 onDayNavigate={day => { setCurrentDate(day); setView('day'); }}
                             />
                         )}
                         {view === 'timeline' && (
                             <StaffTimelineView
-                                currentDate={currentDate}
+                                currentDate={boardDate}
                                 timeSlots={timeSlots}
                                 queueMode={beautyQueueMode}
                                 queueSnapMinutes={schedulerSlotMin}
                                 mergeConsecutiveByCustomer={!beautySeparateLineInvoices}
-                                appointmentsOverride={visibleAppointments}
+                                appointmentsOverride={boardAppointments}
                                 onAppointmentClick={handleAppointmentPrimaryClick}
                                 resourceDragKind="staff"
                                 dragResourceTitle={tm('bBeautyDragToResourceColumnTitle')}
@@ -2284,8 +2355,8 @@ export function SmartScheduler() {
                                         <p style={{ fontSize: 12, fontWeight: 600 }}>{tm('bNoDevicesDefined')}</p>
                                     </div>
                                 ) : [...devices, { id: '__unassigned__', name: tm('bUnassignedResource'), is_active: true } as any].map(device => {
-                                    const dayStr = formatLocalYmd(currentDate);
-                                    const devApts = visibleAppointments.filter(a =>
+                                    const dayStr = formatLocalYmd(boardDate);
+                                    const devApts = boardAppointments.filter(a =>
                                         beautyAppointmentDateKey(a) === dayStr &&
                                         (device.id === '__unassigned__'
                                             ? !a.device_id
@@ -2336,8 +2407,8 @@ export function SmartScheduler() {
                                                         lastTreatmentByCustomerId={lastCustomerTreatments}
                                                         onAppointmentClick={handleAppointmentPrimaryClick}
                                                         onAddClick={() => {
-                                                            const dayYmd = formatLocalYmd(currentDate);
-                                                            const t = suggestQueuePrefillTime(visibleAppointments, dayYmd, {
+                                                            const dayYmd = formatLocalYmd(boardDate);
+                                                            const t = suggestQueuePrefillTime(boardAppointments, dayYmd, {
                                                                 resource: {
                                                                     kind: 'device',
                                                                     id: device.id === '__unassigned__' ? null : String(device.id),
@@ -2509,7 +2580,7 @@ export function SmartScheduler() {
                                                                             }}
                                                                         >
                                                                             <div
-                                                                                onClick={() => openNewApt(time, formatLocalYmd(currentDate), {
+                                                                                onClick={() => openNewApt(time, formatLocalYmd(boardDate), {
                                                                                     deviceId: String(device.id),
                                                                                 })}
                                                                                 style={{
@@ -2543,7 +2614,7 @@ export function SmartScheduler() {
                         {view === 'svcboard' && (
                             <ServiceCategoryDateBoard
                                 services={services}
-                                appointments={visibleAppointments}
+                                appointments={boardAppointments}
                                 followUpReminders={followUpReminders}
                                 dateKeys={serviceBoardDateKeys}
                                 categoryLabels={serviceCategoryLabels}
@@ -2611,12 +2682,12 @@ export function SmartScheduler() {
                                             <span key={i} style={{ fontSize: 10, fontWeight: 800, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{h}</span>
                                         ))}
                                     </div>
-                                    {visibleAppointments.length === 0 ? (
+                                    {boardAppointments.length === 0 ? (
                                         <div style={{ padding: '48px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', color: '#d1d5db', gap: 8 }}>
                                             <List size={32} />
                                             <p style={{ fontSize: 12, fontWeight: 600 }}>{tm('bNoAppointments')}</p>
                                         </div>
-                                    ) : [...visibleAppointments]
+                                    ) : [...boardAppointments]
                                         .sort((a, b) =>
                                             beautyQueueMode
                                                 ? compareBeautyQueueOrder(a, b)
@@ -2734,7 +2805,6 @@ export function SmartScheduler() {
                             </div>
                         )}
                     </>
-                )}
             </div>
 
             {/* ── APPOINTMENT DETAIL PANEL ─────────────────────────── */}

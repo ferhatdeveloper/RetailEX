@@ -33,14 +33,19 @@ import {
     BEAUTY_CANCELLED_RECEIPT_SELECT,
     BEAUTY_DEVICES_CATALOG_SELECT,
     BEAUTY_DEVICES_NAME_SELECT,
+    BEAUTY_LAST_TREATMENT_SELECT,
     BEAUTY_PACKAGES_CATALOG_SELECT,
     BEAUTY_PGREST_ID_CHUNK,
     BEAUTY_SALE_ITEMS_DAY_SELECT,
+    BEAUTY_SALE_LABEL_ITEMS_SELECT,
+    BEAUTY_SALE_LABEL_SALES_SELECT,
     BEAUTY_SALES_DAY_SELECT,
     BEAUTY_SERVICES_CATALOG_SELECT,
     BEAUTY_SERVICES_NAME_SELECT,
     BEAUTY_SPECIALISTS_CATALOG_SELECT,
     BEAUTY_SPECIALISTS_NAME_SELECT,
+    BEAUTY_SURVEY_APPOINTMENT_SELECT,
+    BEAUTY_SURVEY_NAME_SELECT,
     CARI_AVANS_DAY_AMOUNT_SELECT,
     CARI_AVANS_DAY_ROWS_SELECT,
     CUSTOMERS_NAME_PHONE_SELECT,
@@ -780,6 +785,8 @@ async function resolveServiceNamesPostgrest(svcIds: string[]): Promise<Map<strin
         `/rex_${fn}_beauty_services`,
         uniq,
         'beauty',
+        {},
+        BEAUTY_SERVICES_NAME_SELECT,
     );
     for (const r of beautySvc) {
         const nm = String(r.name ?? '').trim();
@@ -814,6 +821,8 @@ async function resolveServiceNamesPostgrest(svcIds: string[]): Promise<Map<strin
             `/rex_${fn}_products`,
             stillMissing,
             'public',
+            {},
+            PRODUCTS_NAME_SELECT,
         );
         for (const r of prod) {
             const nm = String(r.name ?? '').trim();
@@ -833,6 +842,8 @@ async function resolveSpecialistNamesPostgrest(spIds: string[]): Promise<Map<str
         `/rex_${fn}_beauty_specialists`,
         uniq,
         'beauty',
+        {},
+        BEAUTY_SPECIALISTS_NAME_SELECT,
     );
     for (const r of spCards) {
         const nm = String(r.name ?? '').trim();
@@ -909,12 +920,22 @@ async function enrichSurveyFeedbackPostgrest(
             `/rex_${fn}_${pn}_beauty_appointments`,
             aptIds,
             'beauty',
+            {},
+            BEAUTY_SURVEY_APPOINTMENT_SELECT,
         ),
-        postgrestGetByIds<Record<string, unknown>>(`/rex_${fn}_customers`, custIds, 'public'),
+        postgrestGetByIds<Record<string, unknown>>(
+            `/rex_${fn}_customers`,
+            custIds,
+            'public',
+            {},
+            CUSTOMERS_NAME_PHONE_SELECT,
+        ),
         postgrestGetByIds<Record<string, unknown>>(
             `/rex_${fn}_beauty_satisfaction_surveys`,
             surveyIds,
             'beauty',
+            {},
+            BEAUTY_SURVEY_NAME_SELECT,
         ),
     ]);
 
@@ -3105,6 +3126,30 @@ export const beautyService = {
     },
 
     async getCompletedAppointmentsForDay(dayYmd: string): Promise<BeautyAppointment[]> {
+        const day = String(dayYmd ?? '').trim().slice(0, 10);
+        if (shouldUseTenantPostgrestApi()) {
+            try {
+                const rows = await beautyService.getAppointmentsInRange(day, day);
+                return rows
+                    .filter((a) => String(a.status ?? '').trim().toLowerCase() === 'completed')
+                    .filter((a) => {
+                        const aptDay = String(a.appointment_date ?? a.date ?? '').slice(0, 10);
+                        const updated = String(a.updated_at ?? '').slice(0, 10);
+                        return aptDay === day || updated === day;
+                    })
+                    .sort((a, b) => {
+                        const au = String(a.updated_at ?? a.created_at ?? '');
+                        const bu = String(b.updated_at ?? b.created_at ?? '');
+                        if (au !== bu) return bu.localeCompare(au);
+                        return String(b.appointment_time ?? b.time ?? '').localeCompare(
+                            String(a.appointment_time ?? a.time ?? ''),
+                        );
+                    });
+            } catch (e) {
+                console.warn('[beautyService] getCompletedAppointmentsForDay PostgREST:', e);
+                return [];
+            }
+        }
         const table = postgres.getMovementTableName('beauty_appointments', 'beauty');
         const svcBeauty = postgres.getCardTableName('beauty_services', 'beauty');
         const svcFirm = postgres.getCardTableName('services');
@@ -3211,6 +3256,8 @@ export const beautyService = {
             } catch (e) {
                 console.warn('[beautyService] getAppointmentsInRange PostgREST denemesi:', e);
             }
+            console.warn('[beautyService] getAppointmentsInRange PostgREST okunamadı; SQL yedeği kullanılmıyor');
+            return [];
         }
         const includeDepositCollected = options?.includeDepositCollected === true;
         const enrich = options?.enrich !== false;
@@ -7672,15 +7719,15 @@ export const beautyService = {
                 const { postgrest } = await import('./api/postgrestClient');
                 const fn = erpFirmNrForRow();
                 const pn = periodPaddedForBeauty();
-                const rows = await postgrest.get<BeautySale[]>(
+                const rows = await postgrestGetWithSelectFallback<BeautySale[]>(
                     `/rex_${fn}_${pn}_beauty_sales`,
                     {
-                        select: '*',
                         and: `(created_at.gte.${span.from}T00:00:00,created_at.lt.${span.to}T00:00:00)`,
                         order: 'created_at.asc',
                         limit: 20000,
                     },
-                    { schema: 'beauty' },
+                    'beauty',
+                    BEAUTY_SALES_DAY_SELECT,
                 );
                 return Array.isArray(rows) ? rows : [];
             } catch (error) {
@@ -8781,7 +8828,7 @@ export const beautyService = {
                             return await postgrest.get<Array<{ id: string; notes: string | null; linked_appointment_id?: string | null }>>(
                                 salesPath,
                                 {
-                                    select: 'id,notes,linked_appointment_id',
+                                    select: BEAUTY_SALE_LABEL_SALES_SELECT,
                                     linked_appointment_id: `in.(${chunk.join(',')})`,
                                     limit: 500,
                                 },
@@ -8802,7 +8849,7 @@ export const beautyService = {
                             return await postgrest.get<Array<{ id: string; notes: string | null; linked_appointment_id?: string | null }>>(
                                 salesPath,
                                 {
-                                    select: 'id,notes,linked_appointment_id',
+                                    select: BEAUTY_SALE_LABEL_SALES_SELECT,
                                     or: orFilter,
                                     limit: 500,
                                 },
@@ -8826,7 +8873,7 @@ export const beautyService = {
                             return await postgrest.get<{ sale_id: string; name: string; item_type: string }[]>(
                                 itemsPath,
                                 {
-                                    select: 'sale_id,name,item_type',
+                                    select: BEAUTY_SALE_LABEL_ITEMS_SELECT,
                                     sale_id: `in.(${chunk.join(',')})`,
                                     item_type: 'eq.product',
                                     limit: 500,
@@ -8867,10 +8914,20 @@ export const beautyService = {
 
         const st = postgres.getMovementTableName('beauty_sales', 'beauty');
         const it = postgres.getMovementTableName('beauty_sale_items', 'beauty');
-        const likeParts = ids.map((_, i) => `notes ILIKE $${i + 1}`);
-        const likeParams = ids.map((id) => `%rex_appt:${id}%`);
-        const { rows: sales } = await postgres.query<{ id: string; notes: string | null }>(
-            `SELECT id, notes FROM ${st} WHERE ${likeParts.join(' OR ')}`,
+        const uuidIds = filterUuidIds(ids);
+        const likeParts = ids.map((_, i) => `COALESCE(notes, '') ILIKE $${i + 1}`);
+        const likeParams: unknown[] = ids.map((id) => `%rex_appt:${id}%`);
+        let where = likeParts.join(' OR ');
+        if (uuidIds.length) {
+            likeParams.push(uuidIds);
+            where = `(linked_appointment_id = ANY($${likeParams.length}::uuid[]) OR ${where})`;
+        }
+        const { rows: sales } = await postgres.query<{
+            id: string;
+            notes: string | null;
+            linked_appointment_id?: string | null;
+        }>(
+            `SELECT id, notes, linked_appointment_id FROM ${st} WHERE ${where}`,
             likeParams,
         );
         if (!sales.length) return out;
@@ -8889,8 +8946,13 @@ export const beautyService = {
             arr.push(nm);
             itemsBySale.set(row.sale_id, arr);
         }
+        const requested = new Set(ids.map((id) => id.toLowerCase()));
         for (const sale of sales) {
-            const aptId = beautyService.parseRexAppointmentIdFromNotes(sale.notes);
+            const aptId = beautySaleAppointmentIdForRequested(
+                requested,
+                sale.linked_appointment_id,
+                sale.notes,
+            );
             if (!aptId) continue;
             const labels = itemsBySale.get(sale.id) ?? [];
             if (!labels.length) continue;
@@ -8929,7 +8991,7 @@ export const beautyService = {
                             const part = await postgrest.get<AptRow[]>(
                                 aptPath,
                                 {
-                                    select: 'client_id,treatment_shots,treatment_degree,appointment_date,status,updated_at',
+                                    select: BEAUTY_LAST_TREATMENT_SELECT,
                                     client_id: `in.(${inList})`,
                                     status: 'eq.completed',
                                     order: 'appointment_date.desc,updated_at.desc',

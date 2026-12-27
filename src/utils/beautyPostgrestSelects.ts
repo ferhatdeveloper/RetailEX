@@ -44,6 +44,22 @@ export const BEAUTY_SALES_DAY_SELECT =
 export const BEAUTY_SALE_ITEMS_DAY_SELECT =
     'id,sale_id,item_type,item_id,name,quantity,unit_price,discount,total,staff_id,commission_amount';
 
+/** Takvim ürün etiketi — satış başlığı */
+export const BEAUTY_SALE_LABEL_SALES_SELECT = 'id,notes,linked_appointment_id';
+
+/** Takvim ürün etiketi — kalem adı */
+export const BEAUTY_SALE_LABEL_ITEMS_SELECT = 'sale_id,name,item_type';
+
+/** Takvim son işlem (shot / derece) */
+export const BEAUTY_LAST_TREATMENT_SELECT =
+    'client_id,treatment_shots,treatment_degree,appointment_date,status,updated_at';
+
+/** Anket zenginleştirme — randevu başlığı */
+export const BEAUTY_SURVEY_APPOINTMENT_SELECT =
+    'id,specialist_id,service_id,appointment_date,appointment_time';
+
+export const BEAUTY_SURVEY_NAME_SELECT = 'id,name';
+
 export const CARI_AVANS_DAY_AMOUNT_SELECT = 'amount,status';
 export const CARI_AVANS_DAY_ROWS_SELECT = 'id,amount,status,notes,created_at,applied_sale_id';
 

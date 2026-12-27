@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, Suspense } from 'react';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { Login } from './components/system/Login';
 import { VersionProvider } from './contexts/VersionContext';
@@ -7,12 +7,11 @@ import { logger } from './utils/logger';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { useAuth } from './contexts/AuthContext';
 import { initializeFromSQLite } from './services/postgres';
-import { MainLayout } from './components/system/MainLayout';
 import { emitVersionEvent } from './hooks/useAutoVersion';
 import { useProductStore, useCustomerStore, useSaleStore, useCampaignStore } from './store';
 import { useRestaurantStore } from './components/restaurant/store/useRestaurantStore';
 import { Loader2, Monitor } from 'lucide-react';
-import SetupWizard from './components/system/SetupWizard';
+import { lazyWithChunkRecovery } from './utils/chunkLoadRecovery';
 import { NeonLogo } from './components/ui/NeonLogo';
 import { readNeonProductLineFromStorage } from './utils/neonProductLine';
 import { supabase } from './utils/supabase/client';
@@ -29,6 +28,11 @@ import {
 
 // Import WebSocket patch FIRST to suppress all WebSocket errors globally
 import './services/websocketPatch';
+
+const MainLayout = lazyWithChunkRecovery(
+  () => import('./components/system/MainLayout').then((m) => ({ default: m.MainLayout })),
+);
+const SetupWizard = lazyWithChunkRecovery(() => import('./components/system/SetupWizard'));
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -452,25 +456,49 @@ function App() {
           </div>
         ) : showSetupWizard ? (
           /* FirmaDonemProvider yok — firms/sync_queue spam engeli */
-          <SetupWizard />
+          <Suspense
+            fallback={
+              <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+                <div className="text-center flex flex-col items-center gap-6">
+                  <NeonLogo size="lg" className="animate-pulse justify-center" productLine={readNeonProductLineFromStorage()} />
+                  <Loader2 className="w-10 h-10 text-blue-400 animate-spin" />
+                  <p className="text-slate-400 text-sm">Yükleniyor...</p>
+                </div>
+              </div>
+            }
+          >
+            <SetupWizard />
+          </Suspense>
         ) : !isAuthenticated ? (
           <Login onLogin={(userData) => {
             logger.info(`User logged in: ${userData.username} (${userData.role})`);
           }} />
         ) : (
           <FirmaDonemProvider>
-            <MainLayout
-              currentUser={user as any}
-              products={products}
-              setProducts={setProducts}
-              customers={customers}
-              setCustomers={setCustomers}
-              sales={sales}
-              campaigns={campaigns}
-              setCampaigns={setCampaigns}
-              onSaleComplete={handleSaleComplete}
-              onLogout={handleLogout}
-            />
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+                  <div className="text-center flex flex-col items-center gap-6">
+                    <NeonLogo size="lg" className="animate-pulse justify-center" productLine={readNeonProductLineFromStorage()} />
+                    <Loader2 className="w-10 h-10 text-blue-400 animate-spin" />
+                    <p className="text-slate-400 text-sm">Yükleniyor...</p>
+                  </div>
+                </div>
+              }
+            >
+              <MainLayout
+                currentUser={user as any}
+                products={products}
+                setProducts={setProducts}
+                customers={customers}
+                setCustomers={setCustomers}
+                sales={sales}
+                campaigns={campaigns}
+                setCampaigns={setCampaigns}
+                onSaleComplete={handleSaleComplete}
+                onLogout={handleLogout}
+              />
+            </Suspense>
           </FirmaDonemProvider>
         )}
       </ErrorBoundary>

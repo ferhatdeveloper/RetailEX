@@ -3,7 +3,6 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Calendar, CalendarRange, ChevronLeft, ChevronRight, Clock, Phone } from 'lucide-react';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useBeautyTimeFormat } from '../../../hooks/useBeautyTimeFormat';
-import { beautyService } from '../../../services/beautyService';
 import { BeautyServiceReportCrmModal } from '../../reports/BeautyServiceReportCrmModal';
 import { DevExDataGrid } from '../../shared/DevExDataGrid';
 import type { BeautyAppointment, BeautyDevice, BeautyService } from '../../../types/beauty';
@@ -18,6 +17,8 @@ import {
 import { computeClinicDayKpis, listClinicTodayAppointments } from '../../../utils/clinicDashboardStats';
 import { formatMoneyAmount } from '../../../utils/formatMoney';
 import { useBeautyStore } from '../store/useBeautyStore';
+import { stampClinicAppointmentDisplayNames } from '../../../utils/clinicAppointmentDisplayNames';
+import { fetchClinicDashboardWidgetAppointments } from './clinicDashboardFetch';
 
 const LINE = '#e6ebf2';
 const VIOLET = '#7c3aed';
@@ -55,6 +56,8 @@ export function ClinicV2ActivityPair({
     const { formatTime } = useBeautyTimeFormat();
     const services = useBeautyStore((s) => s.services);
     const devices = useBeautyStore((s) => s.devices);
+    const customers = useBeautyStore((s) => s.customers);
+    const specialists = useBeautyStore((s) => s.specialists);
     const loadServices = useBeautyStore((s) => s.loadServices);
     const loadDevices = useBeautyStore((s) => s.loadDevices);
     const updateAppointment = useBeautyStore((s) => s.updateAppointment);
@@ -90,8 +93,7 @@ export function ClinicV2ActivityPair({
         });
         let cancelled = false;
         setCallLoading(true);
-        beautyService
-            .getAppointmentsInRange(start, end)
+        fetchClinicDashboardWidgetAppointments(start, end)
             .then((rows) => {
                 if (!cancelled) setCallRowsRaw(selectClinicCallBoardRows(rows));
             })
@@ -106,9 +108,13 @@ export function ClinicV2ActivityPair({
         };
     }, [callTab, callMonthOffset, rangeFrom, rangeTo, refreshTick]);
 
+    const namedCallRows = useMemo(
+        () => stampClinicAppointmentDisplayNames(callRowsRaw, { customers, services, specialists }),
+        [callRowsRaw, customers, services, specialists],
+    );
     const callRows = useMemo(
-        () => filterClinicCallBoardRows(callRowsRaw, callFilterServiceId, callFilterDeviceId),
-        [callRowsRaw, callFilterServiceId, callFilterDeviceId],
+        () => filterClinicCallBoardRows(namedCallRows, callFilterServiceId, callFilterDeviceId),
+        [namedCallRows, callFilterServiceId, callFilterDeviceId],
     );
     const callGroups = useMemo(() => groupClinicCallBoardByService(callRows), [callRows]);
 

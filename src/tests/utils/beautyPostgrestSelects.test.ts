@@ -4,8 +4,12 @@ import {
     BEAUTY_DEVICES_CATALOG_SELECT,
     BEAUTY_PACKAGES_CATALOG_SELECT,
     BEAUTY_PGREST_ID_CHUNK,
+    BEAUTY_LAST_TREATMENT_SELECT,
     BEAUTY_SALE_ITEMS_DAY_SELECT,
+    BEAUTY_SALE_LABEL_ITEMS_SELECT,
+    BEAUTY_SALE_LABEL_SALES_SELECT,
     BEAUTY_SALES_DAY_SELECT,
+    BEAUTY_SURVEY_APPOINTMENT_SELECT,
     BEAUTY_SERVICES_CATALOG_SELECT,
     BEAUTY_SPECIALISTS_CATALOG_SELECT,
     CUSTOMERS_NAME_PHONE_SELECT,
@@ -56,6 +60,12 @@ describe('beautyPostgrestSelects', () => {
         expect(BEAUTY_SALE_ITEMS_DAY_SELECT).toContain('staff_id');
         expect(BEAUTY_SALE_ITEMS_DAY_SELECT).toContain('commission_amount');
         expect(BEAUTY_SALE_ITEMS_DAY_SELECT).not.toBe('*');
+        expect(BEAUTY_SALE_LABEL_SALES_SELECT).toBe('id,notes,linked_appointment_id');
+        expect(BEAUTY_SALE_LABEL_ITEMS_SELECT).toBe('sale_id,name,item_type');
+        expect(BEAUTY_LAST_TREATMENT_SELECT).toContain('treatment_shots');
+        expect(BEAUTY_LAST_TREATMENT_SELECT).not.toBe('*');
+        expect(BEAUTY_SURVEY_APPOINTMENT_SELECT).toContain('specialist_id');
+        expect(BEAUTY_SURVEY_APPOINTMENT_SELECT).not.toBe('*');
     });
 
     it('geçersiz kimlikleri ve tekrarları atar', () => {

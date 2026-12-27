@@ -20,6 +20,8 @@ import {
     selectClinicCallBoardRows,
 } from '../../../utils/clinicCallBoard';
 import { beautyService } from '../../../services/beautyService';
+import { stampClinicAppointmentDisplayNames } from '../../../utils/clinicAppointmentDisplayNames';
+import { fetchClinicDashboardWidgetAppointments } from './clinicDashboardFetch';
 import { beautySalePocketCollected, beautySaleRemainingCari, extraCustomerCollectionsNotOnSales } from '../../../utils/saleCollectedAmounts';
 import { fetchKasaIslemleri } from '../../../services/api/kasa';
 import type { BeautySale } from '../../../types/beauty';
@@ -68,8 +70,8 @@ export function ClinicDashboard() {
     const shellV2 = useClinicShellV2();
     const { formatTime } = useBeautyTimeFormat();
     const {
-        appointments, services, specialists, devices,
-        loadAppointments, loadServices, loadSpecialists, loadDevices, updateAppointment,
+        appointments, services, specialists, devices, customers,
+        loadAppointments, loadServices, loadSpecialists, loadDevices, loadCustomers, updateAppointment,
     } = useBeautyStore();
     const [callTab, setCallTab] = useState<CallTab>('today');
     /** Arama panosu «Bu ay» görünümünde takvim ayı (0 = içinde bulunulan ay). */
@@ -144,6 +146,7 @@ export function ClinicDashboard() {
         loadServices();
         loadSpecialists();
         void loadDevices();
+        void loadCustomers({ includeAppointmentStats: false }).catch(() => {});
         void Promise.all([
             beautyService.getSalesWithItemsForLocalCalendarDay(todayStr).catch(() => [] as BeautySale[]),
             fetchKasaIslemleri({
@@ -233,8 +236,7 @@ export function ClinicDashboard() {
         });
         let cancelled = false;
         setCallLoading(true);
-        beautyService
-            .getAppointmentsInRange(start, end)
+        fetchClinicDashboardWidgetAppointments(start, end)
             .then((rows) => {
                 if (cancelled) return;
                 setCallRowsRaw(selectClinicCallBoardRows(rows));
@@ -250,9 +252,13 @@ export function ClinicDashboard() {
         };
     }, [callTab, callMonthOffset, callBoardRefreshTick, callRangeFrom, callRangeTo, appointments, shellV2]);
 
+    const namedCallRows = useMemo(
+        () => stampClinicAppointmentDisplayNames(callRowsRaw, { customers, services, specialists }),
+        [callRowsRaw, customers, services, specialists],
+    );
     const callRows = useMemo(
-        () => filterClinicCallBoardRows(callRowsRaw, callFilterServiceId, callFilterDeviceId),
-        [callRowsRaw, callFilterServiceId, callFilterDeviceId],
+        () => filterClinicCallBoardRows(namedCallRows, callFilterServiceId, callFilterDeviceId),
+        [namedCallRows, callFilterServiceId, callFilterDeviceId],
     );
 
     const callRowsGrouped = useMemo(() => groupClinicCallBoardByService(callRows), [callRows]);

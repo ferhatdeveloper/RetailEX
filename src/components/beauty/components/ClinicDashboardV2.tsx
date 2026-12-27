@@ -7,14 +7,17 @@ import { formatMoneyAmount } from '../../../utils/formatMoney';
 import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisibility';
 import { buildClinicV2View } from '../../../utils/clinicV2Charts';
 import { buildClinicMonthSeries } from '../../../utils/clinicDashboardRich';
-import {
-    clinicDashboardV2FetchBounds,
-    stampClinicAppointmentDisplayNames,
-} from '../../../utils/clinicAppointmentDisplayNames';
+import { stampClinicAppointmentDisplayNames } from '../../../utils/clinicAppointmentDisplayNames';
 import { ClinicDashboardV2Rich } from './ClinicDashboardV2Rich';
 import { ClinicV2SearchGrafanaBar } from './ClinicV2SearchGrafanaBar';
 import { ClinicV2ActivityPair } from './ClinicV2ActivityPair';
-import { beautyService } from '../../../services/beautyService';
+import {
+    clinicDashboardChartSummaryBounds,
+    clinicDashboardFirstPaintBounds,
+    fetchClinicDashboardChartDateKeys,
+    fetchClinicDashboardWidgetAppointments,
+    scheduleClinicDashboardDeferred,
+} from './clinicDashboardFetch';
 import { useBeautyStore } from '../store/useBeautyStore';
 import {
     readClinicV2CrmPanel,
@@ -114,6 +117,7 @@ export function ClinicDashboardV2({
     const [crmOn, setCrmOn] = useState(readClinicV2CrmPanel);
     const crmMenu = useClinicV2CrmMenu();
     const [fetched, setFetched] = useState<BeautyAppointment[] | null>(null);
+    const [chartDates, setChartDates] = useState<Array<{ dateKey: string }> | null>(null);
     const [name] = useState(sessionName);
 
     const selectedYmd = addDaysYmd(todayStr, dayOffset);
@@ -129,12 +133,12 @@ export function ClinicDashboardV2({
         void loadServices?.().catch(() => {});
     }, [loadCustomers, loadServices]);
 
-    const range = useMemo(() => clinicDashboardV2FetchBounds(todayStr), [todayStr]);
+    const paintRange = useMemo(() => clinicDashboardFirstPaintBounds(todayStr), [todayStr]);
+    const chartRange = useMemo(() => clinicDashboardChartSummaryBounds(todayStr), [todayStr]);
 
     useEffect(() => {
         let cancel = false;
-        beautyService
-            .getAppointmentsInRange(range.start, range.end, { enrich: false })
+        fetchClinicDashboardWidgetAppointments(paintRange.start, paintRange.end)
             .then((rows) => {
                 if (!cancel) setFetched(Array.isArray(rows) ? rows : []);
             })
@@ -144,7 +148,24 @@ export function ClinicDashboardV2({
         return () => {
             cancel = true;
         };
-    }, [range.start, range.end]);
+    }, [paintRange.start, paintRange.end]);
+
+    useEffect(() => {
+        let cancel = false;
+        const stop = scheduleClinicDashboardDeferred(() => {
+            fetchClinicDashboardChartDateKeys(chartRange.start, chartRange.end)
+                .then((rows) => {
+                    if (!cancel) setChartDates(Array.isArray(rows) ? rows : []);
+                })
+                .catch(() => {
+                    if (!cancel) setChartDates(null);
+                });
+        });
+        return () => {
+            cancel = true;
+            stop();
+        };
+    }, [chartRange.start, chartRange.end]);
 
     const source = useMemo(
         () => stampClinicAppointmentDisplayNames(fetched !== null ? fetched : appointments, {
@@ -207,10 +228,10 @@ export function ClinicDashboardV2({
             buildClinicMonthSeries({
                 anchorYmd: todayStr,
                 locale,
-                appointments: source.map((row) => ({ dateKey: beautyAppointmentDateKey(row) })),
+                appointments: chartDates ?? source.map((row) => ({ dateKey: beautyAppointmentDateKey(row) })),
                 customers: customers.map((row) => ({ createdAt: row.created_at })),
             }),
-        [todayStr, locale, source, customers],
+        [todayStr, locale, source, customers, chartDates],
     );
 
     const monthPrefix = todayStr.slice(0, 7);

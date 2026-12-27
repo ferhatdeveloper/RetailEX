@@ -102,6 +102,19 @@ import {
     shouldSkipBeautyPosProductCatalogLoad,
     sortBeautyCustomersByNameTr,
 } from '../../../utils/beautyPosOpenLoad';
+import {
+    applyBeautyPosAppointmentPatches,
+    invalidateBeautyPosSessionDayPool,
+    mergeBeautyDayAppointmentsIntoRange,
+    loadBeautyPosCategoryMasters,
+    markBeautyPosProductCatalogLoaded,
+    peekBeautyPosCategoryMasters,
+    peekBeautyPosProductCatalogLoaded,
+    resolveBeautyPosDayAppointments,
+    shouldReloadSchedulerRangeAfterPosPayment,
+    shouldSkipBeautyPosCatalogReload,
+    shouldSkipBeautyPosProductCatalogSessionLoad,
+} from '../../../utils/appointmentPosSessionLoad';
 import { safeInvoke } from '../../../utils/env';
 import { splitProportionalLineDiscount } from '../../../utils/beautySaleLineDiscount';
 import { buildAppointmentPesinatliContext } from '../../../utils/posPesinatli';
@@ -416,6 +429,8 @@ function emptyQuickAddCustomer() {
 }
 
 const QUICK_ADD_HEARD_FROM_STORAGE_KEY = 'beauty_quick_add_heard_from_options_v1';
+/** Aynı POS oturumunda ürün getAll uçuşunu tekilleştirir. */
+let beautyPosProductCatalogInflight: Promise<void> | null = null;
 
 // ─── Component ────────────────────────────────────────────────────────────────
 const UNASSIGNED_RESOURCE = '__unassigned__';
@@ -535,13 +550,21 @@ export function AppointmentPOS({
         };
     }, [tm, isDentalMode]);
 
-    const [beautyCategoryMasters, setBeautyCategoryMasters] = useState<Array<{ code?: string | null; name?: string | null }>>([]);
+    const beautyCategoryFirmKey = String(selectedFirm?.firm_nr ?? receiptFirmNr ?? '').trim();
+    const [beautyCategoryMasters, setBeautyCategoryMasters] = useState<Array<{ code?: string | null; name?: string | null }>>(
+        () => peekBeautyPosCategoryMasters(beautyCategoryFirmKey) ?? [],
+    );
     useEffect(() => {
+        const cached = peekBeautyPosCategoryMasters(beautyCategoryFirmKey);
+        if (cached) {
+            setBeautyCategoryMasters(cached);
+            return;
+        }
         let alive = true;
-        categoryAPI.getAll()
+        void loadBeautyPosCategoryMasters(beautyCategoryFirmKey, () => categoryAPI.getAll())
             .then((rows) => {
                 if (!alive) return;
-                setBeautyCategoryMasters(rows.map((row) => ({ code: row.code, name: row.name })));
+                setBeautyCategoryMasters(rows);
             })
             .catch(() => {
                 if (!alive) return;
@@ -550,7 +573,7 @@ export function AppointmentPOS({
         return () => {
             alive = false;
         };
-    }, [selectedFirm?.firm_nr]);
+    }, [beautyCategoryFirmKey]);
 
     const labelForCategoryKey = useCallback((key: string) => {
         return resolveBeautyCategoryLabel(key, beautyCategoryMasters, posServiceCategoryLabels);
@@ -702,18 +725,40 @@ export function AppointmentPOS({
     const [cancelAptConfirmOpen, setCancelAptConfirmOpen] = useState(false);
     const [cancelAptBusy, setCancelAptBusy] = useState(false);
 
-    /** Toplu randevu yazımından sonra takvimi tek seferde tazele. */
+    /** Toplu randevu yazımından sonra yalnız o günü birleştir; tahta aralığı ve kartlar yerinde kalır. */
     const refreshAppointmentsAfterBatch = useCallback(async (dayHint?: string) => {
         try {
-            const range = useBeautyStore.getState().lastAppointmentRange;
-            if (range?.start && range?.end) {
-                await loadAppointmentsInRange(range.start, range.end);
-                return;
-            }
+            invalidateBeautyPosSessionDayPool();
             const day = safeDateYmd(dayHint || aptDate);
-            await loadAppointmentsInRange(day, day);
+            const dayRows = await beautyService.getAppointmentsInRange(day, day);
+            useBeautyStore.setState((state) => ({
+                appointments: mergeBeautyDayAppointmentsIntoRange(state.appointments, day, dayRows),
+            }));
         } catch { /* kayıt yazıldı; tazeleme sessizce geçilir */ }
-    }, [aptDate, loadAppointmentsInRange]);
+    }, [aptDate]);
+
+    /** Ödeme kaydı sonrası takvim satırını yerinde günceller; tam aralık yenilemez. */
+    const patchSchedulerAppointmentsInPlace = useCallback((
+        patches: Array<{ id: string } & Record<string, unknown>>,
+    ) => {
+        if (shouldReloadSchedulerRangeAfterPosPayment()) return;
+        useBeautyStore.setState((state) => ({
+            appointments: applyBeautyPosAppointmentPatches(state.appointments, patches),
+        }));
+        invalidateBeautyPosSessionDayPool();
+    }, []);
+
+    const loadPosDayAppointments = useCallback(async (dayYmd: string, primaryId?: string | null) => {
+        const state = useBeautyStore.getState();
+        return resolveBeautyPosDayAppointments({
+            dayYmd,
+            lastRange: state.lastAppointmentRange,
+            storeAppointments: state.appointments,
+            storeLoading: state.isLoading,
+            primaryId,
+            fetchRange: (start, end) => beautyService.getAppointmentsInRange(start, end),
+        });
+    }, []);
 
     /** "Hizmet Ver ve Kapat" inline modal — kalan ödeme tahsilat + tamamlama */
     const [remainerModalOpen, setRemainerModalOpen] = useState(false);
@@ -799,8 +844,12 @@ export function AppointmentPOS({
             toast.success(tm('bPaymentCompleted') || 'Randevu tamamlandı');
             setRemainerModalOpen(false);
             try {
-                const todayYmd = new Date().toISOString().slice(0, 10);
-                await loadAppointmentsInRange(todayYmd, todayYmd);
+                const paidRemainder = Number((existingAppointment as { remainder_paid_amount?: number }).remainder_paid_amount ?? 0);
+                patchSchedulerAppointmentsInPlace([{
+                    id: existingAppointment.id,
+                    status: AppointmentStatus.COMPLETED,
+                    remainder_paid_amount: paidRemainder + amount,
+                }]);
             } catch { /* sessizce geç */ }
             if (typeof onSelectAppointment === 'function') {
                 try { onSelectAppointment(null as unknown as BeautyAppointment); } catch { /* no-op */ }
@@ -812,7 +861,7 @@ export function AppointmentPOS({
         } finally {
             setRemainerBusy(false);
         }
-    }, [existingAppointment, remainerAmountInput, remainerPaymentMethod, remainerBusy, onSelectAppointment, tm, loadAppointmentsInRange]);
+    }, [existingAppointment, remainerAmountInput, remainerPaymentMethod, remainerBusy, onSelectAppointment, tm, patchSchedulerAppointmentsInPlace]);
 
     const [showReceiptModal, setShowReceiptModal] = useState(false);
     const [completedSale, setCompletedSale] = useState<Sale | null>(null);
@@ -838,11 +887,33 @@ export function AppointmentPOS({
     const [bookingBusy, setBookingBusy] = useState(false);
 
     useEffect(() => {
-        loadServices(); loadPackages(); loadSpecialists();
-        loadCustomers({ includeAppointmentStats: false }); loadDevices();
-        // Ürün sekmesi / products_only katalog ister; store doluysa getAll atlanır.
-        if (!shouldSkipBeautyPosProductCatalogLoad(useProductStore.getState().products.length)) {
-            void loadProducts(true);
+        const beauty = useBeautyStore.getState();
+        if (!shouldSkipBeautyPosCatalogReload(beauty.servicesLoaded)) loadServices();
+        if (!shouldSkipBeautyPosCatalogReload(beauty.packagesLoaded)) loadPackages();
+        if (!shouldSkipBeautyPosCatalogReload(beauty.specialistsLoaded)) loadSpecialists();
+        if (!shouldSkipBeautyPosCatalogReload(beauty.customersLoaded)) {
+            loadCustomers({ includeAppointmentStats: false });
+        }
+        if (!shouldSkipBeautyPosCatalogReload(beauty.devicesLoaded)) loadDevices();
+        // Ürün sekmesi / products_only katalog ister; store doluysa veya bu oturumda
+        // bir kez yüklendiyse (boş katalog dahil) getAll atlanır.
+        const productCount = useProductStore.getState().products.length;
+        if (shouldSkipBeautyPosProductCatalogLoad(productCount)) {
+            markBeautyPosProductCatalogLoaded();
+        } else if (!shouldSkipBeautyPosProductCatalogSessionLoad({
+            productCount,
+            sessionLoaded: peekBeautyPosProductCatalogLoaded(),
+        })) {
+            if (!beautyPosProductCatalogInflight) {
+                beautyPosProductCatalogInflight = Promise.resolve(loadProducts(true))
+                    .then(() => {
+                        markBeautyPosProductCatalogLoaded();
+                    })
+                    .finally(() => {
+                        beautyPosProductCatalogInflight = null;
+                    });
+            }
+            void beautyPosProductCatalogInflight;
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps -- mount sync
     }, []);
@@ -1185,7 +1256,7 @@ export function AppointmentPOS({
 
             let pool: BeautyAppointment[] = [];
             try {
-                pool = await beautyService.getAppointmentsInRange(dayYmd, dayYmd);
+                pool = await loadPosDayAppointments(dayYmd, primary.id);
             } catch (e) {
                 logger.error('AppointmentPOS', 'hydrate: getAppointmentsInRange failed', e);
                 pool = [];
@@ -1354,7 +1425,9 @@ export function AppointmentPOS({
         return () => {
             cancelled = true;
         };
-    }, [existingAppointment, hydratedAppointmentId, mergedCustomers, services, products, prefillDate, prefillTime, tm]);
+        // Katalog dizileri bağımlılıkta yok: hizmet/ürün gelince gün randevusu yeniden çekilmez.
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once per appointment id
+    }, [existingAppointment?.id, hydratedAppointmentId, loadPosDayAppointments]);
 
     useEffect(() => {
         setExistingEditBaselineFlush(0);
@@ -1589,7 +1662,7 @@ export function AppointmentPOS({
                 safeDateYmd(aptDate);
             let pool: BeautyAppointment[] = [];
             try {
-                pool = await beautyService.getAppointmentsInRange(dayYmd, dayYmd);
+                pool = await loadPosDayAppointments(dayYmd, existingAppointment.id);
             } catch {
                 pool = [];
             }
@@ -1638,7 +1711,7 @@ export function AppointmentPOS({
             logger.crudError('AppointmentPOS', 'assignStaffToLine:persist', e);
             toast.error(extractTechnicalError(e) || tm('bBookingErrorGeneric'));
         }
-    }, [existingAppointment, aptDate, updateAppointment, activeSpecialists, specialists, tm]);
+    }, [existingAppointment, aptDate, updateAppointment, activeSpecialists, specialists, tm, loadPosDayAppointments]);
     const openCartLinePriceEditor = useCallback((line: CartLine) => {
         if (!canEditBeautyAppointmentPrice()) return;
         if (line.type !== 'service' && line.type !== 'product') return;
@@ -1696,7 +1769,7 @@ export function AppointmentPOS({
                     safeDateYmd(aptDate);
                 let pool: BeautyAppointment[] = [];
                 try {
-                    pool = await beautyService.getAppointmentsInRange(dayYmd, dayYmd);
+                    pool = await loadPosDayAppointments(dayYmd, existingAppointment.id);
                 } catch {
                     pool = [];
                 }
@@ -2507,7 +2580,7 @@ export function AppointmentPOS({
                 safeDateYmd(aptDate);
             let pool: BeautyAppointment[] = [];
             try {
-                pool = await beautyService.getAppointmentsInRange(dayYmd, dayYmd);
+                pool = await loadPosDayAppointments(dayYmd, existingAppointment.id);
             } catch {
                 pool = [];
             }
@@ -3231,17 +3304,21 @@ export function AppointmentPOS({
                     status: AppointmentStatus.COMPLETED,
                 }, { skipReload: true });
                 setAptStatus(AppointmentStatus.COMPLETED);
+                let greenIds: string[] = [];
                 try {
-                    await beautyService.completeLinkedReservationsForGreen(existingAppointment.id);
+                    greenIds = await beautyService.completeLinkedReservationsForGreen(existingAppointment.id);
                 } catch (linkErr: unknown) {
                     logger.warn('AppointmentPOS', 'bağlı rezervasyon yeşil durumu yazılamadı', linkErr);
                 }
+                patchSchedulerAppointmentsInPlace([
+                    ...closeIds.map((id) => ({ id, status: AppointmentStatus.COMPLETED })),
+                    ...greenIds.map((id) => ({ id, status: AppointmentStatus.COMPLETED })),
+                ]);
                 clearCart();
                 void generateNewReceiptNumber();
                 setShowPay(false);
                 toast.info(tm('bPaymentAlreadyReceived'));
                 notifyPosSaleSuccess();
-                await refreshAppointmentsAfterBatch(aptDateYmd);
                 return;
             }
 
@@ -3410,6 +3487,13 @@ export function AppointmentPOS({
                                     : depositPatch),
                             }),
                         ),
+                    );
+                    patchSchedulerAppointmentsInPlace(
+                        siblingCloseIds.map((id) => ({
+                            id,
+                            status: finalAptStatus,
+                            ...(finalAptStatus === AppointmentStatus.COMPLETED ? {} : depositPatch),
+                        })),
                     );
                 }
                 await updateAppointment(existingAppointment.id, {
@@ -3747,12 +3831,18 @@ export function AppointmentPOS({
                         .map((id) => String(id ?? '').trim())
                         .filter(Boolean),
                 )];
+                const greenIds: string[] = [];
                 for (const anchorId of greenAnchors) {
                     try {
-                        await beautyService.completeLinkedReservationsForGreen(anchorId);
+                        greenIds.push(...await beautyService.completeLinkedReservationsForGreen(anchorId));
                     } catch (linkErr: unknown) {
                         logger.warn('AppointmentPOS', 'bağlı rezervasyon yeşil durumu yazılamadı', linkErr);
                     }
+                }
+                if (greenIds.length > 0) {
+                    patchSchedulerAppointmentsInPlace(
+                        greenIds.map((id) => ({ id, status: AppointmentStatus.COMPLETED })),
+                    );
                 }
             }
 
@@ -3790,7 +3880,21 @@ export function AppointmentPOS({
                 );
                 notifyPosSaleSuccess();
             }
-            await refreshAppointmentsAfterBatch(aptDateYmd);
+            if (existingAppointment?.id) {
+                patchSchedulerAppointmentsInPlace([{
+                    id: existingAppointment.id,
+                    status: finalAptStatus,
+                    device_id: aptDevice || undefined,
+                    notes: aptNotes || undefined,
+                    ...((isPesinatliPrePayment && (skipInvoice ? effectiveDepositAmt > 0 : reservationAmt > 0))
+                        ? {
+                            deposit_amount: skipInvoice ? effectiveDepositAmt : reservationAmt,
+                            deposit_date: new Date().toISOString(),
+                            deposit_provider: 'pos',
+                        }
+                        : {}),
+                }]);
+            }
         } catch (e: unknown) {
             setShowPay(false);
             logger.crudError('AppointmentPOS', 'payAndBook', e);
@@ -6566,10 +6670,19 @@ export function AppointmentPOS({
                             // sonraki girişte Toplam = brüt − peşinat doğru hesaplansın.
                             setReservationAmount((prev) => Math.max(prev || 0, avans.amount || 0));
                             setShowPay(false);
-                            // Randevu listesini tazele ki deposit_amount panelde anında görünsün.
+                            // Randevu satırını yerinde güncelle ki deposit_amount panelde anında görünsün.
                             try {
-                                const todayYmd = new Date().toISOString().slice(0, 10);
-                                await loadAppointmentsInRange(todayYmd, todayYmd);
+                                if (existingAppointment?.id) {
+                                    patchSchedulerAppointmentsInPlace([{
+                                        id: existingAppointment.id,
+                                        deposit_amount: Math.max(
+                                            Number((existingAppointment as { deposit_amount?: number }).deposit_amount) || 0,
+                                            Math.max(0, Number(avans.amount) || 0),
+                                        ),
+                                        deposit_date: new Date().toISOString(),
+                                        deposit_provider: 'pos',
+                                    }]);
+                                }
                             } catch (refreshErr) {
                                 logger.warn('AppointmentPOS', 'appointment refresh failed after avans', refreshErr);
                             }

@@ -14,6 +14,7 @@ import {
     shouldSkipBeautyCustomersLoad,
     type BeautyCustomersLoadOpts,
 } from '../../../utils/beautyCustomersLoadSkip';
+import { stampClinicAppointmentDisplayNames } from '../../../utils/clinicAppointmentDisplayNames';
 
 /** Stale loadServices yanıtlarının boş listeyle üzerine yazmasını önler. */
 let servicesLoadSeq = 0;
@@ -292,7 +293,14 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
                 if (id) {
                     set((state) => {
                         const exists = state.appointments.some((row) => String(row.id ?? '').trim() === id);
-                        const nextRow = { ...data, id } as BeautyAppointment;
+                        const nextRow = stampClinicAppointmentDisplayNames(
+                            [{ ...data, id } as BeautyAppointment],
+                            {
+                                customers: state.customers,
+                                services: state.services,
+                                specialists: state.specialists,
+                            },
+                        )[0];
                         return {
                             appointments: exists
                                 ? patchAppointmentRow(state.appointments, id, nextRow)
