@@ -287,6 +287,11 @@ import {
   isBeautySurveyReportTab,
   isBeautySurveyReportVisible,
 } from '../../utils/beautySurveyReportVisibility';
+import {
+  canViewReportTab,
+  firstPermittedReportTabKey,
+  reportPermissionIdForTab,
+} from '../../services/rbac/reportPermissionCatalog';
 import { reservationPendingForRange } from '../../utils/reportReservationPending';
 import { recordedCustomerName } from '../../utils/recordedCustomerName';
 import {
@@ -1183,6 +1188,7 @@ function beautyReportMenuItems(
   tm: (key: string) => string,
   reportMenuParams: ReportMenuParams,
   canAccessSurveys: boolean,
+  hasPermission: (module: string, action?: string) => boolean,
 ) {
   return [
     { key: 'beauty-service-report', label: tm('beautyServiceBreakdownReport'), icon: <DeploymentUnitOutlined /> },
@@ -1202,6 +1208,7 @@ function beautyReportMenuItems(
     { key: 'beauty-survey-nps-report', label: tm('bSurveyNpsReportMenu'), icon: <ThumbsUp className="w-4 h-4" /> },
     { key: 'beauty-survey-comments-report', label: tm('bSurveyCommentsReportMenu'), icon: <MessageSquare className="w-4 h-4" /> },
   ].filter((item) => {
+    if (!canViewReportTab(hasPermission, item.key)) return false;
     if (isBeautySurveyReportTab(item.key)) {
       return isBeautySurveyReportVisible(item.key, reportMenuParams, canAccessSurveys);
     }
@@ -1230,6 +1237,7 @@ function resolveInitialReportTab(
 function filterReportMenuGroups(
   groups: { type?: string; children?: { key?: string }[]; [k: string]: unknown }[],
   reportMenuParams?: ReportMenuParams,
+  hasPermission?: (module: string, action?: string) => boolean,
 ): any[] {
   return groups.map((group) => {
     if (group?.type === 'group' && Array.isArray(group.children)) {
@@ -1239,13 +1247,14 @@ function filterReportMenuGroups(
           if (child?.key == null) return false;
           const key = String(child.key);
           if (REPORT_TABS_HIDDEN_FROM_MENU.has(key)) return false;
+          if (hasPermission && !canViewReportTab(hasPermission, key)) return false;
           if (isReportTabHiddenByParams(key, reportMenuParams)) return false;
           return true;
         }),
       };
     }
     return group;
-  });
+  }).filter((group) => group?.type !== 'group' || (Array.isArray(group.children) && group.children.length > 0));
 }
 
 /** Menü etiketi → arama metni (ReactNode / string). */
@@ -2143,11 +2152,22 @@ export function ReportsModule({
   }, []);
 
   useEffect(() => {
+    const preferred = [
+      businessType === 'beauty' ? 'beauty-service-report' : '',
+      businessType === 'restaurant' ? 'product-reports' : '',
+      'daily',
+    ].filter(Boolean);
+    const fallbackTab = (firstPermittedReportTabKey(hasPermission, preferred)
+      || (businessType === 'beauty' ? 'beauty-service-report' : 'daily')) as ReportTab;
+    if (reportPermissionIdForTab(selectedTab) && !canViewReportTab(hasPermission, selectedTab)) {
+      if (selectedTab !== fallbackTab) setSelectedTab(fallbackTab);
+      return;
+    }
     if (
       isBeautySurveyReportTab(selectedTab)
       && !isBeautySurveyReportVisible(selectedTab, reportMenuParams, canAccessSurveys)
     ) {
-      setSelectedTab(businessType === 'beauty' ? 'beauty-service-report' : 'daily');
+      if (selectedTab !== fallbackTab) setSelectedTab(fallbackTab);
       return;
     }
     // initialReportTab ile açılan sekmeleri koruyoruz (örn. anket sonuç raporu butonu)
@@ -2162,9 +2182,9 @@ export function ReportsModule({
       REPORT_TABS_HIDDEN_FROM_MENU.has(selectedTab) ||
       isReportTabHiddenByParams(selectedTab, reportMenuParams)
     ) {
-      setSelectedTab(businessType === 'beauty' ? 'beauty-service-report' : 'daily');
+      if (selectedTab !== fallbackTab) setSelectedTab(fallbackTab);
     }
-  }, [selectedTab, reportMenuParams, businessType, initialReportTab, canAccessSurveys]);
+  }, [selectedTab, reportMenuParams, businessType, initialReportTab, canAccessSurveys, hasPermission]);
 
   const reloadBeautyServiceReport = useCallback((): Promise<void> => {
     const isServiceReportTab = selectedTab === 'beauty-service-report';
@@ -7289,7 +7309,7 @@ export function ReportsModule({
                   key: 'grp-beauty-reports',
                   label: tm('bBeautyReportsMenu'),
                   type: 'group',
-                  children: beautyReportMenuItems(tm, reportMenuParams, canAccessSurveys),
+                  children: beautyReportMenuItems(tm, reportMenuParams, canAccessSurveys, hasPermission),
                 },
               ]
             : []),
@@ -7316,6 +7336,7 @@ export function ReportsModule({
         ]),
       ),
       reportMenuParams,
+      hasPermission,
     );
   };
 

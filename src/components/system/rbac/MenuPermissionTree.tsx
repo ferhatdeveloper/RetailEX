@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { Permission, PermissionAction } from '../../../services/rbacService';
 import type { MenuPermissionNode } from '../../../services/rbac/menuPermissionCatalog';
 import { collectViewScreenIds } from '../../../services/rbac/menuPermissionCatalog';
+import { isReportPermission } from '../../../services/rbac/reportPermissionCatalog';
 
 type Props = {
   nodes: MenuPermissionNode[];
@@ -15,6 +16,11 @@ type Props = {
 };
 
 function hasRead(permissions: Permission[], moduleId: string): boolean {
+  if (isReportPermission(moduleId)) {
+    const row = permissions.find((p) => p.module === moduleId);
+    if (!row) return true;
+    return row.actions.includes('READ');
+  }
   return permissions.some((p) => p.module === moduleId && p.actions.includes('READ'));
 }
 
@@ -33,6 +39,9 @@ function setRead(permissions: Permission[], moduleId: string, on: boolean): Perm
     } else {
       next.push({ module: moduleId, actions: ['READ'] });
     }
+  } else if (isReportPermission(moduleId)) {
+    if (idx >= 0) next[idx].actions = [];
+    else next.push({ module: moduleId, actions: [] });
   } else if (idx >= 0) {
     if (moduleId.startsWith('beauty.')) {
       next.splice(idx, 1);

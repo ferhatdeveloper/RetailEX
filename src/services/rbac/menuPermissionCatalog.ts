@@ -15,6 +15,7 @@ import {
   type RbacStructureContext,
 } from './structureTypeRbac';
 import { BEAUTY_MENU_PERMISSION_GROUPS } from './beautyMenuPermissionCatalog';
+import { isReportPermission, REPORT_PERMISSION_GROUPS } from './reportPermissionCatalog';
 
 export interface MenuPermissionNode {
   id: string;
@@ -158,6 +159,43 @@ function shellNodes(ctx: RbacStructureContext, tm: (k: string) => string): MenuP
   return nodes;
 }
 
+function reportPermissionNodes(
+  ctx: RbacStructureContext,
+  tm: (k: string) => string,
+): MenuPermissionNode {
+  const beautyOn = shellVisibleInMenu('beauty', ctx);
+  const restaurantOn = shellVisibleInMenu('restaurant', ctx);
+  const titleOf = (key: string, fallback: string) => {
+    const label = tm(key);
+    return label && label !== key ? label : fallback;
+  };
+  const groups = REPORT_PERMISSION_GROUPS.filter((group) => {
+    if (group.id === 'report-group-beauty' || group.id === 'report-group-clinic') return beautyOn;
+    if (group.id === 'report-group-restaurant') return restaurantOn;
+    return true;
+  });
+  return {
+    id: 'shell-reports',
+    title: titleOf('bShellNavReports', 'Raporlar'),
+    children: groups.map((group) => ({
+      id: group.id,
+      title: titleOf(group.labelKey, group.id),
+      children: group.items.map((entry) => ({
+        id: entry.permissionId,
+        title: titleOf(entry.labelKey, entry.tabKey),
+        screenId: entry.permissionId,
+        children: [],
+        relatedOperationCodes: [],
+        isGroup: false,
+      })),
+      relatedOperationCodes: [],
+      isGroup: true,
+    })),
+    relatedOperationCodes: [],
+    isGroup: true,
+  };
+}
+
 export function buildMenuPermissionTree(
   translations: Translations,
   tm: (k: string) => string,
@@ -196,9 +234,11 @@ export function buildMenuPermissionTree(
   }
 
   const shells = shellNodes(ctx, tm);
+  const reportsNode = reportPermissionNodes(ctx, tm);
   if (shellVisibleInMenu('management', ctx) || ctx.enabledShells.length === 0) {
     return [
       ...shells,
+      reportsNode,
       {
         id: 'shell-management',
         title: tm('roleLandingManagement'),
@@ -209,7 +249,7 @@ export function buildMenuPermissionTree(
       },
     ];
   }
-  return shells;
+  return [...shells, reportsNode];
 }
 
 export function knownMenuScreenIds(
@@ -217,7 +257,11 @@ export function knownMenuScreenIds(
   tm: (k: string) => string,
   ctx?: RbacStructureContext,
 ): Set<string> {
-  return new Set(collectViewScreenIds(buildMenuPermissionTree(translations, tm, ctx)));
+  return new Set(
+    collectViewScreenIds(buildMenuPermissionTree(translations, tm, ctx)).filter(
+      (id) => !isReportPermission(id),
+    ),
+  );
 }
 
 export function filterCatalogGroupsByStructure<T extends { id: string }>(

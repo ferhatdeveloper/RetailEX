@@ -25,6 +25,12 @@ vi.mock('../../../contexts/FirmaDonemContext', () => ({
   useFirmaDonem: () => ({ selectedFirm: { name: 'Merkez' } }),
 }));
 
+vi.mock('../../../shared/hooks/usePermission', () => ({
+  usePermission: () => ({
+    hasPermission: () => true,
+  }),
+}));
+
 vi.mock('../../../services/beautyService', () => ({
   beautyService: {
     getAppointmentsInRange: vi.fn(async () => []),

@@ -23,6 +23,7 @@ import {
   isBeautyMenuTabPermission,
   isBeautySurveyPermission,
 } from './rbac/beautyMenuPermissionCatalog';
+import { isReportPermission, reportAccessGranted } from './rbac/reportPermissionCatalog';
 
 // ===== TYPES =====
 
@@ -225,10 +226,11 @@ function rolesHaveAdminIdentity(userRoles: Role[]): boolean {
 
 /**
  * Yönetici kimliği çoğu modülde tüm işlemleri açar.
- * Memnuniyet anketi (`beauty.surveys`) kayıtlı rol yetkisine bakılır; kasiyerdeki gibi kapatılabilir.
+ * Memnuniyet anketi (`beauty.surveys`) ve tekil rapor satırları kayıtlı rol yetkisine bakılır.
  */
 export function adminIdentityBypassesModule(module: ModuleId | string): boolean {
-  return !isBeautySurveyPermission(String(module || ''));
+  const id = String(module || '');
+  return !isBeautySurveyPermission(id) && !isReportPermission(id);
 }
 
 /**
@@ -239,6 +241,11 @@ export function hasPermission(
   module: ModuleId,
   action: PermissionAction | string
 ): boolean {
+  // Tekil rapor: kayıt yoksa açık; kapatılan satır yönetici ve joker yetkide de gizlenir
+  if (isReportPermission(String(module || ''))) {
+    return reportAccessGranted(userRoles, String(module || ''));
+  }
+
   // Admin has all permissions except memnuniyet anketi — o satır menü ağacındaki işarete bağlıdır
   if (rolesHaveAdminIdentity(userRoles) && adminIdentityBypassesModule(module)) {
     return true;

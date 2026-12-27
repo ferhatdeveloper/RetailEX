@@ -30,6 +30,7 @@ import {
 } from '../../services/rbac/structureTypeRbac';
 import { FIRM_SHELL_MODULES_CHANGED_EVENT } from '../../utils/firmShellModules';
 import { expandLegacyBeautyMenuReads } from '../../services/rbac/beautyMenuPermissionCatalog';
+import { isReportPermission } from '../../services/rbac/reportPermissionCatalog';
 import { MenuPermissionTree } from './rbac/MenuPermissionTree';
 import { ActionPermissionMatrix } from './rbac/ActionPermissionMatrix';
 
@@ -233,7 +234,7 @@ export function RoleForm(props: RoleFormProps = {}) {
         name: formData.name.trim(),
         landing_route: landingRouteForCashierRole(formData.name, role?.id, formData.landing_route),
         permissions: sanitizePermissionsForRole(
-          formData.permissions.filter((p) => p.actions.length > 0),
+          formData.permissions.filter((p) => p.actions.length > 0 || isReportPermission(p.module)),
           { name: formData.name, id: role?.id },
         ),
       };

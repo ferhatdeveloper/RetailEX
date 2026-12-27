@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { DISCOUNT_LIMITS, USER_ROLES } from '../../core/config/constants';
 import { adminIdentityBypassesModule, hasBeautyModuleAction } from '../../services/rbacService';
+import { isReportPermission } from '../../services/rbac/reportPermissionCatalog';
 
 export const usePermission = () => {
   const { user, hasPermission: contextHasPermission } = useAuth();
@@ -13,6 +14,11 @@ export const usePermission = () => {
    * Granüler: hasPermission('pos.discount') → önce tam modül id, sonra üst pos EXECUTE.
    */
   const hasPermission = useCallback((moduleOrCode: string, action?: string): boolean => {
+    // Tekil rapor satırı: varsayılan açık; kapatılan satır yönetici dahil gizlenir
+    if (isReportPermission(moduleOrCode)) {
+      return contextHasPermission(moduleOrCode, action || 'READ');
+    }
+
     // Admin bypass — memnuniyet anketi kayıtlı rol yetkisine bağlı kalır
     if (
       user?.roles?.some(r => r.id === 'admin' || r.name?.toLowerCase() === 'admin')
@@ -37,6 +43,7 @@ export const usePermission = () => {
     // Default to READ if only module is provided
     return contextHasPermission(moduleOrCode, 'READ');
   }, [user, contextHasPermission]);
+
 
   const hasBeautyAction = useCallback((module: string, action: string): boolean => {
     if (

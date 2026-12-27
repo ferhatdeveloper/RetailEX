@@ -43,6 +43,11 @@ import type { BeautyAppointment, BeautyAuditLogEntry, BeautySale } from '../../.
 import { AppointmentDetailReport } from './AppointmentDetailReport';
 import { InactiveCustomersReport } from './InactiveCustomersReport';
 import { CategoryBreakdownReport } from './CategoryBreakdownReport';
+import { usePermission } from '../../../shared/hooks/usePermission';
+import {
+  canViewReportTab,
+  clinicReportPermissionTabKey,
+} from '../../../services/rbac/reportPermissionCatalog';
 
 type Props = {
   onOpenAllReports: () => void;
@@ -204,6 +209,7 @@ function tone(kind: 'green' | 'red' | 'blue' | 'purple' | 'amber' | 'slate'): st
 export function ClinicReportCenter({ onOpenAllReports }: Props) {
   const { tm } = useLanguage();
   const { selectedFirm } = useFirmaDonem();
+  const { hasPermission } = usePermission();
   const firmName = String(selectedFirm?.name ?? '').trim();
   const [range, setRange] = useState<ReportDateRangeValue>(() => defaultReportDateRange('month'));
   const [reportId, setReportId] = useState<ClinicMirrorReportId>('institution');
@@ -232,6 +238,19 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
   const requestRef = useRef(0);
   const copy = REPORT_COPY[reportId];
   const Icon = REPORT_ICON[reportId];
+  const visibleClinicReports = useMemo(
+    () =>
+      CLINIC_MIRROR_REPORTS.filter((item) =>
+        canViewReportTab(hasPermission, clinicReportPermissionTabKey(item.id)),
+      ),
+    [hasPermission],
+  );
+
+  useEffect(() => {
+    if (visibleClinicReports.length === 0) return;
+    if (visibleClinicReports.some((item) => item.id === reportId)) return;
+    setReportId(visibleClinicReports[0].id);
+  }, [reportId, visibleClinicReports]);
 
   const fallback = useMemo(
     () =>
@@ -1032,7 +1051,7 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
                     data-testid="clinic-report-menu-list"
                     className="absolute z-30 mt-1 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
                   >
-                    {CLINIC_MIRROR_REPORTS.map((item) => {
+                    {visibleClinicReports.map((item) => {
                       const selected = reportId === item.id;
                       return (
                         <li key={item.id}>
