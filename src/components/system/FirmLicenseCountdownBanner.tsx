@@ -7,15 +7,13 @@ import { AlertTriangle, Clock } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { loadAuthoritativeFirmLicenseExpiry } from '../../services/firmLicenseExpiry';
 import {
+  fillLicenseCountdownTemplate,
+  formatLicenseExpiryDisplay,
   resolveFirmLicenseCountdown,
   type FirmLicenseCountdownState,
 } from '../../utils/firmLicenseCountdown';
 
 const REFRESH_MS = 60_000;
-
-function fillDays(template: string, days: number): string {
-  return String(template || '').replace(/\{n\}/g, String(days));
-}
 
 export function FirmLicenseCountdownBanner() {
   const { tm, language } = useLanguage();
@@ -62,28 +60,39 @@ export function FirmLicenseCountdownBanner() {
   const remaining = state.remainingDays ?? 0;
   const expired = state.kind === 'expired';
   const today = state.kind === 'countdown' && remaining === 0;
+  const expiryDisplay = formatLicenseExpiryDisplay(state.expiryDateKey);
 
   let message: string;
   if (expired) {
-    message = tm('firmLicenseCountdownExpired');
+    message = fillLicenseCountdownTemplate(tm('firmLicenseCountdownExpired'), remaining, expiryDisplay);
   } else if (today) {
-    message = tm('firmLicenseCountdownToday');
+    message = fillLicenseCountdownTemplate(tm('firmLicenseCountdownToday'), remaining, expiryDisplay);
   } else if (remaining === 1) {
-    message = tm('firmLicenseCountdownOneDay');
+    message = fillLicenseCountdownTemplate(tm('firmLicenseCountdownOneDay'), remaining, expiryDisplay);
   } else {
-    message = fillDays(tm('firmLicenseCountdownDays'), remaining);
+    message = fillLicenseCountdownTemplate(tm('firmLicenseCountdownDays'), remaining, expiryDisplay);
   }
 
-  const aria = fillDays(tm('firmLicenseCountdownAria'), Math.max(0, remaining));
+  const aria = fillLicenseCountdownTemplate(
+    tm('firmLicenseCountdownAria'),
+    Math.max(0, remaining),
+    expiryDisplay,
+  );
 
   return (
     <div
       role="status"
       aria-live="polite"
-      aria-label={expired ? tm('firmLicenseCountdownExpired') : aria}
+      aria-label={
+        expired
+          ? fillLicenseCountdownTemplate(tm('firmLicenseCountdownExpired'), remaining, expiryDisplay)
+          : aria
+      }
       data-testid="firm-license-countdown"
       data-kind={state.kind}
       data-remaining={String(remaining)}
+      data-expiry={state.expiryDateKey || ''}
+      data-expiry-display={expiryDisplay}
       data-lang={language}
       className={
         expired

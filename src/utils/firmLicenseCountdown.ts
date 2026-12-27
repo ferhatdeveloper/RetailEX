@@ -52,6 +52,25 @@ export function localTodayDateKey(now: Date = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
+/** YYYY-MM-DD → GG.AA.YYYY (ör. 2026-12-31 → 31.12.2026). */
+export function formatLicenseExpiryDisplay(dateKey: string | null | undefined): string {
+  const key = parseLicenseExpiryDateKey(dateKey);
+  if (!key) return '';
+  const m = DATE_KEY_RE.exec(key);
+  if (!m) return '';
+  return `${m[3]}.${m[2]}.${m[1]}`;
+}
+
+export function fillLicenseCountdownTemplate(
+  template: string,
+  days: number,
+  dateDisplay: string,
+): string {
+  return String(template || '')
+    .replace(/\{n\}/g, String(days))
+    .replace(/\{d\}/g, dateDisplay);
+}
+
 export function resolveFirmLicenseCountdown(
   expiryRaw: unknown,
   now: Date = new Date(),
