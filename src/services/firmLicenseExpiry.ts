@@ -59,9 +59,10 @@ export async function loadAuthoritativeFirmLicenseExpiry(): Promise<string | nul
   }
 
   try {
-    const { fetchTenantRegistryRow } = await import('./merkezTenantRegistry');
-    const row = await fetchTenantRegistryRow(code || id);
-    const fromMerkez = parseLicenseExpiryDateKey(row.license_expiry ?? null);
+    const { fetchTenantRegistryLicenseExpiry } = await import('./merkezTenantRegistry');
+    const fromMerkez = parseLicenseExpiryDateKey(
+      await fetchTenantRegistryLicenseExpiry(code || id),
+    );
     if (fromMerkez !== cached) {
       await writeLicenseExpiryCache(fromMerkez);
     }

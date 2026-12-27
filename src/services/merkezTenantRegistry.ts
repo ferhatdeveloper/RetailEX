@@ -361,7 +361,10 @@ export function preferredShellModuleForTenantModule(module: string): string {
   return '';
 }
 
-async function queryTenantRegistryRows(filter: string): Promise<TenantRegistryRow[]> {
+async function queryTenantRegistryRows(
+  filter: string,
+  select = '*',
+): Promise<TenantRegistryRow[]> {
   const base = normalizeBaseUrl(getMerkezRestBaseUrl());
   if (typeof window !== 'undefined' && window.location.protocol === 'https:' && /^http:\/\//i.test(base)) {
     throw new Error(
@@ -369,7 +372,8 @@ async function queryTenantRegistryRows(filter: string): Promise<TenantRegistryRo
     );
   }
 
-  const url = `${base}/tenant_registry?${filter}&select=*`;
+  const selectQs = select === '*' ? '*' : encodeURIComponent(select);
+  const url = `${base}/tenant_registry?${filter}&select=${selectQs}`;
   let res: Response;
   try {
     res = await fetchRetailexAware(url, {
@@ -502,6 +506,28 @@ export async function fetchTenantRegistryRow(tenantInput: string): Promise<Tenan
   }
 
   return validateTenantRegistryRow(rows[0]!);
+}
+
+/**
+ * Lisans geri sayımı için merkez tarihi.
+ * Bağlantı alanları (rest_base_url / db_host) boş olsa da tenant_registry.license_expiry okunur.
+ */
+export async function fetchTenantRegistryLicenseExpiry(
+  tenantInput: string,
+): Promise<string | null> {
+  const q = tenantInput.trim();
+  if (!q) throw new Error('Server kodu veya ID boş olamaz.');
+
+  const filter = UUID_RE.test(q) ? `id=eq.${encodeURIComponent(q)}` : `code=eq.${encodeURIComponent(q)}`;
+  const rows = await queryTenantRegistryRows(filter, 'code,id,license_expiry');
+  if (rows.length === 0) {
+    throw new Error('Server bulunamadı (tenant_registry). Kod veya UUID kontrol edin.');
+  }
+
+  const raw = rows[0]?.license_expiry;
+  if (raw == null) return null;
+  const text = String(raw).trim();
+  return text || null;
 }
 
 /** Tauri + web localStorage ile uyumlu tam config parçası */
