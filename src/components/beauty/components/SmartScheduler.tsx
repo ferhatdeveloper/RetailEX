@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { formatLongDate, formatMediumDate, formatShortMonthDay, formatWeekdayShort, formatDateTimeMedium } from '../../../utils/dateLocale';
 import {
@@ -24,7 +24,8 @@ import { DaySchedulerGrid } from './DaySchedulerGrid';
 import { ResourceGroupedDayView, ResourceGroupedWeekMatrix } from './ResourceGroupedViews';
 import { StaffTimelineView } from './StaffTimelineView';
 import { QueueModeResourceList } from './QueueModeResourceList';
-import { AppointmentPOS } from './AppointmentPOS';
+import { lazyWithChunkRecovery } from '../../../utils/chunkLoadRecovery';
+import { ClinicInnerSpinner } from './ClinicInnerSpinner';
 import { formatMoneyAmount } from '../../../utils/formatMoney';
 import { AppointmentCardAmount } from './AppointmentCardAmount';
 import { getZoomCompensatedFullscreenStyle } from '../../../utils/appZoomCompensation';
@@ -81,6 +82,11 @@ import type { WhatsAppBulkPreviewItem } from '../../../utils/whatsappBulkSend';
 import { toast } from 'sonner';
 import { useClinicErpSpecialtyOptional } from '../context/ClinicErpSpecialtyContext';
 import { useResponsive } from '../../../hooks/useResponsive';
+
+const AppointmentPOS = lazyWithChunkRecovery(() =>
+    import('./AppointmentPOS').then(m => ({ default: m.AppointmentPOS })),
+);
+
 type ViewType = 'day' | 'workweek' | 'week' | 'month' | 'agenda' | 'timeline' | 'device' | 'list' | 'svcboard';
 type GroupMode = 'none' | 'staff' | 'device';
 const SERVICE_BOARD_MAX_DAYS = 90;
@@ -1483,6 +1489,7 @@ export function SmartScheduler() {
                 })}
             >
                 <div style={{ flex: 1, minHeight: 0, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                    <Suspense fallback={<ClinicInnerSpinner />}>
                     <AppointmentPOS
                         prefillDate={prefillDateStr}
                         prefillTime={prefillTime}
@@ -1517,6 +1524,7 @@ export function SmartScheduler() {
                             if (r) void loadAppointmentsInRange(r.start, r.end);
                         }}
                     />
+                    </Suspense>
                 </div>
             </div>,
             document.body

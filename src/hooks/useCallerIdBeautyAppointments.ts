@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { BeautyAppointment } from '../types/beauty';
-import { beautyService } from '../services/beautyService';
 
 /**
  * Caller ID ile eşleşen müşterinin güzellik randevu geçmişi (son N kayıt).
+ * beautyService yalnızca ihtiyaç anında yüklenir (MainLayout tıklaması ile aynı dinamik import).
  */
 export function useCallerIdBeautyAppointments(customerId: string | undefined | null, enabled: boolean) {
     const [appointments, setAppointments] = useState<BeautyAppointment[]>([]);
@@ -20,8 +20,8 @@ export function useCallerIdBeautyAppointments(customerId: string | undefined | n
         let cancelled = false;
         setLoading(true);
         setError(null);
-        beautyService
-            .getAppointmentsByCustomer(customerId)
+        void import('../services/beautyService')
+            .then(({ beautyService }) => beautyService.getAppointmentsByCustomer(customerId))
             .then((rows) => {
                 if (!cancelled) {
                     setAppointments(Array.isArray(rows) ? rows.slice(0, 12) : []);

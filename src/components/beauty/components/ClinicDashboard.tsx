@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback, Suspense } from 'react';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import {
     Calendar, CalendarRange, CheckCircle2, Clock,
@@ -26,11 +26,16 @@ import type { BeautySale } from '../../../types/beauty';
 import { useBeautyTimeFormat } from '../../../hooks/useBeautyTimeFormat';
 import { clinicDashboardTahsilatTotal } from '../../../utils/clinicDashboardKasaGiris';
 import { cancelledUnclosedReservationBox, clinicPanelTahsilat } from '../../../utils/cancelledReservationBox';
-import { BeautyServiceReportCrmModal } from '../../reports/BeautyServiceReportCrmModal';
+import { lazyWithChunkRecovery } from '../../../utils/chunkLoadRecovery';
+import { ClinicInnerSpinner } from './ClinicInnerSpinner';
 import { useClinicShellV2 } from '../clinicShellV2';
 import { ClinicDashboardV2 } from './ClinicDashboardV2';
 import { ClinicDashboardKpiCard } from './ClinicDashboardKpiCard';
 import '../ClinicStyles.css';
+
+const BeautyServiceReportCrmModal = lazyWithChunkRecovery(() =>
+    import('../../reports/BeautyServiceReportCrmModal').then(m => ({ default: m.BeautyServiceReportCrmModal })),
+);
 
 // ─── Design tokens (flat) ────────────────────────────────────────────────────
 const T = {
@@ -1063,15 +1068,19 @@ export function ClinicDashboard() {
                 </div>
             </div>
 
-            <BeautyServiceReportCrmModal
-                open={callBoardCrmAppointment != null}
-                onClose={() => setCallBoardCrmAppointment(null)}
-                appointment={callBoardCrmAppointment}
-                accentColor={T.violet}
-                onSaved={() => {
-                    setCallBoardRefreshTick((t) => t + 1);
-                }}
-            />
+            {callBoardCrmAppointment != null && (
+                <Suspense fallback={<ClinicInnerSpinner overlay />}>
+                    <BeautyServiceReportCrmModal
+                        open
+                        onClose={() => setCallBoardCrmAppointment(null)}
+                        appointment={callBoardCrmAppointment}
+                        accentColor={T.violet}
+                        onSaved={() => {
+                            setCallBoardRefreshTick((t) => t + 1);
+                        }}
+                    />
+                </Suspense>
+            )}
 
             {/* ── Main Grid ───────────────────────────────────────── */}
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">

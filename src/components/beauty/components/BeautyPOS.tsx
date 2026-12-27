@@ -120,7 +120,7 @@ export function BeautyPOS() {
         loadServices();
         loadPackages();
         loadSpecialists();
-        loadCustomers();
+        loadCustomers({ includeAppointmentStats: false });
     }, []);
 
     // ── Cart math ──────────────────────────────────────────────────────────

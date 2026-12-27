@@ -4,6 +4,7 @@
  */
 
 import { postgres, ERP_SETTINGS, DB_SETTINGS } from '../postgres';
+import { shouldUseTenantPostgrestApi } from '../../config/postgrest.config';
 import { parseDecimalStringForInput } from '../../utils/numberFormatter';
 import {
   cariCashStoredBalanceDelta,
@@ -22,13 +23,89 @@ import {
   isBeautyFicheNo,
   type SalesRowForDepositCheck,
 } from '../../utils/cashLineReservationDeposit';
-import { copyCashLineActorFields, resolveCashLineActorWrite } from '../../utils/cashLineActor';
+import {
+  copyCashLineActorFields,
+  resolveCashLineActorWrite,
+} from '../../utils/cashLineActor';
 
 function padKasaFirmNr(): string {
   return String(ERP_SETTINGS.firmNr || '001').trim().padStart(3, '0').slice(0, 10);
 }
 function padKasaPeriodNr(): string {
   return String(ERP_SETTINGS.periodNr || '01').trim().padStart(2, '0').slice(0, 10);
+}
+
+/**
+ * Kasa listesi REST `select` çekirdeği.
+ * mapDbIslemToIslem + cari lookup + peşinat tespiti + aktör kopyası için gereken kolonlar.
+ */
+export const CASH_LINES_LIST_CORE_COLUMNS = [
+  'id',
+  'register_id',
+  'fiche_no',
+  'date',
+  'transaction_type',
+  'amount',
+  'definition',
+  'payment_method',
+  'customer_id',
+  'party_id',
+  'currency_code',
+  'exchange_rate',
+  'sign',
+  'f_amount',
+  'special_code',
+  'target_register_id',
+  'bank_id',
+  'bank_account_id',
+  'expense_card_id',
+  'tax_rate',
+  'withholding_tax_rate',
+  'created_at',
+] as const;
+
+/**
+ * Kasa tablosundaki gerçek aktör kolonları.
+ * `olusturan` / `user_id` gibi takma adlar yoksa PostgREST 400 döner;
+ * dar select bu yüzden yalnızca `cashier` ve `created_by_user_id` ister.
+ * Eksik kolon 400'ünde çağıran `select=*` yedeğine düşer.
+ */
+export const CASH_LINES_LIST_ACTOR_COLUMNS = ['cashier', 'created_by_user_id'] as const;
+
+/** PostgREST cash_lines liste select listesi (çekirdek + şema aktör kolonları). */
+export function buildCashLinesListSelect(): string {
+  return [...CASH_LINES_LIST_CORE_COLUMNS, ...CASH_LINES_LIST_ACTOR_COLUMNS].join(',');
+}
+
+/** Dar select 400 / eksik kolon: listeyi `select=*` ile yeniden dene. */
+export function shouldRetryCashLinesListSelectStar(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  if (!msg) return false;
+  if (/\b400\b/.test(msg)) return true;
+  return /column|PGRST204|does not exist/i.test(msg);
+}
+
+/** REST `sales` satırlarını peşinat tespitine hazırlar; kural değişmez. */
+export function mapRestSalesRowsForDepositCheck(rows: unknown): SalesRowForDepositCheck[] {
+  if (!Array.isArray(rows)) return [];
+  const out: SalesRowForDepositCheck[] = [];
+  for (const raw of rows) {
+    if (!raw || typeof raw !== 'object') continue;
+    const row = raw as Record<string, unknown>;
+    const fiche = row.fiche_no != null ? String(row.fiche_no).trim() : '';
+    out.push({
+      fiche_no: fiche || null,
+      is_deposit: row.is_deposit === true ? true : row.is_deposit === false ? false : null,
+      notes: row.notes != null ? String(row.notes) : null,
+    });
+  }
+  return out;
+}
+
+function chunkIds<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
 }
 
 /** Kasa satırı yazımı: exchange_rate varsayılan 1 (aynı döviz / eski çağrı). */
@@ -929,21 +1006,21 @@ async function resolveCashLineAccountLookups(
     }
   };
 
-  if (DB_SETTINGS.connectionProvider === 'rest_api') {
+  if (shouldUseTenantPostgrestApi()) {
     const { postgrest } = await import('./postgrestClient');
-    const chunk = <T,>(arr: T[], size: number) => {
-      const out: T[][] = [];
-      for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-      return out;
-    };
-    for (const ids of chunk(customerIds, 80)) {
-      const fetched = await postgrest
-        .get<any[]>(
-          `/rex_${firmNr}_customers`,
-          { select: 'id,code,name', id: `in.(${ids.join(',')})` },
-          { schema: 'public' },
-        )
-        .catch(() => [] as any[]);
+    const customerChunks = chunkIds(customerIds, 80);
+    const customerFetched = await Promise.all(
+      customerChunks.map((ids) =>
+        postgrest
+          .get<any[]>(
+            `/rex_${firmNr}_customers`,
+            { select: 'id,code,name', id: `in.(${ids.join(',')})` },
+            { schema: 'public' },
+          )
+          .catch(() => [] as any[]),
+      ),
+    );
+    for (const fetched of customerFetched) {
       for (const row of Array.isArray(fetched) ? fetched : []) {
         if (!row?.id) continue;
         byCustomer.set(String(row.id), {
@@ -954,14 +1031,19 @@ async function resolveCashLineAccountLookups(
       }
     }
     mergeUnresolvedCustomerIdsIntoPartyLookup();
-    for (const ids of chunk(partyIds, 80)) {
-      const suppliers = await postgrest
-        .get<any[]>(
-          `/rex_${firmNr}_suppliers`,
-          { select: 'id,code,name', id: `in.(${ids.join(',')})` },
-          { schema: 'public' },
-        )
-        .catch(() => [] as any[]);
+    const partyChunks = chunkIds(partyIds, 80);
+    const supplierFetched = await Promise.all(
+      partyChunks.map((ids) =>
+        postgrest
+          .get<any[]>(
+            `/rex_${firmNr}_suppliers`,
+            { select: 'id,code,name', id: `in.(${ids.join(',')})` },
+            { schema: 'public' },
+          )
+          .catch(() => [] as any[]),
+      ),
+    );
+    for (const suppliers of supplierFetched) {
       for (const row of Array.isArray(suppliers) ? suppliers : []) {
         if (!row?.id) continue;
         byParty.set(String(row.id), {
@@ -970,15 +1052,21 @@ async function resolveCashLineAccountLookups(
           kind: 'supplier',
         });
       }
-      const missing = ids.filter((id) => !byParty.has(id));
-      if (missing.length === 0) continue;
-      const parties = await postgrest
-        .get<any[]>(
-          `/rex_${firmNr}_parties`,
-          { select: 'id,code,name,card_type', id: `in.(${missing.join(',')})` },
-          { schema: 'public' },
-        )
-        .catch(() => [] as any[]);
+    }
+    const missingPartyIds = partyIds.filter((id) => !byParty.has(id));
+    const missingChunks = chunkIds(missingPartyIds, 80);
+    const partiesFetched = await Promise.all(
+      missingChunks.map((ids) =>
+        postgrest
+          .get<any[]>(
+            `/rex_${firmNr}_parties`,
+            { select: 'id,code,name,card_type', id: `in.(${ids.join(',')})` },
+            { schema: 'public' },
+          )
+          .catch(() => [] as any[]),
+      ),
+    );
+    for (const parties of partiesFetched) {
       for (const row of Array.isArray(parties) ? parties : []) {
         if (!row?.id) continue;
         byParty.set(String(row.id), {
@@ -1130,11 +1218,11 @@ export async function fetchKasaIslemleri(params?: {
     }
 
     let rows: any[] = [];
-    if (DB_SETTINGS.connectionProvider === 'rest_api') {
+    if (shouldUseTenantPostgrestApi()) {
       const { postgrest } = await import('./postgrestClient');
       const tableName = `/rex_${padKasaFirmNr()}_${padKasaPeriodNr()}_cash_lines`;
       const query: Record<string, string> = {
-        select: '*',
+        select: buildCashLinesListSelect(),
         order: 'date.desc',
       };
       if (params?.kasa_id) query.register_id = `eq.${params.kasa_id}`;
@@ -1149,7 +1237,17 @@ export async function fetchKasaIslemleri(params?: {
       } else if (dateTo) {
         query.date = `lte.${dateTo}`;
       }
-      const fetched = await postgrest.get<any[]>(tableName, query, { schema: 'public' });
+      let fetched: any[];
+      try {
+        fetched = await postgrest.get<any[]>(tableName, query, { schema: 'public' });
+      } catch (selectErr) {
+        if (!shouldRetryCashLinesListSelectStar(selectErr)) throw selectErr;
+        fetched = await postgrest.get<any[]>(
+          tableName,
+          { ...query, select: '*' },
+          { schema: 'public' },
+        );
+      }
       rows = (Array.isArray(fetched) ? fetched : []).filter((r: any) => {
         const d = String(r?.date || '').slice(0, 10);
         if (params?.baslangic_tarihi && d < String(params.baslangic_tarihi).slice(0, 10)) return false;
@@ -1186,14 +1284,47 @@ export async function fetchKasaIslemleri(params?: {
     );
     if (beautyFiches.length > 0) {
       try {
-        const salesTable = `rex_${padKasaFirmNr()}_${padKasaPeriodNr()}_sales`;
-        const { rows: salesRows } = await postgres.query<SalesRowForDepositCheck>(
-          `SELECT fiche_no, is_deposit, notes
-             FROM ${salesTable}
-            WHERE fiche_no = ANY($1::text[])`,
-          [beautyFiches],
-        );
-        const depositSet = detectReservationDepositFiches(beautyFiches, salesRows || []);
+        let salesRows: SalesRowForDepositCheck[] = [];
+        let usedRestDeposit = false;
+        if (shouldUseTenantPostgrestApi()) {
+          try {
+            const { postgrest } = await import('./postgrestClient');
+            const salesPath = `/rex_${padKasaFirmNr()}_${padKasaPeriodNr()}_sales`;
+            const salesChunks = chunkIds(beautyFiches, 80);
+            const fetchedChunks = await Promise.all(
+              salesChunks.map((fiches) =>
+                postgrest.get<any[]>(
+                  salesPath,
+                  {
+                    select: 'fiche_no,is_deposit,notes',
+                    fiche_no: `in.(${fiches.join(',')})`,
+                  },
+                  { schema: 'public' },
+                ),
+              ),
+            );
+            for (const part of fetchedChunks) {
+              salesRows.push(...mapRestSalesRowsForDepositCheck(part));
+            }
+            usedRestDeposit = true;
+          } catch (restErr) {
+            console.warn(
+              '[Kasa] rezervasyon peşinatı REST okunamadı, SQL denenecek:',
+              (restErr as any)?.message || restErr,
+            );
+          }
+        }
+        if (!usedRestDeposit) {
+          const salesTable = `rex_${padKasaFirmNr()}_${padKasaPeriodNr()}_sales`;
+          const { rows: sqlSalesRows } = await postgres.query<SalesRowForDepositCheck>(
+            `SELECT fiche_no, is_deposit, notes
+               FROM ${salesTable}
+              WHERE fiche_no = ANY($1::text[])`,
+            [beautyFiches],
+          );
+          salesRows = sqlSalesRows || [];
+        }
+        const depositSet = detectReservationDepositFiches(beautyFiches, salesRows);
         if (depositSet.size > 0) {
           rows = rows.map((r) => {
             const fn = String(r.fiche_no ?? '').trim();

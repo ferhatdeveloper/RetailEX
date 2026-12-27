@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -13,28 +13,39 @@ import { useBeautyStore } from './store/useBeautyStore';
 import { formatLocalYmd } from '../../utils/dateLocal';
 import { useLanguage } from '../../contexts/LanguageContext';
 
-import { SmartScheduler } from './components/SmartScheduler';
-import { ClientCRM } from './components/ClientCRM';
-import { ClientCustomerDetailPage } from './components/ClientCustomerDetailPage';
-import { PackageManagement } from './components/PackageManagement';
 import { ClinicDashboard } from './components/ClinicDashboard';
-import { ClinicBoardPage } from './pages/ClinicBoardPage';
-import { ShareOpenSlotsPage } from './pages/ShareOpenSlotsPage';
 import { CLINIC_BOARD_SHELL_LABEL_KEY, CLINIC_BOARD_SHELL_TAB_ID } from './pages/clinicBoardModel';
 import { SHARE_OPEN_SLOTS_LABEL_KEY, SHARE_OPEN_SLOTS_TAB_ID } from './share-slots/shareSlotsStory';
-import { ServiceManagement } from './components/ServiceManagement';
-import { ServiceRecipeManagement } from './components/ServiceRecipeManagement';
-import { StaffManagement } from './components/StaffManagement';
-import { DeviceManagement } from './components/DeviceManagement';
-import { ReportsModule } from '../reports/ReportsModule';
-import { ExpenseManagement } from '../accounting/reports/ExpenseManagement';
 import type { Product, Sale } from '../../core/types';
-import { LeadManagement } from './components/LeadManagement';
-import { SatisfactionSurveyManagement } from './components/SatisfactionSurveyManagement';
-import { ClinicOperationsHub } from './components/ClinicOperationsHub';
-import { ClinicV2SettingsShell } from './components/ClinicV2SettingsShell';
-import { ClinicV2Inbox } from './components/ClinicV2Inbox';
 import { ClinicErpSpecialtyProvider, useClinicErpSpecialty } from './context/ClinicErpSpecialtyContext';
+import { lazyWithChunkRecovery } from '../../utils/chunkLoadRecovery';
+import { ClinicInnerSpinner } from './components/ClinicInnerSpinner';
+
+const SmartScheduler = lazyWithChunkRecovery(() => import('./components/SmartScheduler').then(m => ({ default: m.SmartScheduler })));
+const ClientCRM = lazyWithChunkRecovery(() => import('./components/ClientCRM').then(m => ({ default: m.ClientCRM })));
+const ClientCustomerDetailPage = lazyWithChunkRecovery(() => import('./components/ClientCustomerDetailPage').then(m => ({ default: m.ClientCustomerDetailPage })));
+const PackageManagement = lazyWithChunkRecovery(() => import('./components/PackageManagement').then(m => ({ default: m.PackageManagement })));
+const ClinicBoardPage = lazyWithChunkRecovery(() => import('./pages/ClinicBoardPage').then(m => ({ default: m.ClinicBoardPage })));
+const ShareOpenSlotsPage = lazyWithChunkRecovery(() => import('./pages/ShareOpenSlotsPage').then(m => ({ default: m.ShareOpenSlotsPage })));
+const ServiceManagement = lazyWithChunkRecovery(() => import('./components/ServiceManagement').then(m => ({ default: m.ServiceManagement })));
+const ServiceRecipeManagement = lazyWithChunkRecovery(() => import('./components/ServiceRecipeManagement').then(m => ({ default: m.ServiceRecipeManagement })));
+const StaffManagement = lazyWithChunkRecovery(() => import('./components/StaffManagement').then(m => ({ default: m.StaffManagement })));
+const DeviceManagement = lazyWithChunkRecovery(() => import('./components/DeviceManagement').then(m => ({ default: m.DeviceManagement })));
+const ReportsModule = lazyWithChunkRecovery(() => import('../reports/ReportsModule'));
+const ExpenseManagement = lazyWithChunkRecovery(() => import('../accounting/reports/ExpenseManagement').then(m => ({ default: m.ExpenseManagement })));
+const LeadManagement = lazyWithChunkRecovery(() => import('./components/LeadManagement').then(m => ({ default: m.LeadManagement })));
+const SatisfactionSurveyManagement = lazyWithChunkRecovery(() => import('./components/SatisfactionSurveyManagement').then(m => ({ default: m.SatisfactionSurveyManagement })));
+const ClinicOperationsHub = lazyWithChunkRecovery(() => import('./components/ClinicOperationsHub').then(m => ({ default: m.ClinicOperationsHub })));
+const ClinicV2SettingsShell = lazyWithChunkRecovery(() => import('./components/ClinicV2SettingsShell').then(m => ({ default: m.ClinicV2SettingsShell })));
+const ClinicV2Inbox = lazyWithChunkRecovery(() => import('./components/ClinicV2Inbox').then(m => ({ default: m.ClinicV2Inbox })));
+const ClinicReportCenter = lazyWithChunkRecovery(() => import('./components/ClinicReportCenter').then(m => ({ default: m.ClinicReportCenter })));
+const DoctorScreen = lazyWithChunkRecovery(() => import('./components/DoctorScreen').then(m => ({ default: m.DoctorScreen })));
+const DentalChartScreen = lazyWithChunkRecovery(() => import('./specialty/DentalChartScreen').then(m => ({ default: m.DentalChartScreen })));
+const PhysioBodyScreen = lazyWithChunkRecovery(() => import('./specialty/PhysioBodyScreen').then(m => ({ default: m.PhysioBodyScreen })));
+const ObstetricsScreen = lazyWithChunkRecovery(() => import('./specialty/ObstetricsScreen').then(m => ({ default: m.ObstetricsScreen })));
+const DietitianScreen = lazyWithChunkRecovery(() => import('./specialty/DietitianScreen').then(m => ({ default: m.DietitianScreen })));
+const AppointmentPOS = lazyWithChunkRecovery(() => import('./components/AppointmentPOS').then(m => ({ default: m.AppointmentPOS })));
+
 import {
     canAccessBeautyTab,
     getLandingTabForBeautyAccess,
@@ -42,11 +53,6 @@ import {
 } from './clinicShellNavConfig';
 import { usePermission } from '../../shared/hooks/usePermission';
 import { useResponsive } from '../../hooks/useResponsive';
-import { DentalChartScreen } from './specialty/DentalChartScreen';
-import { PhysioBodyScreen } from './specialty/PhysioBodyScreen';
-import { ObstetricsScreen } from './specialty/ObstetricsScreen';
-import { DietitianScreen } from './specialty/DietitianScreen';
-import { AppointmentPOS } from './components/AppointmentPOS';
 import { LanguageSelectionModal } from '../system/LanguageSelectionModal';
 import { ClinicShellLanguageCluster } from './components/ClinicShellLanguageCluster';
 import {
@@ -57,8 +63,6 @@ import {
 } from './clinicShellV2';
 import { clinicFontPx, useClinicMenuFont, useClinicMenuPalette } from './clinicMenuPalette';
 import { CLINIC_V2_INBOX_TAB_ID, ClinicV2SideRail } from './components/ClinicV2SideRail';
-import { ClinicReportCenter } from './components/ClinicReportCenter';
-import { DoctorScreen } from './components/DoctorScreen';
 import { CLINIC_REPORT_CENTER_TAB, GENERAL_REPORTS_TAB } from '../../utils/clinicReportCenter';
 import { FirmSelector } from '../system/FirmSelector';
 import { useFirmaDonem } from '../../contexts/FirmaDonemContext';
@@ -803,6 +807,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
 
                 {/* Content — min-h-0 + overflow-y-auto so long pages (e.g. Hizmetler grid) can scroll inside the shell */}
                 <main className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+                    <Suspense fallback={<ClinicInnerSpinner />}>
                     {activeTab === 'dashboard' && (
                         <div className="h-full min-h-0">
                             <ClinicDashboard />
@@ -873,6 +878,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
                     {activeTab === 'physio_body' && <PhysioBodyScreen />}
                     {activeTab === 'obstetrics' && <ObstetricsScreen />}
                     {activeTab === 'dietitian' && <DietitianScreen />}
+                    </Suspense>
                 </main>
             </div>
 
@@ -887,12 +893,14 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
                     })}
                 >
                     <div style={{ flex: 1, minHeight: 0, minWidth: 0, width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                        <Suspense fallback={<ClinicInnerSpinner />}>
                         <AppointmentPOS
                             initialTab="products"
                             salesMode="products_only"
                             onSelectAppointment={() => { /* product_sales modunda in-progress paneli yok */ }}
                             onBack={() => setActiveTab('dashboard')}
                         />
+                        </Suspense>
                     </div>
                 </div>,
                 document.body

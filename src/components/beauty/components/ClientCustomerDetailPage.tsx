@@ -67,8 +67,12 @@ import type {
 import { formatMoneyAmount } from '../../../utils/formatMoney';
 import { beautyGenderLabelEn } from '../../../utils/beautyGenderLabel';
 import { beautySalePocketCollected, beautySaleRemainingCari } from '../../../utils/saleCollectedAmounts';
-import { fetchCurrentAccounts } from '../../../services/api/currentAccounts';
-import { ERP_SETTINGS, getAppDefaultCurrency } from '../../../services/postgres';
+import { getAppDefaultCurrency } from '../../../services/postgres';
+import {
+    overlayBeautyCustomerDetailBalance,
+    resolveBeautyCustomerDetailLedgerBalance,
+} from '../../../utils/beautyCustomerDetailLedgerBalance';
+import { sortBeautyCustomersByNameTr } from '../../../utils/beautyPosOpenLoad';
 import { toast } from 'sonner';
 import { usePermission } from '../../../shared/hooks/usePermission';
 import { assertBeautyAction } from '../../../shared/hooks/beautyActionGuard';
@@ -328,7 +332,11 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
     const [editing, setEditing] = useState<Partial<BeautyCustomer>>(EMPTY_FORM);
     const [isEdit, setIsEdit] = useState(false);
     const [saving, setSaving] = useState(false);
-    const [currentAccountCustomers, setCurrentAccountCustomers] = useState<BeautyCustomer[]>([]);
+    /**
+     * Açılan müşteri için cari liste overlay bakiyesi (fetchCurrentAccounts ile aynı defter sayısı).
+     * `null` = henüz çözülmedi veya tek müşteri sorgusu başarısız → snapshot `customers.balance`.
+     */
+    const [detailLedgerBalance, setDetailLedgerBalance] = useState<number | null>(null);
 
     const [customerPackages, setCustomerPackages] = useState<BeautyPackagePurchase[]>([]);
     const [showPkgModal, setShowPkgModal] = useState(false);
@@ -379,49 +387,48 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
                 await repairCariLedgerConsistency().catch(() => undefined);
                 await loadCustomers();
                 setCustomersCatalogLoading(false);
-                const accounts = await fetchCurrentAccounts(ERP_SETTINGS.firmNr, 'MUSTERI');
-                setCurrentAccountCustomers(
-                    accounts
-                        .filter(a => a.tip === 'MUSTERI' || a.tip === 'HER_IKISI')
-                        .map(
-                            a =>
-                                ({
-                                    id: a.id,
-                                    code: a.kod,
-                                    name: a.unvan,
-                                    phone: a.telefon,
-                                    email: a.email,
-                                    address: a.adres,
-                                    is_active: a.aktif,
-                                    balance: a.bakiye,
-                                    created_at: a.created_at,
-                                }) as BeautyCustomer,
-                        ),
-                );
             } catch (e) {
-                logger.error('ClientCustomerDetailPage', 'fetchCurrentAccounts failed', e);
+                logger.error('ClientCustomerDetailPage', 'loadCustomers failed', e);
             } finally {
                 setCustomersCatalogLoading(false);
-                setErpAccountsLoaded(true);
             }
         })();
     }, [loadCustomers]);
 
-    const mergedCustomers = useMemo(() => {
-        const map = new Map<string, BeautyCustomer>();
-        for (const c of customers) map.set(c.id, c);
-        for (const c of currentAccountCustomers) {
-            const existing = map.get(c.id);
-            if (existing) {
-                map.set(c.id, { ...existing, balance: c.balance });
-            } else {
-                map.set(c.id, c);
+    useEffect(() => {
+        let cancelled = false;
+        setDetailLedgerBalance(null);
+        void (async () => {
+            const opened = customers.find((c) => c.id === customerId);
+            const ledger = await resolveBeautyCustomerDetailLedgerBalance(
+                customerId,
+                opened?.name,
+            );
+            if (!cancelled) {
+                setDetailLedgerBalance(ledger);
+                setErpAccountsLoaded(true);
             }
-        }
-        return Array.from(map.values()).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'tr'));
-    }, [customers, currentAccountCustomers]);
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [customerId, customers]);
 
-    const selected = useMemo(() => mergedCustomers.find(c => c.id === customerId) ?? null, [mergedCustomers, customerId]);
+    const mergedCustomers = useMemo(
+        () => sortBeautyCustomersByNameTr(customers),
+        [customers],
+    );
+
+    const selected = useMemo(() => {
+        const row = mergedCustomers.find(c => c.id === customerId) ?? null;
+        if (!row) return null;
+        // Overlay bakiyesi: cari liste `fetchCurrentAccounts` ile aynı defter sayısı.
+        // Formül değişmez: customerEffectiveBalance({ balance, pendingDeposit }).
+        return {
+            ...row,
+            balance: overlayBeautyCustomerDetailBalance(row.balance, detailLedgerBalance),
+        };
+    }, [mergedCustomers, customerId, detailLedgerBalance]);
 
     const profileQueryOpts: BeautyCustomerProfileQueryOpts = useMemo(
         () => ({
@@ -1258,12 +1265,13 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
                 }),
                 0,
             ),
-            // 10.10.2026 — Müşteri Detay bakiyesi artık profildeki (snapshot)
-            // değerden alınır. `customers.balance` henüz hizmet verilmemiş
-            // rezervasyon avansını içermez; bu yüzden `effectiveBalance =
-            // balance + pendingDeposit` ile Cari Hesap Özeti / Müşteri
-            // Yönetimi ile aynı semantik korunur. ROZA (-10k bakiye + 10k
-            // avans) → 0; ARA (-5k + 5k) → 0; avanssız müşteri etkilenmez.
+            // 10.10.2026 — Müşteri Detay bakiyesi `selected.balance` üzerinden
+            // gider. Açılışta tüm firma `fetchCurrentAccounts` (50k) yok;
+            // yalnız açılan müşteri için cari liste overlay'i ile aynı defter
+            // sayısı (`resolveBeautyCustomerDetailLedgerBalance`) yazılır.
+            // Tek müşteri sorgusu başarısızsa kart snapshot (`customers.balance`).
+            // `customers.balance` henüz hizmet verilmemiş rezervasyon avansını
+            // içermez; `effectiveBalance = balance + pendingDeposit` korunur.
             effectiveBalance: customerEffectiveBalance({
                 balance: (selected as { balance?: number | string | null } | null)?.balance,
                 pendingDeposit: depositForTotal,
@@ -2252,6 +2260,9 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
                                             /**
                                              * 10.10.2026 — Kullanıcı isteği: bakiye profildeki
                                              * (`selected.balance`) değerden alınmalı.
+                                             * Açılışta firma geneli 50k cari listesi çekilmez;
+                                             * `selected.balance` tek müşteri defter overlay'i
+                                             * (eski fetchCurrentAccounts overlay sayısı) ile gelir.
                                              * `customers.balance` henüz hizmet verilmemiş
                                              * rezervasyon avansını içermez; `effectiveBalance =
                                              * balance + pendingDeposit` (pure fonksiyon) ile Cari

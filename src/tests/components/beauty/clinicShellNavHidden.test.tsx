@@ -102,7 +102,7 @@ describe('Klinik kabuk menüsü Leads, Klinik operasyon ve Hizmet reçetelerini 
         expect(roleForm).toContain('data-testid="role-form-scroll"');
     });
 
-    it.each(ROLES)('klasik menü $name rolünde bu üç etiketi göstermez ve panele düşer', (role) => {
+    it.each(ROLES)('klasik menü $name rolünde bu üç etiketi göstermez ve panele düşer', async (role) => {
         navRole.name = role.name;
         navRole.id = role.id;
         localStorage.setItem('retailex_clinic_erp_specialty_001', 'beauty_default');
@@ -117,7 +117,7 @@ describe('Klinik kabuk menüsü Leads, Klinik operasyon ve Hizmet reçetelerini 
         localStorage.setItem('retailex_clinic_erp_specialty_001', 'dental');
         const dental = mountShell();
         expectLabelsAbsent(screen.getByTestId('clinic-classic-nav'));
-        expect(screen.getByTestId('dental-chart-stub')).toBeTruthy();
+        expect(await screen.findByTestId('dental-chart-stub')).toBeTruthy();
         expect(screen.queryByText('Leads & CRM')).toBeNull();
         expect(screen.queryByText('Klinik operasyon')).toBeNull();
         expect(screen.queryByText('Hizmet reçeteleri')).toBeNull();

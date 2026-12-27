@@ -69,8 +69,6 @@ import {
 } from '../../../utils/restaurantReceiptPrint';
 import { getReceiptSettings, invalidateReceiptSettingsCache, type ReceiptSettings } from '../../../services/receiptSettingsService';
 import { resolveProductNameForReceipt } from '../../../utils/receiptProductName';
-import { fetchCurrentAccounts } from '../../../services/api/currentAccounts';
-import { ERP_SETTINGS } from '../../../services/postgres';
 import { toast } from 'sonner';
 import { RetailExFlatModal } from '../../shared/RetailExFlatModal';
 import { beautyAppointmentDateKey, formatLocalYmd } from '../../../utils/dateLocal';
@@ -100,6 +98,10 @@ import {
     type AppointmentMoneyLine,
 } from '../../../utils/appointmentFormReservation';
 import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisibility';
+import {
+    shouldSkipBeautyPosProductCatalogLoad,
+    sortBeautyCustomersByNameTr,
+} from '../../../utils/beautyPosOpenLoad';
 import { safeInvoke } from '../../../utils/env';
 import { splitProportionalLineDiscount } from '../../../utils/beautySaleLineDiscount';
 import { buildAppointmentPesinatliContext } from '../../../utils/posPesinatli';
@@ -609,7 +611,6 @@ export function AppointmentPOS({
     const [heardFromOptions, setHeardFromOptions] = useState<string[]>([]);
     const [heardFromDraft, setHeardFromDraft] = useState('');
     const [savingCust, setSavingCust] = useState(false);
-    const [currentAccountCustomers, setCurrentAccountCustomers] = useState<BeautyCustomer[]>([]);
     /** Yeni eklenen hizmet satırlarına otomatik atanır; randevu için zorunlu. */
     const [defaultSpecialistId, setDefaultSpecialistId] = useState('');
     const [bookingBlockModal, setBookingBlockModal] = useState<BookingBlockModalState>({
@@ -838,30 +839,11 @@ export function AppointmentPOS({
 
     useEffect(() => {
         loadServices(); loadPackages(); loadSpecialists();
-        loadCustomers(); loadDevices();
-        void loadProducts(true);
-        void (async () => {
-            try {
-                const accounts = await fetchCurrentAccounts(ERP_SETTINGS.firmNr, 'MUSTERI');
-                setCurrentAccountCustomers(
-                    accounts
-                        .filter(a => a.tip === 'MUSTERI' || a.tip === 'HER_IKISI')
-                        .map(a => ({
-                            id: a.id,
-                            code: a.kod,
-                            name: a.unvan,
-                            phone: a.telefon,
-                            email: a.email,
-                            address: a.adres,
-                            is_active: a.aktif,
-                            balance: a.bakiye,
-                            created_at: a.created_at,
-                        } as BeautyCustomer))
-                );
-            } catch (e) {
-                logger.error('AppointmentPOS', 'fetchCurrentAccounts failed', e);
-            }
-        })();
+        loadCustomers({ includeAppointmentStats: false }); loadDevices();
+        // Ürün sekmesi / products_only katalog ister; store doluysa getAll atlanır.
+        if (!shouldSkipBeautyPosProductCatalogLoad(useProductStore.getState().products.length)) {
+            void loadProducts(true);
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps -- mount sync
     }, []);
 
@@ -1134,19 +1116,10 @@ export function AppointmentPOS({
         });
     }, [retailProducts, category, svcQ, existingAppointment?.id]);
 
-    const mergedCustomers = useMemo(() => {
-        const map = new Map<string, BeautyCustomer>();
-        for (const c of customers) map.set(c.id, c);
-        for (const c of currentAccountCustomers) {
-            const existing = map.get(c.id);
-            if (existing) {
-                map.set(c.id, { ...existing, balance: c.balance });
-            } else {
-                map.set(c.id, c);
-            }
-        }
-        return Array.from(map.values()).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'tr'));
-    }, [customers, currentAccountCustomers]);
+    const mergedCustomers = useMemo(
+        () => sortBeautyCustomersByNameTr(customers),
+        [customers],
+    );
 
     /** Hizmet+tarih / hatırlatma panosundan müşteri ön seçimi */
     useEffect(() => {
@@ -1438,21 +1411,7 @@ export function AppointmentPOS({
                 customer_tier: newCust.customer_tier === 'vip' ? 'vip' : 'normal',
                 is_active: true,
             });
-            await loadCustomers();
-            const accounts = await fetchCurrentAccounts(ERP_SETTINGS.firmNr, 'MUSTERI');
-            setCurrentAccountCustomers(
-                accounts.map(a => ({
-                    id: a.id,
-                    code: a.kod,
-                    name: a.unvan,
-                    phone: a.telefon,
-                    email: a.email,
-                    address: a.adres,
-                    is_active: a.aktif,
-                    balance: a.bakiye,
-                    created_at: a.created_at,
-                } as BeautyCustomer))
-            );
+            await loadCustomers({ force: true, includeAppointmentStats: false });
             const created = {
                 id,
                 name: newCust.name.trim(),
