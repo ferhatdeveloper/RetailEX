@@ -48,6 +48,11 @@ import { formatLocalYmd } from '../../../utils/dateLocal';
 import { BeautyFeedbackSurveyModal } from './BeautyFeedbackSurveyModal';
 import { usePermission } from '../../../shared/hooks/usePermission';
 import { InlineLanguageSwitcher } from '../../shared/InlineLanguageSwitcher';
+import {
+    getRuntimeReportMenuParams,
+    subscribeReportMenuParams,
+} from '../../../services/reportMenuParamsService';
+import { isBeautySurveyReportVisible } from '../../../utils/beautySurveyReportVisibility';
 
 const LANGS: SatisfactionLangCode[] = ['tr', 'en', 'ar', 'ku'];
 
@@ -74,6 +79,26 @@ export function SatisfactionSurveyManagement({
         !isSurveyOperatorOnly && (canCreateSurvey || canUpdateSurvey || canDeleteSurvey);
     const canExecuteSurvey =
         hasPermission('beauty.surveys', 'EXECUTE') || hasPermission('beauty.surveys', 'READ');
+    const [surveyReportVisible, setSurveyReportVisible] = useState(() =>
+        isBeautySurveyReportVisible(
+            'beauty-survey-report',
+            getRuntimeReportMenuParams(),
+            canExecuteSurvey,
+        ),
+    );
+    useEffect(() => {
+        const sync = () => {
+            setSurveyReportVisible(
+                isBeautySurveyReportVisible(
+                    'beauty-survey-report',
+                    getRuntimeReportMenuParams(),
+                    canExecuteSurvey,
+                ),
+            );
+        };
+        sync();
+        return subscribeReportMenuParams(sync);
+    }, [canExecuteSurvey]);
     const dateLocale = tm('localeCode');
     const [surveys, setSurveys] = useState<BeautySatisfactionSurvey[]>([]);
     const [loading, setLoading] = useState(true);
@@ -384,6 +409,7 @@ export function SatisfactionSurveyManagement({
                         <Space size={12} wrap>
                             <InlineLanguageSwitcher />
                             {onOpenSurveyReport &&
+                            surveyReportVisible &&
                             (hasPermission('beauty.surveys', 'READ') ||
                                 hasPermission('beauty.surveys', 'EXECUTE') ||
                                 hasPermission('beauty.surveys', 'CREATE')) && (

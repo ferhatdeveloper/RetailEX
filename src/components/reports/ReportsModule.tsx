@@ -282,6 +282,11 @@ import {
   subscribeReportMenuParams,
   type ReportMenuParams,
 } from '../../services/reportMenuParamsService';
+import {
+  canAccessBeautySurveyScreens,
+  isBeautySurveyReportTab,
+  isBeautySurveyReportVisible,
+} from '../../utils/beautySurveyReportVisibility';
 import { reservationPendingForRange } from '../../utils/reportReservationPending';
 import { recordedCustomerName } from '../../utils/recordedCustomerName';
 import {
@@ -1170,17 +1175,15 @@ const BEAUTY_ONLY_REPORT_KEYS = new Set<string>([
 
 const ALWAYS_VISIBLE_BEAUTY_REPORTS = new Set([
   'beauty-overdue-uncalled-report',
-  'beauty-survey-report',
-  'beauty-survey-trend-report',
   'beauty-inactive-customers-report',
   'beauty-appointment-detail-report',
-  'beauty-survey-staff-report',
-  'beauty-survey-service-report',
-  'beauty-survey-nps-report',
-  'beauty-survey-comments-report',
 ]);
 
-function beautyReportMenuItems(tm: (key: string) => string, reportMenuParams: ReportMenuParams) {
+function beautyReportMenuItems(
+  tm: (key: string) => string,
+  reportMenuParams: ReportMenuParams,
+  canAccessSurveys: boolean,
+) {
   return [
     { key: 'beauty-service-report', label: tm('beautyServiceBreakdownReport'), icon: <DeploymentUnitOutlined /> },
     { key: 'beauty-appointment-report', label: tm('beautyAppointmentReport'), icon: <Calendar className="w-4 h-4" /> },
@@ -1198,7 +1201,12 @@ function beautyReportMenuItems(tm: (key: string) => string, reportMenuParams: Re
     { key: 'beauty-survey-service-report', label: tm('bSurveyServiceReportMenu'), icon: <Scissors className="w-4 h-4" /> },
     { key: 'beauty-survey-nps-report', label: tm('bSurveyNpsReportMenu'), icon: <ThumbsUp className="w-4 h-4" /> },
     { key: 'beauty-survey-comments-report', label: tm('bSurveyCommentsReportMenu'), icon: <MessageSquare className="w-4 h-4" /> },
-  ].filter((item) => ALWAYS_VISIBLE_BEAUTY_REPORTS.has(item.key) || !isReportTabHiddenByParams(item.key, reportMenuParams));
+  ].filter((item) => {
+    if (isBeautySurveyReportTab(item.key)) {
+      return isBeautySurveyReportVisible(item.key, reportMenuParams, canAccessSurveys);
+    }
+    return ALWAYS_VISIBLE_BEAUTY_REPORTS.has(item.key) || !isReportTabHiddenByParams(item.key, reportMenuParams);
+  });
 }
 
 function resolveInitialReportTab(
@@ -1340,6 +1348,7 @@ export function ReportsModule({
   }, [tm]);
   const { hasPermission } = usePermission();
   const canDeleteErpSale = hasPermission('sales-invoices', 'DELETE');
+  const canAccessSurveys = canAccessBeautySurveyScreens(hasPermission);
 
   const { selectedFirm, selectedPeriod } = useFirmaDonem();
   /** Defter tutarı — firma ana para (IQD); raporlama USD yok, kur çevrimi yok. */
@@ -2134,6 +2143,13 @@ export function ReportsModule({
   }, []);
 
   useEffect(() => {
+    if (
+      isBeautySurveyReportTab(selectedTab)
+      && !isBeautySurveyReportVisible(selectedTab, reportMenuParams, canAccessSurveys)
+    ) {
+      setSelectedTab(businessType === 'beauty' ? 'beauty-service-report' : 'daily');
+      return;
+    }
     // initialReportTab ile açılan sekmeleri koruyoruz (örn. anket sonuç raporu butonu)
     if (initialReportTab && selectedTab === initialReportTab) {
       return;
@@ -2148,7 +2164,7 @@ export function ReportsModule({
     ) {
       setSelectedTab(businessType === 'beauty' ? 'beauty-service-report' : 'daily');
     }
-  }, [selectedTab, reportMenuParams, businessType, initialReportTab]);
+  }, [selectedTab, reportMenuParams, businessType, initialReportTab, canAccessSurveys]);
 
   const reloadBeautyServiceReport = useCallback((): Promise<void> => {
     const isServiceReportTab = selectedTab === 'beauty-service-report';
@@ -7273,7 +7289,7 @@ export function ReportsModule({
                   key: 'grp-beauty-reports',
                   label: tm('bBeautyReportsMenu'),
                   type: 'group',
-                  children: beautyReportMenuItems(tm, reportMenuParams),
+                  children: beautyReportMenuItems(tm, reportMenuParams, canAccessSurveys),
                 },
               ]
             : []),
@@ -7313,7 +7329,7 @@ export function ReportsModule({
   const isBeautyCommissionReportTab = selectedTab === 'beauty-commission-report';
   const isBeautyDepositPrePaymentReportTab = selectedTab === 'beauty-deposit-prepayment-report';
   const isBeautyStaffTreatmentReportTab = selectedTab === 'beauty-staff-treatment-report';
-  const isBeautySurveyReportTab = selectedTab === 'beauty-survey-report';
+  const isBeautySurveyResultsReportTab = selectedTab === 'beauty-survey-report';
   const isBeautySurveyTrendReportTab = selectedTab === 'beauty-survey-trend-report';
   const isBeautySurveyStaffReportTab = selectedTab === 'beauty-survey-staff-report';
   const isBeautySurveyServiceReportTab = selectedTab === 'beauty-survey-service-report';
@@ -7323,7 +7339,7 @@ export function ReportsModule({
   const isBeautyInactiveCustomersReportTab = selectedTab === 'beauty-inactive-customers-report';
   const isBeautyAppointmentDetailReportTab = selectedTab === 'beauty-appointment-detail-report';
   const isAnyBeautySurveyReportTab =
-    isBeautySurveyReportTab ||
+    isBeautySurveyResultsReportTab ||
     isBeautySurveyTrendReportTab ||
     isBeautySurveyStaffReportTab ||
     isBeautySurveyServiceReportTab ||
@@ -10851,7 +10867,7 @@ export function ReportsModule({
               <AppointmentDetailReport />
             )}
 
-            {isBeautySurveyReportTab && (
+            {isBeautySurveyResultsReportTab && (
               <SurveyResultsReport {...beautySurveyEmbed} />
             )}
 

@@ -123,6 +123,48 @@ describe('güzellik menü yetkileri', () => {
     expect(expanded.some((p) => p.module === 'beauty.surveys')).toBe(false);
   });
 
+  it('yönetici rolünde kapalı anket yetkisi menüyü açmaz; diğer ekranlar açık kalır', () => {
+    const admin = role({
+      id: 'admin',
+      name: 'admin',
+      permissions: [
+        { module: 'beauty', actions: ['READ'] },
+        { module: 'beauty.calendar', actions: ['READ'] },
+        { module: 'beauty.services', actions: ['READ'] },
+      ],
+    });
+    expect(hasPermission([admin], 'beauty.calendar', 'READ')).toBe(true);
+    expect(hasPermission([admin], 'beauty.surveys', 'READ')).toBe(false);
+    expect(hasPermission([admin], 'beauty.surveys', 'EXECUTE')).toBe(false);
+    expect(hasBeautyModuleAction([admin], 'beauty.surveys', 'CREATE')).toBe(false);
+    const hp = (module: string, action?: string) => hasPermission([admin], module, action || 'READ');
+    expect(canAccessBeautyTab(hp, 'calendar', { id: 'admin', name: 'admin' })).toBe(true);
+    expect(canAccessBeautyTab(hp, 'surveys', { id: 'admin', name: 'admin' })).toBe(false);
+  });
+
+  it('yönetici rolünde işaretli anket yetkisi menüyü açar', () => {
+    const admin = role({
+      id: 'admin',
+      name: 'ADMIN',
+      permissions: [
+        { module: 'beauty.surveys', actions: ['READ', 'EXECUTE'] },
+      ],
+    });
+    expect(hasPermission([admin], 'beauty.surveys', 'READ')).toBe(true);
+    expect(hasPermission([admin], 'dashboard', 'READ')).toBe(true);
+    const hp = (module: string, action?: string) => hasPermission([admin], module, action || 'READ');
+    expect(canAccessBeautyTab(hp, 'surveys', { id: 'admin', name: 'ADMIN' })).toBe(true);
+  });
+
+  it('yönetici joker yetkisi anketi açık tutar', () => {
+    const admin = role({
+      id: 'admin',
+      name: 'Sistem Yöneticisi',
+      permissions: [{ module: '*', actions: ['CREATE', 'READ', 'UPDATE', 'DELETE', 'EXECUTE'] }],
+    });
+    expect(hasPermission([admin], 'beauty.surveys', 'READ')).toBe(true);
+  });
+
   it('granüler rolde kayıtlı düzenleme ve silme işlemleri çalışır', () => {
     const granular = role({
       id: 'randevu',

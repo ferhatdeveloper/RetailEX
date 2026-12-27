@@ -2,7 +2,7 @@
 import { useCallback, useMemo } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { DISCOUNT_LIMITS, USER_ROLES } from '../../core/config/constants';
-import { hasBeautyModuleAction } from '../../services/rbacService';
+import { adminIdentityBypassesModule, hasBeautyModuleAction } from '../../services/rbacService';
 
 export const usePermission = () => {
   const { user, hasPermission: contextHasPermission } = useAuth();
@@ -13,8 +13,11 @@ export const usePermission = () => {
    * Granüler: hasPermission('pos.discount') → önce tam modül id, sonra üst pos EXECUTE.
    */
   const hasPermission = useCallback((moduleOrCode: string, action?: string): boolean => {
-    // Admin bypass
-    if (user?.roles?.some(r => r.id === 'admin' || r.name?.toLowerCase() === 'admin')) {
+    // Admin bypass — memnuniyet anketi kayıtlı rol yetkisine bağlı kalır
+    if (
+      user?.roles?.some(r => r.id === 'admin' || r.name?.toLowerCase() === 'admin')
+      && adminIdentityBypassesModule(moduleOrCode)
+    ) {
       return true;
     }
 
@@ -36,7 +39,10 @@ export const usePermission = () => {
   }, [user, contextHasPermission]);
 
   const hasBeautyAction = useCallback((module: string, action: string): boolean => {
-    if (user?.roles?.some(r => r.id === 'admin' || r.name?.toLowerCase() === 'admin')) {
+    if (
+      user?.roles?.some(r => r.id === 'admin' || r.name?.toLowerCase() === 'admin')
+      && adminIdentityBypassesModule(module)
+    ) {
       return true;
     }
     return hasBeautyModuleAction(user?.roles || [], module, action);

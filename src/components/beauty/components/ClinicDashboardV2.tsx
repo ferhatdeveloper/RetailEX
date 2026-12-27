@@ -19,6 +19,8 @@ import {
     writeClinicV2CrmPanel,
     writeClinicV2SurveyPanel,
 } from '../clinicShellV2';
+import { usePermission } from '../../../shared/hooks/usePermission';
+import { canAccessBeautySurveyScreens } from '../../../utils/beautySurveyReportVisibility';
 
 type Props = {
     /** Bugünün tahsilatı. Formül bu bileşende yeniden hesaplanmaz. */
@@ -95,6 +97,8 @@ export function ClinicDashboardV2({
     todayStr,
 }: Props) {
     const { tm } = useLanguage();
+    const { hasPermission } = usePermission();
+    const canSurvey = canAccessBeautySurveyScreens(hasPermission);
     const customers = useBeautyStore((s) => s.customers);
     const loadCustomers = useBeautyStore((s) => s.loadCustomers);
     const [dayOffset, setDayOffset] = useState(0);
@@ -246,15 +250,17 @@ export function ClinicDashboardV2({
                         <GhostButton label={tm('bClinicV2OpenCalendar')} onClick={() => openTab('calendar')} />
                         <GhostButton label={tm('bClinicV2OpenClients')} onClick={() => openTab('clients')} />
                         <GhostButton label={tm('bClinicV2OpenServices')} onClick={() => openTab('services')} />
-                        <GhostButton
-                            label={tm('bClinicV2SurveyToggle')}
-                            pressed={surveyOn}
-                            onClick={() => {
-                                const next = !surveyOn;
-                                setSurveyOn(next);
-                                writeClinicV2SurveyPanel(next);
-                            }}
-                        />
+                        {canSurvey ? (
+                            <GhostButton
+                                label={tm('bClinicV2SurveyToggle')}
+                                pressed={surveyOn}
+                                onClick={() => {
+                                    const next = !surveyOn;
+                                    setSurveyOn(next);
+                                    writeClinicV2SurveyPanel(next);
+                                }}
+                            />
+                        ) : null}
                         {crmMenu ? (
                             <GhostButton
                                 label={tm('bClinicV2CrmToggle')}
@@ -379,7 +385,7 @@ export function ClinicDashboardV2({
                                 ))}
                             </div>
                         )}
-                        {surveyOn ? (
+                        {canSurvey && surveyOn ? (
                             <aside className="border-t px-3 py-2 text-xs" style={{ borderColor: LINE }}>
                                 <div className="font-extrabold">{tm('bClinicV2SurveyToggle')}</div>
                                 {selectedVisible.filter((a) => String(a.status) === 'completed').length === 0 ? (

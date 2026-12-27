@@ -219,6 +219,18 @@ export const SYSTEM_ROLES: Role[] = [
 
 // ===== PERMISSION CHECKING FUNCTIONS =====
 
+function rolesHaveAdminIdentity(userRoles: Role[]): boolean {
+  return userRoles.some((role) => role.id === 'admin' || role.name?.toLowerCase() === 'admin');
+}
+
+/**
+ * Yönetici kimliği çoğu modülde tüm işlemleri açar.
+ * Memnuniyet anketi (`beauty.surveys`) kayıtlı rol yetkisine bakılır; kasiyerdeki gibi kapatılabilir.
+ */
+export function adminIdentityBypassesModule(module: ModuleId | string): boolean {
+  return !isBeautySurveyPermission(String(module || ''));
+}
+
 /**
  * Check if user has permission for an action on a module
  */
@@ -227,8 +239,8 @@ export function hasPermission(
   module: ModuleId,
   action: PermissionAction | string
 ): boolean {
-  // Admin has all permissions
-  if (userRoles.some(role => role.id === 'admin' || role.name?.toLowerCase() === 'admin')) {
+  // Admin has all permissions except memnuniyet anketi — o satır menü ağacındaki işarete bağlıdır
+  if (rolesHaveAdminIdentity(userRoles) && adminIdentityBypassesModule(module)) {
     return true;
   }
 
@@ -627,6 +639,7 @@ export function validateRolePermissions(permissions: Permission[]): {
 export default {
   SYSTEM_ROLES,
   hasPermission,
+  adminIdentityBypassesModule,
   hasBeautyModuleAction,
   getUserPermissions,
   canPerformAction,

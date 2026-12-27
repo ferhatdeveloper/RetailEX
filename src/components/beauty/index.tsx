@@ -829,7 +829,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
                     {activeTab === 'service_recipes' && <ServiceRecipeManagement />}
                     {activeTab === 'staff' && <StaffManagement />}
                     {activeTab === 'devices' && <DeviceManagement />}
-                    {activeTab === 'surveys' && (
+                    {activeTab === 'surveys' && canAccessBeautyTab(hasPermission, 'surveys', beautyRoleHint) && (
                         <SatisfactionSurveyManagement
                             onOpenSurveyReport={() => {
                                 setReportInitialTab('beauty-survey-report');

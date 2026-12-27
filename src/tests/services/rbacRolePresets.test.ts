@@ -68,6 +68,13 @@ describe('kasiyer hazır rolü', () => {
     const admin = role({ id: 'admin', name: 'admin', permissions: adminPermissionPreset() });
     expect(hasPermission([admin], SURVEY_PERMISSION_MODULE, 'DELETE')).toBe(true);
 
+    const adminWithoutSurvey = role({
+      id: 'admin',
+      name: 'admin',
+      permissions: [{ module: 'beauty.calendar', actions: ['READ'] }],
+    });
+    expect(hasPermission([adminWithoutSurvey], SURVEY_PERMISSION_MODULE, 'READ')).toBe(false);
+
     const operator = role({ id: 'anket', name: 'anket', permissions: survey });
     expect(hasPermission([operator], SURVEY_PERMISSION_MODULE, 'EXECUTE')).toBe(true);
     expect(hasPermission([operator], SURVEY_PERMISSION_MODULE, 'DELETE')).toBe(false);
