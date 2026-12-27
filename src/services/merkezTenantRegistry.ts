@@ -526,6 +526,9 @@ export function tenantRowToAppConfigPatch(
     merkez_display_name: row.display_name,
   };
 
+  const licenseExpiry = String(row.license_expiry ?? '').trim();
+  if (licenseExpiry) patch.license_expiry = licenseExpiry.slice(0, 10);
+
   const logoRestUrl = (row.logo_rest_api_url || '').trim();
   if (logoRestUrl) patch.logo_rest_api_url = normalizeLogoRestBaseUrl(logoRestUrl);
 
@@ -838,6 +841,9 @@ export async function refreshLogoErpFromMerkezTenant(): Promise<{
 
     const logoDb = String(row.logo_db ?? '').trim();
     if (logoDb) logoOnly.logo_db = logoDb;
+
+    const licenseExpiry = String(row.license_expiry ?? '').trim();
+    if (licenseExpiry) logoOnly.license_expiry = licenseExpiry.slice(0, 10);
 
     const merged: Record<string, unknown> = { ...prev, ...logoOnly };
 

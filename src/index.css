@@ -657,6 +657,31 @@
     background: rgba(255, 255, 255, 0.1);
   }
 
+  /* Gün tahtası: yatay ve dikey kaydırma çubuğu görünür alanda kalır */
+  .beauty-board-scroll {
+    scrollbar-width: auto;
+    scrollbar-color: #64748b #e2e8f0;
+  }
+
+  .beauty-board-scroll::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  .beauty-board-scroll::-webkit-scrollbar-track {
+    background: #e2e8f0;
+  }
+
+  .beauty-board-scroll::-webkit-scrollbar-thumb {
+    background: #64748b;
+    border-radius: 8px;
+    border: 2px solid #e2e8f0;
+  }
+
+  .beauty-board-scroll::-webkit-scrollbar-thumb:hover {
+    background: #475569;
+  }
+
   /* Grid kolon menüsü / huni filtresi — belirgin, her zaman görünür scrollbar */
   .panel-menu-scroll {
     overflow-y: scroll;

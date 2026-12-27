@@ -17342,6 +17342,36 @@ const shareSlotsStudioTranslations = {
     ar: 'تعذر إنشاء الصورة.',
     ku: 'وێنە دروست نەکرا.',
   },
+  firmLicenseCountdownDays: {
+    tr: 'Lisans sürenizin bitmesine {n} gün kaldı',
+    en: '{n} days left until the license expires',
+    ar: 'متبقٍ {n} يوماً على انتهاء الترخيص',
+    ku: '{n} ڕۆژ ماوە بۆ بەسەرچوونی مۆڵەت',
+  },
+  firmLicenseCountdownOneDay: {
+    tr: 'Lisans sürenizin bitmesine 1 gün kaldı',
+    en: '1 day left until the license expires',
+    ar: 'متبقٍ يوم واحد على انتهاء الترخيص',
+    ku: '١ ڕۆژ ماوە بۆ بەسەرچوونی مۆڵەت',
+  },
+  firmLicenseCountdownToday: {
+    tr: 'Lisans süreniz bugün sona eriyor',
+    en: 'The license expires today',
+    ar: 'ينتهي الترخيص اليوم',
+    ku: 'مۆڵەت ئەمڕۆ بەسەردەچێت',
+  },
+  firmLicenseCountdownExpired: {
+    tr: 'Lisans süresi doldu',
+    en: 'The license has expired',
+    ar: 'انتهت صلاحية الترخيص',
+    ku: 'ماوەی مۆڵەت بەسەرچووە',
+  },
+  firmLicenseCountdownAria: {
+    tr: 'Lisans bitişine {n} gün kaldı',
+    en: '{n} days remaining until license expiry',
+    ar: 'متبقٍ {n} يوماً حتى انتهاء الترخيص',
+    ku: '{n} ڕۆژ ماوە تا بەسەرچوونی مۆڵەت',
+  },
 };
 
 Object.assign(moduleTranslations, rbacUiTranslations);

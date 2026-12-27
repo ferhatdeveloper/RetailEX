@@ -11,11 +11,18 @@ import {
     suggestQueuePrefillTime,
 } from '../../../utils/beautyQueueOrder';
 import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisibility';
-import { beautyBoardPaintDurationMin } from '../../../utils/beautyScheduleGrid';
+import {
+    beautyBoardMaxOverlapCols,
+    beautyBoardOverlapLaneMinWidth,
+    beautyBoardPaintedInterval,
+    beautyBoardUniformLaneBox,
+    beautyBoardUniformLaneCount,
+} from '../../../utils/beautyScheduleGrid';
 import { useBeautyTimeFormat } from '../../../hooks/useBeautyTimeFormat';
 import { formatBeautyMinutes } from '../../../utils/beautyTimeFormat';
+import { BeautyBoardScroll } from './BeautyBoardScroll';
 
-const DEFAULT_PX_PER_HOUR = 56;
+const DEFAULT_PX_PER_HOUR = 68;
 
 function parseTimeToMinutes(t: string | undefined): number | null {
     if (!t || !t.trim()) return null;
@@ -132,13 +139,9 @@ export function DaySchedulerGrid({
         for (const apt of dayApts) {
             const raw = parseTimeToMinutes(apt.appointment_time ?? apt.time ?? undefined);
             if (raw === null) continue;
-            const dur = beautyBoardPaintDurationMin(apt.duration || 30, 15);
-            let s = raw;
-            let e = s + dur;
-            if (e <= startMin || s >= endMin) continue;
-            s = Math.max(s, startMin);
-            e = Math.min(e, endMin);
-            items.push({ apt, start: s, end: e });
+            const painted = beautyBoardPaintedInterval(raw, apt.duration || 30, startMin, endMin, 15);
+            if (!painted) continue;
+            items.push({ apt, start: painted.start, end: painted.end });
         }
 
         const assign = new Map<string, { col: number; cols: number }>();
@@ -154,6 +157,10 @@ export function DaySchedulerGrid({
         for (let i = dayStartHour; i <= dayEndHour; i++) h.push(i);
         return h;
     }, [dayStartHour, dayEndHour]);
+
+    const timeAxisWidth = pxPerHour < 50 ? 44 : 52;
+    const overlapCols = beautyBoardUniformLaneCount(beautyBoardMaxOverlapCols(layout.assign));
+    const boardMinWidth = beautyBoardOverlapLaneMinWidth(overlapCols);
 
     const handleGridClick = (e: React.MouseEvent<HTMLDivElement>) => {
         if (!onEmptySlotClick) return;
@@ -227,45 +234,42 @@ export function DaySchedulerGrid({
         <div
             style={{
                 width: '100%',
-                maxWidth: 900,
+                height: '100%',
+                minHeight: 0,
                 margin: '0 auto',
                 background: CLINIC.surface,
                 border: `1px solid ${CLINIC.border}`,
                 borderRadius: 10,
                 overflow: 'hidden',
                 boxShadow: CLINIC.shadowSm,
+                display: 'flex',
+                flexDirection: 'column',
             }}
         >
-            <div style={{ display: 'flex', minHeight: totalHeight + 24 }}>
-                <div
-                    style={{
-                        width: pxPerHour < 50 ? 44 : 52,
-                        flexShrink: 0,
-                        borderRight: `1px solid ${CLINIC.border}`,
-                        background: CLINIC.surfaceMuted,
-                    }}
-                >
-                    {hours.slice(0, -1).map(h => (
-                        <div
-                            key={h}
-                            style={{
-                                height: pxPerHour,
-                                paddingRight: 8,
-                                paddingTop: 4,
-                                textAlign: 'right',
-                                fontSize: 11,
-                                fontWeight: 700,
-                                color: CLINIC.textMuted,
-                                fontFamily: 'ui-monospace, monospace',
-                                borderBottom: `1px solid ${CLINIC.gridLine}`,
-                                boxSizing: 'border-box',
-                            }}
-                        >
-                            {formatBeautyMinutes(h * 60, timeFormat)}
-                        </div>
-                    ))}
-                </div>
-                <div style={{ flex: 1, position: 'relative', minHeight: totalHeight }}>
+            <BeautyBoardScroll
+                minWidth={boardMinWidth}
+                leadingWidth={timeAxisWidth}
+                leading={hours.slice(0, -1).map(h => (
+                    <div
+                        key={h}
+                        style={{
+                            height: pxPerHour,
+                            paddingInlineEnd: 8,
+                            paddingTop: 4,
+                            textAlign: 'end',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: CLINIC.textMuted,
+                            fontFamily: 'ui-monospace, monospace',
+                            borderBottom: `1px solid ${CLINIC.gridLine}`,
+                            boxSizing: 'border-box',
+                        }}
+                    >
+                        {formatBeautyMinutes(h * 60, timeFormat)}
+                    </div>
+                ))}
+            >
+            <div style={{ position: 'relative', minHeight: totalHeight, width: '100%' }}>
                     {hours.slice(0, -1).map(h => (
                         <div
                             key={h}
@@ -287,35 +291,38 @@ export function DaySchedulerGrid({
                         }}
                     />
                     {layout.items.map(({ apt, start, end }) => {
-                        const top = ((start - dayStartHour * 60) / totalMinutes) * 100;
-                        const height = ((end - start) / totalMinutes) * 100;
+                        const topPx = ((start - dayStartHour * 60) / 60) * pxPerHour;
+                        const heightPx = Math.min(
+                            pxPerHour,
+                            Math.max(8, ((end - start) / 60) * pxPerHour),
+                        );
                         const meta = layout.assign.get(apt.id);
-                        const cols = Math.max(1, meta?.cols ?? 1);
                         const col = meta?.col ?? 0;
-                        const widthPct = 100 / cols;
-                        const leftPct = col * widthPct;
+                        const lane = beautyBoardUniformLaneBox(col, overlapCols);
                         return (
                             <div
                                 key={apt.id}
+                                data-testid="beauty-board-card"
                                 style={{
                                     position: 'absolute',
-                                    top: `${top}%`,
-                                    height: `${Math.max(height, 2.5)}%`,
-                                    left: `${leftPct}%`,
-                                    width: `${widthPct}%`,
-                                    padding: '2px 4px',
+                                    top: topPx,
+                                    height: heightPx,
+                                    insetInlineStart: lane.insetInlineStart,
+                                    width: lane.width,
+                                    padding: '0px 2px',
                                     boxSizing: 'border-box',
                                     pointerEvents: 'auto',
+                                    overflow: 'hidden',
                                     zIndex: 2,
                                 }}
                                 onClick={e => e.stopPropagation()}
                             >
-                                <div style={{ height: '100%', minHeight: 44, overflow: 'hidden' }}>{renderAppointment(apt)}</div>
+                                <div style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>{renderAppointment(apt)}</div>
                             </div>
                         );
                     })}
-                </div>
             </div>
+            </BeautyBoardScroll>
         </div>
     );
 }

@@ -1175,6 +1175,7 @@ export function SmartScheduler() {
         const earlyDate = beautyAppointmentEarlyCompletionDateKey(apt);
         const earlyDone = Boolean(earlyDate);
         const phone = customerPhoneLine(apt);
+        const serviceName = resolveServiceName(apt);
         const noteText = String(apt.notes ?? '').trim();
         const hasNote = noteText.length > 0;
         const ficheCopy = view === 'svcboard'
@@ -1203,29 +1204,76 @@ export function SmartScheduler() {
                     background: cardBg,
                     border: `1px solid ${cardBorder}`,
                     borderLeft: `10px solid ${cardBorderLeft}`,
-                    borderRadius: 6, padding: '2px 4px', cursor: 'pointer',
+                    borderRadius: 6, padding: '1px 4px', cursor: 'pointer',
                     width: '100%', height: '100%', boxSizing: 'border-box', overflow: 'hidden',
+                    display: 'flex', flexDirection: 'column',
                     transition: 'box-shadow 0.1s',
                 }}
                 onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.08)')}
                 onMouseLeave={e => (e.currentTarget.style.boxShadow = 'none')}
             >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, marginBottom: 2, minWidth: 0 }}>
-                    <p style={{ fontSize: 12, fontWeight: 700, color: '#111827', lineHeight: 1.3, minWidth: 0, flex: '1 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{apt.customer_name ?? '—'}</p>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, marginBottom: 0, minWidth: 0, flexShrink: 0 }}>
+                    <p style={{ fontSize: 12, fontWeight: 700, color: '#111827', lineHeight: 1.2, minWidth: 0, flex: '1 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{apt.customer_name ?? '—'}</p>
                     <AppointmentCardAmount apt={apt} fontSize={9} />
                 </div>
                 {!beautyQueueMode && (
-                    <div style={{ fontSize: 10, fontWeight: 700, fontFamily: 'monospace', color: '#6b7280', marginBottom: 6, textAlign: 'right' }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, fontFamily: 'monospace', color: '#6b7280', marginBottom: 0, textAlign: 'right', flexShrink: 0, lineHeight: 1.15 }}>
                         {formatAptTime(apt.appointment_time ?? apt.time)}
                     </div>
                 )}
-                {phone ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 6, minWidth: 0 }}>
-                        <Phone size={10} style={{ flexShrink: 0, color: '#9ca3af' }} />
-                        <span style={{ fontSize: 10, fontWeight: 600, color: '#6b7280', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{phone}</span>
-                    </div>
-                ) : null}
-                <p style={{ fontSize: 11, fontWeight: 600, color: '#9ca3af', marginBottom: 6 }}>{resolveServiceName(apt)}</p>
+                <div
+                    data-testid="appointment-card-phone"
+                    data-has-phone={phone ? '1' : '0'}
+                    style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        marginBottom: 0,
+                        minWidth: 0,
+                        height: 13,
+                        minHeight: 13,
+                        flexShrink: 0,
+                        overflow: 'hidden',
+                    }}
+                >
+                    <Phone size={10} style={{ flexShrink: 0, color: '#9ca3af', visibility: phone ? 'visible' : 'hidden' }} />
+                    <span
+                        style={{
+                            fontSize: 10,
+                            fontWeight: 600,
+                            color: '#6b7280',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            minWidth: 0,
+                            flex: '1 1 auto',
+                            lineHeight: '13px',
+                        }}
+                    >
+                        {phone || '\u00a0'}
+                    </span>
+                </div>
+                <p
+                    data-testid="appointment-card-service"
+                    data-has-service={serviceName && serviceName !== '—' ? '1' : '0'}
+                    style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: '#9ca3af',
+                        margin: 0,
+                        marginBottom: 0,
+                        height: 13,
+                        minHeight: 13,
+                        lineHeight: '13px',
+                        flexShrink: 0,
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                    }}
+                >
+                    {serviceName || '\u00a0'}
+                </p>
                 {productLabels.length > 0 ? (
                     <p style={{ fontSize: 10, fontWeight: 600, color: '#0d9488', marginBottom: 6, lineHeight: 1.35 }}>
                         {tm('bAptCardProducts')}: {productLabels.join(', ')}
@@ -1984,7 +2032,18 @@ export function SmartScheduler() {
             )}
 
             {/* ── CALENDAR BODY ─────────────────────────────────────── */}
-            <div style={{ flex: 1, overflow: 'auto', padding: isMobile ? 8 : 16 }} className="custom-scrollbar">
+            <div
+                style={{
+                    flex: 1,
+                    minHeight: 0,
+                    minWidth: 0,
+                    overflow: view === 'day' && !beautyQueueMode ? 'hidden' : 'auto',
+                    padding: isMobile ? 8 : 16,
+                    display: view === 'day' && !beautyQueueMode ? 'flex' : undefined,
+                    flexDirection: view === 'day' && !beautyQueueMode ? 'column' : undefined,
+                }}
+                className="custom-scrollbar"
+            >
                 {isLoading ? (
                     <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <p style={{ fontSize: 12, fontWeight: 600, color: '#9ca3af' }}>{tm('bLoading')}</p>
@@ -1998,7 +2057,7 @@ export function SmartScheduler() {
                                 appointments={visibleAppointments}
                                 queueMode={beautyQueueMode}
                                 queueSnapMinutes={schedulerSlotMin}
-                                pixelsPerHour={isMobile ? 44 : 56}
+                                pixelsPerHour={isMobile ? 56 : 68}
                                 renderAppointment={renderAptCard}
                                 onEmptySlotClick={(timeHHmm, dateYmd) => {
                                     if (dateYmd) {

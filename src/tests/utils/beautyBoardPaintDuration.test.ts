@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AppointmentStatus, type BeautyAppointment } from '../../types/beauty';
 import {
     beautyBoardPaintDurationMin,
+    beautyBoardPaintedInterval,
     beautyBookedLineDurationMin,
     buildBeautySpanPlacements,
 } from '../../utils/beautyScheduleGrid';
@@ -51,5 +52,14 @@ describe('tahta kartı bir saat yuvasında kalır', () => {
         expect(placements).toHaveLength(1);
         expect(placements[0]?.startIdx).toBe(0);
         expect(placements[0]?.span).toBe(1);
+    });
+
+    it('kısa kart saat satırında okunur kalır ve sonraki saate taşmaz', () => {
+        const short = beautyBoardPaintedInterval(10 * 60, 15, 9 * 60, 23 * 60, 15);
+        expect(short).toEqual({ start: 10 * 60, end: 11 * 60 });
+        const late = beautyBoardPaintedInterval(10 * 60 + 30, 15, 9 * 60, 23 * 60, 15);
+        expect(late?.end).toBe(11 * 60);
+        const long = beautyBoardPaintedInterval(10 * 60, 120, 9 * 60, 23 * 60, 15);
+        expect(long).toEqual({ start: 10 * 60, end: 11 * 60 });
     });
 });

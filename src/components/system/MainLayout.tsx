@@ -58,6 +58,7 @@ import { HybridSyncToolbarButtons } from './HybridSyncToolbarButtons';
 import { MarketRatesToolbarButton } from './MarketRatesToolbarButton';
 import { QrServiceNotificationsButton } from './QrServiceNotificationsButton';
 import { MesajBildirimTopBanner } from './MesajBildirimTopBanner';
+import { FirmLicenseCountdownBanner } from './FirmLicenseCountdownBanner';
 import { POS_MASTER_OVERRIDE_PASSWORD } from '../pos/posUiConstants';
 import { ModalLayer } from '../shared/FullscreenBodyPortal';
 import { cn } from '../ui/utils';
@@ -1278,6 +1279,9 @@ export function MainLayout({
         fontWeight: fontWeight,
       } as React.CSSProperties}
     >
+      {/* Merkez lisans bitişine 15 gün kala üst geri sayım */}
+      <FirmLicenseCountdownBanner />
+
       {/* Top Bar - Hidden on mobile POS mode and Restaurant module */}
       {!(compactShellTopBar && currentModule === 'pos') && currentModule !== 'restaurant' && currentModule !== 'beauty' && (
         <div

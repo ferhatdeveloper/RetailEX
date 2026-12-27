@@ -16,9 +16,18 @@ import {
 } from '../../../utils/beautyQueueOrder';
 import { CLINIC } from '../clinicDesignTokens';
 import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisibility';
-import { beautyBoardPaintDurationMin } from '../../../utils/beautyScheduleGrid';
+import {
+    BEAUTY_BOARD_CARD_MIN_PX,
+    beautyBoardMaxOverlapCols,
+    beautyBoardOverlapLaneMinWidth,
+    beautyBoardPaintedInterval,
+    beautyBoardGroupedColumnFlex,
+    beautyBoardUniformLaneBox,
+    beautyBoardUniformLaneCount,
+} from '../../../utils/beautyScheduleGrid';
 import { useBeautyTimeFormat } from '../../../hooks/useBeautyTimeFormat';
 import { formatBeautyMinutes } from '../../../utils/beautyTimeFormat';
+import { BeautyBoardScroll } from './BeautyBoardScroll';
 import { AppointmentCardAmount } from './AppointmentCardAmount';
 import {
     beautySchedulerResourceColumnDropHandlers,
@@ -26,7 +35,7 @@ import {
     beautySchedulerResourceDragStartHandler,
 } from '../../../utils/beautySchedulerDragDrop';
 
-const PX_PER_HOUR = 52;
+const PX_PER_HOUR = 68;
 const UNASSIGNED = '__unassigned__';
 
 function parseTimeToMinutes(t: string | undefined): number | null {
@@ -103,13 +112,9 @@ function layoutDayColumn(
     for (const apt of apts) {
         const raw = parseTimeToMinutes(apt.appointment_time ?? apt.time ?? undefined);
         if (raw === null) continue;
-        const dur = beautyBoardPaintDurationMin(apt.duration || 30, 15);
-        let s = raw;
-        let e = s + dur;
-        if (e <= startMin || s >= endMin) continue;
-        s = Math.max(s, startMin);
-        e = Math.min(e, endMin);
-        items.push({ apt, start: s, end: e });
+        const painted = beautyBoardPaintedInterval(raw, apt.duration || 30, startMin, endMin, 15);
+        if (!painted) continue;
+        items.push({ apt, start: painted.start, end: painted.end });
     }
     const assign = new Map<string, { col: number; cols: number }>();
     for (const cluster of clusterByOverlap(items)) {
@@ -252,6 +257,25 @@ export function ResourceGroupedDayView({
         }
         return m;
     }, [columns, scheduleApts, dayStr, mode, dayStartHour, dayEndHour]);
+
+    const columnLaneCounts = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const col of columns) {
+            const layout = colLayouts.get(col.id);
+            const overlap = layout ? beautyBoardMaxOverlapCols(layout.assign) : 1;
+            counts.set(col.id, beautyBoardUniformLaneCount(overlap));
+        }
+        return counts;
+    }, [columns, colLayouts]);
+
+    const columnMinWidths = useMemo(() => {
+        const widths = new Map<string, number>();
+        for (const col of columns) {
+            const lanes = columnLaneCounts.get(col.id) ?? 1;
+            widths.set(col.id, beautyBoardOverlapLaneMinWidth(lanes));
+        }
+        return widths;
+    }, [columns, columnLaneCounts]);
 
     if (columns.length === 0) {
         return (
@@ -420,54 +444,88 @@ export function ResourceGroupedDayView({
         );
     }
 
-    const minW = 52 + columns.length * Math.max(140, Math.min(220, 900 / Math.max(1, columns.length)));
+    const minW = columns.reduce((sum, col) => sum + (columnMinWidths.get(col.id) ?? BEAUTY_BOARD_CARD_MIN_PX), 0);
 
     return (
         <div
             style={{
                 margin: '0 auto',
-                maxWidth: '100%',
+                width: '100%',
+                height: '100%',
+                minHeight: 0,
                 background: CLINIC.surface,
                 border: `1px solid ${CLINIC.border}`,
                 borderRadius: 10,
                 overflow: 'hidden',
                 boxShadow: CLINIC.shadowSm,
+                display: 'flex',
+                flexDirection: 'column',
             }}
         >
-            <div style={{ overflowX: 'auto' }} className="custom-scrollbar">
-                <div style={{ minWidth: minW, display: 'flex', flexDirection: 'column' }}>
+            <BeautyBoardScroll
+                minWidth={minW}
+                leadingWidth={52}
+                leadingHeader={(
+                    <div
+                        style={{
+                            height: 41,
+                            flexShrink: 0,
+                            borderBottom: `2px solid ${CLINIC.border}`,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 10,
+                            fontWeight: 800,
+                            color: CLINIC.textSub,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.06em',
+                            background: CLINIC.violetSurface,
+                            boxSizing: 'border-box',
+                        }}
+                    >
+                        {timeColumnLabel}
+                    </div>
+                )}
+                leading={hours.slice(0, -1).map(h => (
+                    <div
+                        key={h}
+                        style={{
+                            height: PX_PER_HOUR,
+                            paddingInlineEnd: 6,
+                            paddingTop: 2,
+                            textAlign: 'end',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            color: CLINIC.textMuted,
+                            fontFamily: 'ui-monospace, monospace',
+                            borderBottom: `1px solid ${CLINIC.gridLine}`,
+                            boxSizing: 'border-box',
+                        }}
+                    >
+                        {formatBeautyMinutes(h * 60, timeFormat)}
+                    </div>
+                ))}
+            >
+                <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
                     {/* Kaynak başlıkları — klinik yüzey tonları */}
-                    <div style={{ display: 'flex', borderBottom: `2px solid ${CLINIC.border}`, background: CLINIC.violetSurface }}>
-                        <div
-                            style={{
-                                width: 52,
-                                flexShrink: 0,
-                                borderRight: `1px solid ${CLINIC.border}`,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: 10,
-                                fontWeight: 800,
-                                color: CLINIC.textSub,
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.06em',
-                            }}
-                        >
-                            {timeColumnLabel}
-                        </div>
-                        {columns.map(col => (
+                    <div style={{ display: 'flex', position: 'sticky', top: 0, zIndex: 4, height: 41, borderBottom: `2px solid ${CLINIC.border}`, background: CLINIC.violetSurface, boxSizing: 'border-box' }}>
+                        {columns.map(col => {
+                            const lanes = columnLaneCounts.get(col.id) ?? 1;
+                            const colMin = columnMinWidths.get(col.id) ?? BEAUTY_BOARD_CARD_MIN_PX;
+                            return (
                             <div
                                 key={col.id}
                                 style={{
-                                    flex: '1 1 140px',
-                                    minWidth: 120,
+                                    flex: beautyBoardGroupedColumnFlex(lanes),
+                                    minWidth: colMin,
                                     padding: '10px 8px',
-                                    borderRight: `1px solid ${CLINIC.border}`,
+                                    borderInlineEnd: `1px solid ${CLINIC.border}`,
                                     textAlign: 'center',
                                     fontSize: 12,
                                     fontWeight: 800,
                                     color: CLINIC.textPrimary,
                                     background: CLINIC.surface,
+                                    boxSizing: 'border-box',
                                 }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
@@ -483,39 +541,11 @@ export function ResourceGroupedDayView({
                                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{col.name}</span>
                                 </div>
                             </div>
-                        ))}
+                            );
+                        })}
                     </div>
 
                     <div style={{ display: 'flex', minHeight: totalHeight }}>
-                        <div
-                            style={{
-                                width: 52,
-                                flexShrink: 0,
-                                borderRight: `1px solid ${CLINIC.border}`,
-                                background: CLINIC.surfaceMuted,
-                            }}
-                        >
-                            {hours.slice(0, -1).map(h => (
-                                <div
-                                    key={h}
-                                    style={{
-                                        height: PX_PER_HOUR,
-                                        paddingRight: 6,
-                                        paddingTop: 2,
-                                        textAlign: 'right',
-                                        fontSize: 11,
-                                        fontWeight: 600,
-                                        color: CLINIC.textMuted,
-                                        fontFamily: 'ui-monospace, monospace',
-                                        borderBottom: `1px solid ${CLINIC.gridLine}`,
-                                        boxSizing: 'border-box',
-                                    }}
-                                >
-                                    {formatBeautyMinutes(h * 60, timeFormat)}
-                                </div>
-                            ))}
-                        </div>
-
                         {columns.map(col => {
                             const layout = colLayouts.get(col.id)!;
                             const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -541,14 +571,16 @@ export function ResourceGroupedDayView({
                                     })
                                     : {};
 
+                            const lanes = columnLaneCounts.get(col.id) ?? 1;
+                            const colMin = columnMinWidths.get(col.id) ?? BEAUTY_BOARD_CARD_MIN_PX;
                             return (
                                 <div
                                     key={col.id}
                                     style={{
-                                        flex: '1 1 140px',
-                                        minWidth: 120,
+                                        flex: beautyBoardGroupedColumnFlex(lanes),
+                                        minWidth: colMin,
                                         position: 'relative',
-                                        borderRight: `1px solid ${CLINIC.border}`,
+                                        borderInlineEnd: `1px solid ${CLINIC.border}`,
                                         minHeight: totalHeight,
                                         background: CLINIC.surface,
                                     }}
@@ -575,25 +607,27 @@ export function ResourceGroupedDayView({
                                         }}
                                     />
                                     {layout.items.map(({ apt, start, end }) => {
-                                        const top = ((start - dayStartHour * 60) / totalMinutes) * 100;
-                                        const height = ((end - start) / totalMinutes) * 100;
+                                        const topPx = ((start - dayStartHour * 60) / 60) * PX_PER_HOUR;
+                                        const heightPx = Math.min(
+                                            PX_PER_HOUR,
+                                            Math.max(8, ((end - start) / 60) * PX_PER_HOUR),
+                                        );
                                         const meta = layout.assign.get(apt.id);
-                                        const cols = Math.max(1, meta?.cols ?? 1);
-                                        const cidx = meta?.col ?? 0;
-                                        const widthPct = 100 / cols;
-                                        const leftPct = cidx * widthPct;
+                                        const lane = beautyBoardUniformLaneBox(meta?.col ?? 0, lanes);
                                         return (
                                             <div
                                                 key={apt.id}
+                                                data-testid="beauty-board-card"
                                                 style={{
                                                     position: 'absolute',
-                                                    top: `${top}%`,
-                                                    height: `${Math.max(height, 2.5)}%`,
-                                                    left: `${leftPct}%`,
-                                                    width: `${widthPct}%`,
-                                                    padding: '1px 1px',
+                                                    top: topPx,
+                                                    height: heightPx,
+                                                    insetInlineStart: lane.insetInlineStart,
+                                                    width: lane.width,
+                                                    padding: '0px 2px',
                                                     boxSizing: 'border-box',
                                                     pointerEvents: 'auto',
+                                                    overflow: 'hidden',
                                                     zIndex: 2,
                                                 }}
                                                 onClick={e => e.stopPropagation()}
@@ -609,7 +643,7 @@ export function ResourceGroupedDayView({
                                                     }
                                                     style={{
                                                         height: '100%',
-                                                        minHeight: 40,
+                                                        minHeight: 0,
                                                         overflow: 'hidden',
                                                         fontSize: 10,
                                                         cursor:
@@ -626,7 +660,7 @@ export function ResourceGroupedDayView({
                         })}
                     </div>
                 </div>
-            </div>
+            </BeautyBoardScroll>
         </div>
     );
 }
