@@ -82,4 +82,25 @@ describe('gün tahtası yatay genişlik', () => {
         expect(grouped).toContain('const PX_PER_HOUR = 68');
         expect(day).toContain('Math.min(72, pixelsPerHour)');
     });
+
+    it('gün kartında durum saatin altında yazılır, para ikonu yoktur', () => {
+        const card = readFileSync('src/components/beauty/components/SmartScheduler.tsx', 'utf8');
+        const cardStart = card.indexOf('const renderAptCard');
+        const cardEnd = card.indexOf('if (showNewPage)', cardStart + 1);
+        const cardSrc = card.slice(cardStart, cardEnd > cardStart ? cardEnd : cardStart + 12000);
+        const timeAt = cardSrc.indexOf('formatAptTime(apt.appointment_time ?? apt.time)');
+        const statusAt = cardSrc.indexOf('data-testid="appointment-card-status"');
+        const phoneAt = cardSrc.indexOf('data-testid="appointment-card-phone"');
+        expect(timeAt).toBeGreaterThan(0);
+        expect(statusAt).toBeGreaterThan(timeAt);
+        expect(phoneAt).toBeGreaterThan(statusAt);
+        expect(card).toContain("scheduled:   { label: tm('bAppointmentScheduled')");
+        expect(card).toContain("completed:   { label: tm('bAppointmentCompleted')");
+        expect(cardSrc).toContain('hourBoardCompact');
+        expect(cardSrc).toContain('{statusLabel}');
+        expect(cardSrc).not.toContain('<Banknote');
+        expect(cardSrc).not.toContain('💰');
+        expect(card).toContain('bAppointmentEarlyArrived');
+        expect(card).toContain('pixelsPerHour={isMobile ? 56 : 68}');
+    });
 });

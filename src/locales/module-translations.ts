@@ -8120,6 +8120,7 @@ export const moduleTranslations: Record<string, Record<Language, string>> = {
   bAppointmentCompleted: { tr: 'Tamamlandı', en: 'Completed', ar: 'مكتمل', ku: 'تەواو بووە' },
   bAppointmentCancelled: { tr: 'İptal Edildi', en: 'Cancelled', ar: 'ملغي', ku: 'هەڵوەشاوەتەوە' },
   bAppointmentNoShow: { tr: 'Gelmedi', en: 'No Show', ar: 'لم يحضر', ku: 'نەهات' },
+  bAppointmentEarlyArrived: { tr: 'Erken geldi', en: 'Arrived early', ar: 'حضر مبكراً', ku: 'زوو هات' },
   bAppointmentCancelledCartHint: { tr: 'İptal edilen randevunun hizmetleri POS’a yüklenmez', en: 'Cancelled appointment services are not loaded into POS', ar: 'لا يتم تحميل خدمات الموعد الملغي إلى نقطة البيع', ku: 'خزمەتگوزارییەکانی ژمارەی هەڵوەشاوە نادرێنە ناوەوە بۆ POS' },
   bSpecialist: { tr: 'Uzman', en: 'Specialist', ar: 'متخصص', ku: 'پسپۆڕ' },
   bDuration: { tr: 'Süre', en: 'Duration', ar: 'المدة', ku: 'ماوە' },

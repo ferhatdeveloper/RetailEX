@@ -1193,9 +1193,9 @@ export function SmartScheduler() {
         const cardBg = earlyDone ? '#fef3c7' : hasNote ? '#fffbeb' : `${color}50`;
         const cardBorder = earlyDone ? '#f59e0b88' : hasNote ? '#fde68a' : `${color}40`;
         const cardBorderLeft = done ? cfg.color : hasDeposit ? CLINIC.depositAccent : earlyDone ? '#d97706' : cfg.color;
-        const statusBg = earlyDone ? '#fde68a' : cfg.bg;
         const statusColor = earlyDone ? '#92400e' : cfg.color;
-        const statusLabel = earlyDone ? 'Erken geldi' : cfg.label;
+        const statusLabel = earlyDone ? (tm('bAppointmentEarlyArrived') || 'Erken geldi') : cfg.label;
+        const hourBoardCompact = view === 'day' && !beautyQueueMode;
         return (
             <div
                 key={apt.id}
@@ -1221,6 +1221,27 @@ export function SmartScheduler() {
                         {formatAptTime(apt.appointment_time ?? apt.time)}
                     </div>
                 )}
+                <div
+                    data-testid="appointment-card-status"
+                    data-status={String(apt.status ?? '')}
+                    title={statusLabel}
+                    style={{
+                        fontSize: 9,
+                        fontWeight: 800,
+                        color: statusColor,
+                        marginBottom: 0,
+                        textAlign: beautyQueueMode ? 'left' : 'right',
+                        flexShrink: 0,
+                        lineHeight: '11px',
+                        height: 11,
+                        minHeight: 11,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                    }}
+                >
+                    {statusLabel}
+                </div>
                 <div
                     data-testid="appointment-card-phone"
                     data-has-phone={phone ? '1' : '0'}
@@ -1274,19 +1295,19 @@ export function SmartScheduler() {
                 >
                     {serviceName || '\u00a0'}
                 </p>
-                {productLabels.length > 0 ? (
+                {!hourBoardCompact && productLabels.length > 0 ? (
                     <p style={{ fontSize: 10, fontWeight: 600, color: '#0d9488', marginBottom: 6, lineHeight: 1.35 }}>
                         {tm('bAptCardProducts')}: {productLabels.join(', ')}
                     </p>
                 ) : null}
-                {(lastShots || lastDegree) ? (
+                {!hourBoardCompact && (lastShots || lastDegree) ? (
                     <p style={{ fontSize: 10, fontWeight: 600, color: '#7c3aed', marginBottom: 6, lineHeight: 1.35 }}>
                         {tm('bAptCardLastTreatment')}
                         {lastShots ? ` · ${tm('bReceiptTreatmentShots')}: ${lastShots}` : ''}
                         {lastDegree ? ` · ${tm('bReceiptTreatmentDegree')}: ${lastDegree}` : ''}
                     </p>
                 ) : null}
-                {earlyDone ? (
+                {!hourBoardCompact && earlyDone ? (
                     <p
                         style={{
                             margin: '0 0 6px',
@@ -1299,7 +1320,7 @@ export function SmartScheduler() {
                         {formatYmdShort(earlyDate)} tarihinde geldi
                     </p>
                 ) : null}
-                {ficheCopy.fiche ? (
+                {!hourBoardCompact && ficheCopy.fiche ? (
                     <p
                         data-testid="appointment-card-fiche"
                         style={{
@@ -1314,7 +1335,7 @@ export function SmartScheduler() {
                         {ficheCopy.fiche}
                     </p>
                 ) : null}
-                {visibleNote ? (
+                {!hourBoardCompact && visibleNote ? (
                     <p
                         style={{
                             margin: '0 0 6px',
@@ -1333,41 +1354,15 @@ export function SmartScheduler() {
                         {visibleNote}
                     </p>
                 ) : null}
+                {!hourBoardCompact ? (
+                <>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#9ca3af', minWidth: 0, flex: 1 }}>
                             <User size={10} style={{ flexShrink: 0 }} />
                             <span style={{ fontSize: 10, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{apt.specialist_name ?? apt.staff_name ?? '—'}</span>
                         </div>
-                        {canEditBeautyAppointmentPrice() ? (
-                        <button
-                            type="button"
-                            title={tm('bAppointmentEditPriceTitleBtn')}
-                            aria-label={tm('bAppointmentEditPriceTitleBtn')}
-                            onClick={e => {
-                                e.stopPropagation();
-                                setPriceEditApt(apt);
-                                setPriceEditDraft(String(Number(apt.total_price ?? 0)));
-                            }}
-                            style={{
-                                flexShrink: 0,
-                                width: 26,
-                                height: 26,
-                                borderRadius: 6,
-                                border: '1px solid #e8e4f0',
-                                background: '#faf9fd',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                cursor: 'pointer',
-                                color: '#7c3aed',
-                            }}
-                        >
-                            <Banknote size={12} strokeWidth={2.25} />
-                        </button>
-                        ) : null}
                     </div>
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 3, background: statusBg, color: statusColor, flexShrink: 0 }}>{statusLabel}</span>
                     {hasDeposit ? (
                         <span
                             data-testid="appointment-card-deposit-badge"
@@ -1387,7 +1382,7 @@ export function SmartScheduler() {
                                 letterSpacing: '0.02em',
                             }}
                         >
-                            💰 {formatMoneyAmount(depositAmount, { minFrac: 0, maxFrac: 0 })}
+                            {formatMoneyAmount(depositAmount, { minFrac: 0, maxFrac: 0 })}
                         </span>
                     ) : null}
                 </div>
@@ -1447,6 +1442,8 @@ export function SmartScheduler() {
                         ) : null}
                     </span>
                 </div>
+                </>
+                ) : null}
             </div>
         );
     };

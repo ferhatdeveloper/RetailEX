@@ -42,10 +42,10 @@ describe('randevu kartı işlem tutarı', () => {
         const queue = readFileSync('src/components/beauty/components/QueueModeResourceList.tsx', 'utf8');
         const mark = readFileSync('src/components/beauty/components/AppointmentCardAmount.tsx', 'utf8');
         const cardStart = scheduler.indexOf('const renderAptCard');
-        const cardEnd = scheduler.indexOf('const render', cardStart + 1);
-        const cardSrc = scheduler.slice(cardStart, cardEnd > cardStart ? cardEnd : cardStart + 8000);
+        const cardEnd = scheduler.indexOf('if (showNewPage)', cardStart + 1);
+        const cardSrc = scheduler.slice(cardStart, cardEnd > cardStart ? cardEnd : cardStart + 12000);
         const amountAt = cardSrc.indexOf('<AppointmentCardAmount apt={apt}');
-        const serviceAt = cardSrc.indexOf('{resolveServiceName(apt)}');
+        const serviceAt = cardSrc.indexOf('data-testid="appointment-card-service"');
         const deviceStart = scheduler.indexOf('<AppointmentCardAmount apt={p.apt}');
         expect(mark).toContain('data-testid="appointment-card-amount"');
         expect(mark).toContain("marginLeft: 'auto'");
