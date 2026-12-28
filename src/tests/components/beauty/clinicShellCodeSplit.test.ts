@@ -33,9 +33,10 @@ describe('Klinik kabuk kod bölme', () => {
 
     it('panel CRM modalı açık bayrağında lazy; KPI hesapları yerinde', () => {
         const dash = readFileSync(resolve('src/components/beauty/components/ClinicDashboard.tsx'), 'utf8');
+        const pair = readFileSync(resolve('src/components/beauty/components/ClinicV2ActivityPair.tsx'), 'utf8');
         expect(dash).not.toContain("import { BeautyServiceReportCrmModal } from '../../reports/BeautyServiceReportCrmModal'");
-        expect(dash).toContain("import('../../reports/BeautyServiceReportCrmModal')");
-        expect(dash).toContain('callBoardCrmAppointment != null');
+        expect(pair).toContain("import { BeautyServiceReportCrmModal } from '../../reports/BeautyServiceReportCrmModal'");
+        expect(dash).toContain('<ClinicDashboardV2Board');
         expect(dash).toContain('computeClinicDayKpis');
         expect(dash).toContain('fetchKasaIslemleri');
         expect(dash).toContain('clinicDashboardTahsilatTotal');

@@ -41,6 +41,7 @@ describe('clinicDashboardFetch', () => {
 
     it('V2 pano ilk yükte 6 ay satırı beklemez; müşteri ziyaret sayısı lite kalır', () => {
         const v2 = readFileSync(resolve('src/components/beauty/components/ClinicDashboardV2.tsx'), 'utf8');
+        const board = readFileSync(resolve('src/components/beauty/components/ClinicDashboardV2Board.tsx'), 'utf8');
         expect(v2).toContain('clinicDashboardFirstPaintBounds');
         expect(v2).toContain('fetchClinicDashboardWidgetAppointments');
         expect(v2).toContain('scheduleClinicDashboardDeferred');
@@ -48,6 +49,11 @@ describe('clinicDashboardFetch', () => {
         expect(v2).toContain('includeAppointmentStats: false');
         expect(v2).not.toContain('clinicDashboardV2FetchBounds');
         expect(v2).not.toContain("getAppointmentsInRange(range.start, range.end");
+        expect(board).toContain('clinicDashboardFirstPaintBounds');
+        expect(board).toContain('fetchClinicDashboardWidgetAppointments');
+        expect(board).toContain('scheduleClinicDashboardDeferred');
+        expect(board).toContain('fetchClinicDashboardChartDateKeys');
+        expect(board).toContain('DevExDataGrid');
 
         const dash = readFileSync(resolve('src/components/beauty/components/ClinicDashboard.tsx'), 'utf8');
         expect(dash).toContain('includeAppointmentStats: false');

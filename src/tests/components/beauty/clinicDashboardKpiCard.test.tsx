@@ -144,10 +144,13 @@ describe('Klinik Paneli KPI kart renkleri', () => {
       'utf8',
     );
     const start = src.indexOf('{/* ── KPI Strip');
-    const end = src.indexOf('{/* ── Ön arama');
+    const end = src.indexOf('<ClinicDashboardV2Board');
     const strip = src.slice(start, end);
     expect(start).toBeGreaterThan(0);
     expect(end).toBeGreaterThan(start);
+    expect(src).toContain('<ClinicDashboardV2Board');
+    expect(src).not.toContain('{/* ── Ön arama');
+    expect(src).not.toContain('bTodayAppointmentsTitle');
 
     const keys = [...strip.matchAll(/toneKey="([^"]+)"/g)].map((match) => match[1]);
     expect(keys).toEqual([...CLINIC_DASHBOARD_KPI_KEYS]);
@@ -166,6 +169,9 @@ describe('Klinik Paneli KPI kart renkleri', () => {
     expect(strip).toContain('value={fmt(stats.expectedRevenue)}');
     expect(strip).not.toContain('stats.revenue + stats.reservation');
     expect(strip).not.toContain('stats.reservation +');
+    expect(src.indexOf('<ClinicDashboardHero')).toBeGreaterThan(0);
+    expect(src.indexOf('<ClinicDashboardHero')).toBeLessThan(start);
+    expect(src).toContain('thirdCard="occupancy"');
 
     const toneSrc = readFileSync(resolve('src/utils/clinicDashboardKpiTones.ts'), 'utf8');
     expect(toneSrc).not.toContain('stats.revenue');

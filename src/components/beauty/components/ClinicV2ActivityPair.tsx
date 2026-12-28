@@ -225,6 +225,48 @@ export function ClinicV2ActivityPair({
         },
     ], [formatTime, tm]);
 
+    const callColumns = useMemo<ColumnDef<BeautyAppointment>[]>(() => [
+        {
+            id: 'when',
+            accessorFn: (row) => `${beautyAppointmentDateKey(row)} ${row.appointment_time ?? row.time ?? ''}`,
+            header: tm('date'),
+            cell: ({ row }) => (
+                <span>
+                    {beautyAppointmentDateKey(row.original)}{' '}
+                    <span className="text-slate-500">{formatTime(row.original.appointment_time ?? row.original.time)}</span>
+                </span>
+            ),
+        },
+        {
+            id: 'customerService',
+            accessorFn: (row) => `${row.customer_name || ''} ${row.service_name || ''}`,
+            header: tm('bCustomerServiceHeader'),
+            cell: ({ row }) => (
+                <div className="min-w-0">
+                    <div className="truncate font-bold">{row.original.customer_name || tm('bCustomerFallbackName')}</div>
+                    <div className="truncate text-xs text-slate-500">
+                        {row.original.service_name || '—'}
+                        {row.original.device_name ? ` · ${row.original.device_name}` : ''}
+                    </div>
+                </div>
+            ),
+        },
+        {
+            id: 'marks',
+            header: '',
+            enableColumnFilter: false,
+            cell: ({ row }) => (
+                <MarkButtons
+                    apt={row.original}
+                    calledLabel={tm('bCallMarked')}
+                    activityLabel={tm('bActivityMarked')}
+                    onCall={markCallDone}
+                    onActivity={markActivityDone}
+                />
+            ),
+        },
+    ], [formatTime, markActivityDone, markCallDone, tm]);
+
     const groupColumns = useMemo<ColumnDef<BeautyAppointment>[]>(() => [
         {
             id: 'when',
@@ -471,35 +513,18 @@ export function ClinicV2ActivityPair({
                             ))}
                         </div>
                     ) : (
-                        callRows.map((apt) => {
-                            const hasCall = Boolean(apt.confirmation_call_at);
-                            const hasAct = Boolean(apt.pre_visit_activity_at);
-                            const accent = hasCall && hasAct ? GREEN : !hasCall ? AMBER : PURPLE;
-                            return (
-                                <div key={apt.id} className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: LINE, borderLeft: `4px solid ${accent}` }}>
-                                    <button
-                                        type="button"
-                                        title={tm('bCallBoardRowOpenCrm')}
-                                        onClick={() => setCrmAppointment(apt)}
-                                        className="min-w-0 flex-1 text-left"
-                                    >
-                                        <p className="text-xs font-extrabold" style={{ color: TEXT }}>{apt.customer_name ?? tm('bCustomerFallbackName')}</p>
-                                        <p className="mt-0.5 text-[11px] font-semibold" style={{ color: VIOLET }}>
-                                            {beautyAppointmentDateKey(apt)} {formatTime(apt.appointment_time ?? apt.time)} · {apt.service_name ?? '—'}
-                                            {apt.device_name ? ` · ${apt.device_name}` : ''}
-                                            <span className="ml-2 font-semibold text-slate-400">({tm('bCallBoardCrmLinkHint')})</span>
-                                        </p>
-                                    </button>
-                                    <MarkButtons
-                                        apt={apt}
-                                        calledLabel={tm('bCallMarked')}
-                                        activityLabel={tm('bActivityMarked')}
-                                        onCall={markCallDone}
-                                        onActivity={markActivityDone}
-                                    />
-                                </div>
-                            );
-                        })
+                        <DevExDataGrid
+                            data={callRows}
+                            columns={callColumns}
+                            pageSize={50}
+                            enableExcelExport={false}
+                            enablePrint={false}
+                            enableRefresh={false}
+                            autoFooterSums={false}
+                            showColumnVisibilityToolbar={false}
+                            storageNamespace="clinicV2CallBoard"
+                            onRowClick={(row) => setCrmAppointment(row)}
+                        />
                     )}
                 </div>
             </article>
