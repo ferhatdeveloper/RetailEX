@@ -268,6 +268,11 @@ export function MesajBildirimBellButton({ tone = 'light', compact = false }: Mes
 
   const light = tone === 'light';
   const size = compact ? 32 : 36;
+  const hasItems = badgeCount > 0;
+  const bellLabel = hasItems
+    ? tm('msgNotifyBellAria').replace('{n}', String(badgeCount))
+    : tm('msgNotifyBannerTitle');
+  const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
 
   return (
     <>
@@ -277,31 +282,44 @@ export function MesajBildirimBellButton({ tone = 'light', compact = false }: Mes
           setOpen(true);
           void load();
         }}
-        title={tm('msgNotifyBannerTitle')}
-        aria-label={tm('msgNotifyBannerTitle')}
+        title={bellLabel}
+        aria-label={bellLabel}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="relative flex items-center justify-center"
+        className="relative flex items-center justify-center overflow-visible"
         style={
           light
-            ? { width: size, height: size, borderRadius: 6, background: '#f9fafb', border: '1px solid #e5e7eb', color: '#6b7280', cursor: 'pointer' }
+            ? { width: size, height: size, borderRadius: 6, background: hasItems ? '#fff7ed' : '#f9fafb', border: hasItems ? '1px solid #fdba74' : '1px solid #e5e7eb', color: hasItems ? '#c2410c' : '#6b7280', cursor: 'pointer' }
             : { width: size, height: size, borderRadius: 12, background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', cursor: 'pointer' }
         }
       >
-        <Bell size={compact ? 14 : 16} />
-        {badgeCount > 0 ? (
+        <Bell size={compact ? 14 : 16} className={hasItems ? 'rex-bell-nudge' : undefined} />
+        {hasItems ? (
           <span
+            data-testid="msg-notify-bell-count"
+            className="rex-badge-pulse"
             style={{
               position: 'absolute',
-              top: 5,
-              right: 5,
-              minWidth: 8,
-              height: 8,
+              top: -6,
+              right: -6,
+              minWidth: 18,
+              height: 18,
+              padding: '0 4px',
               background: '#ef4444',
+              color: '#fff',
               borderRadius: 99,
-              border: light ? '1.5px solid #fff' : '1.5px solid #1d4ed8',
+              border: light ? '2px solid #fff' : '2px solid #1d4ed8',
+              fontSize: 10,
+              fontWeight: 800,
+              lineHeight: '14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxSizing: 'border-box',
             }}
-          />
+          >
+            {badgeText}
+          </span>
         ) : null}
       </button>
 

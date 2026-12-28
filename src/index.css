@@ -7777,6 +7777,13 @@ html {
   animation: rex-badge-pulse 1.6s ease-out infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .rex-bell-nudge,
+  .rex-badge-pulse {
+    animation: none;
+  }
+}
+
 @keyframes enter {
   from {
     opacity: var(--tw-enter-opacity, 1);

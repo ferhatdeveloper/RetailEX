@@ -1,0 +1,34 @@
+{
+  "$schema": "https://raw.githubusercontent.com/TestSprite/testsprite-cli/v0.11.0/schemas/plan.schema.json",
+  "projectId": "e344cf40-19d9-41c3-b5fd-bc2f4665ff95",
+  "type": "frontend",
+  "name": "Klinik zil — sayılı kırmızı rozet ve yaklaşan bildirimler modalı",
+  "description": "Klinik başlığındaki zilde bildirim varsa kırmızı sayı rozeti görünür; zile tıklanınca Yaklaşan bildirimler modalı açılır.",
+  "priority": "p1",
+  "planSteps": [
+    {
+      "type": "action",
+      "description": "Uygulamaya giriş yap (admin/admin veya mevcut demo kimlik bilgileri). Firma seçimi çıkarsa güzellik/klinik firmasını seç ve klinik Dashboard kabuğuna gir."
+    },
+    {
+      "type": "assertion",
+      "description": "Üst sağ başlıkta zil düğmesi görünür. Bildirim varsa zilin sağ üstünde, zil kutusunun dışına taşan kırmızı yuvarlak bir rozet ve içinde beyaz sayı (ör. 1) durur; rozet zilin hemen sağ-üst köşesinde konumlanır."
+    },
+    {
+      "type": "action",
+      "description": "Klinik başlığındaki zil düğmesine tıkla."
+    },
+    {
+      "type": "assertion",
+      "description": "Ortada Yaklaşan bildirimler başlıklı bir diyalog açılır; içinde doğum günü, özel gün veya planlı kuyruk bölümlerinden en az biri ve Kapat düğmesi görünür."
+    },
+    {
+      "type": "action",
+      "description": "Kapat düğmesine tıkla."
+    },
+    {
+      "type": "assertion",
+      "description": "Diyalog kapanır; başlıktaki zil ve kırmızı sayılı rozet yeniden görünür."
+    }
+  ]
+}

@@ -750,7 +750,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
                         </span>
                     </div>
 
-                    <div className="flex items-center gap-2 justify-end min-w-0 overflow-x-auto whitespace-nowrap">
+                    <div className="flex items-center gap-2 justify-end min-w-0 overflow-visible whitespace-nowrap pr-1">
                         {clinicSessionBar && (
                             <>
                                 <FirmSelector triggerVariant="clinic" />
@@ -829,7 +829,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
                                 onBack={() => setBeautyClientDetailId(null)}
                             />
                         ) : (
-                            <ClientCRM onOpenCustomer={id => setBeautyClientDetailId(id)} />
+                            <ClientCRM onOpenCustomer={(id: string) => setBeautyClientDetailId(id)} />
                         )
                     )}
                     {activeTab === 'packages' && <PackageManagement />}

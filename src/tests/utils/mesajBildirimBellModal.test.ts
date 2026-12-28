@@ -13,5 +13,9 @@ describe('yaklaşan bildirimler zil modalı', () => {
         expect(bell).toContain('enqueueNotification');
         expect(bell).toContain('processPendingQueue');
         expect(bell).toContain("tm('beautyWaSend')");
+        expect(bell).toContain('msg-notify-bell-count');
+        expect(bell).toContain('rex-bell-nudge');
+        expect(bell).toContain('rex-badge-pulse');
+        expect(bell).toContain("tm('msgNotifyBellAria')");
     });
 });

@@ -8682,6 +8682,12 @@ export const moduleTranslations: Record<string, Record<Language, string>> = {
     ar: 'أرسل رسائل عيد الميلاد والأيام الخاصة مباشرة عبر واتساب.',
     ku: 'پەیامی ڕۆژی لەدایکبوون و ڕۆژی تایبەت ڕاستەوخۆ بە واتسئەپ بنێرە.',
   },
+  msgNotifyBellAria: {
+    tr: 'Yaklaşan bildirimler, {n} kayıt',
+    en: 'Upcoming notifications, {n} items',
+    ar: 'إشعارات قادمة، {n} سجل',
+    ku: 'ئاگادارکردنەوەی نزیک، {n} تۆمار',
+  },
   msgNotifyNoPhone: {
     tr: 'Telefon yok',
     en: 'No phone',
