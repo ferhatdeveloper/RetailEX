@@ -12,6 +12,7 @@ import {
     beautyCancelSqlArgsFromRow,
     type BeautyCancelSqlArgs,
 } from '../utils/beautyAppointmentCancel';
+import { beautyCancelledMainSaleFiches } from '../utils/beautyCancelCashReversal';
 import {
     isAppointmentPrimaryKeyConflict,
     resolveBeautyAppointmentId,
@@ -264,6 +265,28 @@ function erpFirmNrForRow(): string {
 
 function erpPeriodNrForRow(): string {
     return String(ERP_SETTINGS.periodNr ?? '01').trim().padStart(2, '0').slice(0, 10);
+}
+
+/**
+ * İptal edilen ana güzellik satışının kasa tahsilatını geri alır.
+ * Peşinat satırları Plan N gereği avans olarak kasada kalır.
+ */
+async function reverseCashForCancelledMainBeautySales(
+    rows: Array<{
+        invoice_number?: string | null;
+        invoiceNumber?: string | null;
+        is_deposit?: boolean | null;
+        isDeposit?: boolean | null;
+    }>,
+): Promise<void> {
+    const fiches = beautyCancelledMainSaleFiches(rows);
+    if (!fiches.length) return;
+    try {
+        const { purgeCashLinesForSaleFiches } = await import('./api/accountLedgerRepair');
+        await purgeCashLinesForSaleFiches(fiches);
+    } catch (e) {
+        console.warn('[beautyService] iptal ana satış kasa geri alma:', e);
+    }
 }
 
 /**
@@ -4617,11 +4640,11 @@ export const beautyService = {
             const fn = erpFirmNrForRow();
             const pn = erpPeriodNrForRow();
             const salesPath = `/rex_${fn}_${pn}_beauty_sales`;
-            const byId = new Map<string, { id: string }>();
+            const byId = new Map<string, { id: string; invoice_number?: string | null; is_deposit?: boolean | null }>();
             const pull = async (filter: Record<string, string>) => {
-                const part = await postgrest.get<{ id: string }[]>(
+                const part = await postgrest.get<Array<{ id: string; invoice_number?: string | null; is_deposit?: boolean | null }>>(
                     salesPath,
-                    { select: 'id', payment_status: 'eq.paid', ...filter, limit: 200 },
+                    { select: 'id,invoice_number,is_deposit', payment_status: 'eq.paid', ...filter, limit: 200 },
                     { schema: 'beauty' },
                 );
                 for (const row of Array.isArray(part) ? part : []) {
@@ -4675,6 +4698,7 @@ export const beautyService = {
             } catch (e) {
                 console.warn('[beautyService] voidPaidBeautySales: ERP sales fetch:', e);
             }
+            await reverseCashForCancelledMainBeautySales([...byId.values()]);
             return;
         }
         const table = postgres.getMovementTableName('beauty_sales', 'beauty');
@@ -4704,7 +4728,7 @@ export const beautyService = {
                 [needle],
             );
         }
-        // Bağlı ERP satış fişi. Cari id ile seçilmez. Kasa fişi silinmez.
+        // Bağlı ERP satış fişi. Cari id ile seçilmez. Ana satış kasası aşağıda geri alınır.
         try {
             const erpSalesTable = postgres.getMovementTableName('sales');
             const firmNr = String(ERP_SETTINGS.firmNr ?? '001').trim();
@@ -4723,6 +4747,24 @@ export const beautyService = {
             );
         } catch (e) {
             console.warn('[beautyService] voidPaidBeautySales: SQL ERP sales update:', e);
+        }
+        try {
+            const { rows: cancelledRows } = await postgres.query<{
+                invoice_number?: string | null;
+                is_deposit?: boolean | null;
+            }>(
+                `SELECT invoice_number, is_deposit
+                   FROM ${table}
+                  WHERE LOWER(TRIM(COALESCE(payment_status, ''))) IN ('cancelled', 'canceled', 'void')
+                    AND (
+                      ${BEAUTY_CANCEL_SALES_WHERE_SQL}
+                      OR COALESCE(notes, '') LIKE $6
+                    )`,
+                [...salesParams, `%rex_appt:${aid}%`],
+            );
+            await reverseCashForCancelledMainBeautySales(Array.isArray(cancelledRows) ? cancelledRows : []);
+        } catch (e) {
+            console.warn('[beautyService] voidPaidBeautySales: SQL kasa geri alma:', e);
         }
     },
 
@@ -5218,6 +5260,7 @@ export const beautyService = {
                 customer_id?: string | null;
                 notes?: string | null;
                 payment_status?: string | null;
+                invoice_number?: string | null;
             };
             let linked: SalesRow[] = [];
             try {
@@ -5226,7 +5269,7 @@ export const beautyService = {
                     const part = await postgrest.get<SalesRow[]>(
                         salesPath,
                         {
-                            select: 'id,is_deposit,parent_sale_id,paid_amount,total,customer_id,notes,payment_status',
+                            select: 'id,is_deposit,parent_sale_id,paid_amount,total,customer_id,notes,payment_status,invoice_number',
                             ...filter,
                             limit: 50,
                         },
@@ -5313,6 +5356,7 @@ export const beautyService = {
                     console.warn('[beautyService] cancelAppointmentWithRevert: main patch:', e);
                 }
             }
+            await reverseCashForCancelledMainBeautySales(mains);
             // Plan N — bağlı ERP `sales` fişlerini de ciro dışı işaretle. Dashboard
             // (`erpReports.ts`) `is_cancelled = false` filtresi ile bu fişleri gizler;
             // peşinat avans müşteri bakiyesinde ayrı görünür.
@@ -5355,7 +5399,7 @@ export const beautyService = {
                 }
 
             // 3) Aynı faturanın randevu satırlarında peşinat alanını sıfırla.
-            //    Başka fatura ve başka cari satırı seçilmez. Kasa fişi silinmez.
+            //    Başka fatura ve başka cari satırı seçilmez. Peşinat kasası avans olarak kalır.
             try {
                 const aptIds = new Set<string>([aid]);
                 const pullApt = async (filter: Record<string, string>) => {
@@ -5528,6 +5572,23 @@ export const beautyService = {
                 console.warn('[beautyService] cancelAppointmentWithRevert: SQL ERP sales update:', e);
             }
 
+            try {
+                const { rows: cancelledMains } = await postgres.query<{
+                    invoice_number?: string | null;
+                    is_deposit?: boolean | null;
+                }>(
+                    `SELECT invoice_number, is_deposit
+                       FROM ${salesTable}
+                      WHERE (${BEAUTY_CANCEL_SALES_WHERE_SQL})
+                        AND LOWER(TRIM(COALESCE(payment_status, ''))) IN ('cancelled', 'canceled', 'void')
+                        AND COALESCE(is_deposit, false) = false`,
+                    cancelSalesParams,
+                );
+                await reverseCashForCancelledMainBeautySales(Array.isArray(cancelledMains) ? cancelledMains : []);
+            } catch (e) {
+                console.warn('[beautyService] cancelAppointmentWithRevert: SQL kasa geri alma:', e);
+            }
+
             // 3) Appointment deposit_* NULL
             try {
                 await postgres.query(
@@ -5663,7 +5724,13 @@ export const beautyService = {
 
         const activeStatusSql = `LOWER(TRIM(COALESCE(payment_status, 'paid'))) NOT IN ('cancelled', 'canceled', 'void')`;
 
-        type VoidRow = { id: string; customer_id?: string | null; total?: number | string | null };
+        type VoidRow = {
+            id: string;
+            customer_id?: string | null;
+            total?: number | string | null;
+            invoice_number?: string | null;
+            is_deposit?: boolean | null;
+        };
         let toVoid: VoidRow[] = [];
 
         if (shouldUseTenantPostgrestApi()) {
@@ -5682,7 +5749,7 @@ export const beautyService = {
                     pushRows(
                         await postgrest.get<VoidRow[]>(
                             path,
-                            { select: 'id,customer_id,total,payment_status', id: `eq.${idFromNotes}`, limit: 5 },
+                            { select: 'id,customer_id,total,payment_status,invoice_number,is_deposit', id: `eq.${idFromNotes}`, limit: 5 },
                             { schema: 'beauty' },
                         ),
                     );
@@ -5696,7 +5763,7 @@ export const beautyService = {
                         await postgrest.get<VoidRow[]>(
                             path,
                             {
-                                select: 'id,customer_id,total,payment_status',
+                                select: 'id,customer_id,total,payment_status,invoice_number,is_deposit',
                                 invoice_number: `eq.${fiche}`,
                                 limit: 50,
                             },
@@ -5732,7 +5799,7 @@ export const beautyService = {
             }
             if (clauses.length === 0) return 0;
             const { rows } = await postgres.query<VoidRow>(
-                `SELECT id, customer_id, total
+                `SELECT id, customer_id, total, invoice_number, is_deposit
                  FROM ${table}
                  WHERE (${clauses.join(' OR ')})
                    AND ${activeStatusSql}`,
@@ -5749,6 +5816,13 @@ export const beautyService = {
                 );
             }
         }
+
+        await reverseCashForCancelledMainBeautySales(
+            toVoid.map((row) => ({
+                invoice_number: row.invoice_number || fiche,
+                is_deposit: row.is_deposit,
+            })),
+        );
 
         for (const row of toVoid) {
             const cid = pgUuidOrNull(row.customer_id);
