@@ -105,9 +105,11 @@ export function ServiceCardsModule() {
     };
 
     const filteredServices = services.filter(s =>
-        s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (s.category && s.category.toLowerCase().includes(searchQuery.toLowerCase()))
+        s.is_active !== false && (
+            s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            s.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (s.category && s.category.toLowerCase().includes(searchQuery.toLowerCase()))
+        )
     );
 
     return (

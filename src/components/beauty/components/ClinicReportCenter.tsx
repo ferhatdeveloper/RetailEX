@@ -293,7 +293,7 @@ export function ClinicReportCenter({ onOpenAllReports }: Props) {
         withDeadline(beautyService.getProductSalesReturnLines(range.from, range.to), FETCH_MS),
         withDeadline(beautyService.getCustomers(), FETCH_MS),
         withDeadline(beautyService.getSpecialists(), FETCH_MS),
-        withDeadline(beautyService.getServices(), FETCH_MS),
+        withDeadline(beautyService.getServices({ includeInactive: true }), FETCH_MS),
         withDeadline(beautyService.getBranches(), FETCH_MS),
         withDeadline(beautyService.listAuditLog(500), FETCH_MS),
         withDeadline(expenseAPI.getAll({ startDate: range.from, endDate: range.to }), FETCH_MS),

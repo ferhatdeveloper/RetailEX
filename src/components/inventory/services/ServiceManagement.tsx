@@ -51,6 +51,7 @@ export function ServiceManagement() {
   const filteredServices = useMemo(() => {
     return services.filter(service => {
       const searchLower = searchQuery.toLowerCase();
+      if (service.is_active === false) return false;
       return searchQuery === '' ||
         (service.name?.toLowerCase() || '').includes(searchLower) ||
         (service.code?.toLowerCase() || '').includes(searchLower) ||

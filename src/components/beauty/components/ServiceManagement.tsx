@@ -45,6 +45,7 @@ import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
 import { toast } from 'sonner';
 import type { ColumnDef } from '@tanstack/react-table';
 import { exportDataGridToExcel } from '../../../utils/gridExcelExport';
+import { isBeautyServiceCatalogActive } from '../../../utils/beautyServiceCatalog';
 import {
     SERVICE_EXCEL_FILE_ACCEPT,
     isServiceExcelFileName,
@@ -295,6 +296,7 @@ export function ServiceManagement() {
             byValue.set(value, name || value);
         }
         for (const s of services) {
+            if (!isBeautyServiceCatalogActive(s)) continue;
             const leaf = beautyServiceSubKey(s);
             if (leaf && leaf !== 'uncategorized' && !isCategoryKeyPurged(leaf) && !byValue.has(leaf)) {
                 byValue.set(leaf, categoryDisplayLabel(leaf, masterLabelByKey));
@@ -671,7 +673,7 @@ export function ServiceManagement() {
 
     const serviceMainKeys = useMemo(() => {
         const set = new Set<string>();
-        for (const main of beautyMainCategoryKeysFromServices(services)) {
+        for (const main of beautyMainCategoryKeysFromServices(services.filter(s => isBeautyServiceCatalogActive(s)))) {
             if (isCategoryKeyPurged(main)) continue;
             const canon = canonicalCategoryValue(main) || main;
             if (isCategoryKeyPurged(canon)) continue;
@@ -698,6 +700,7 @@ export function ServiceManagement() {
         const set = new Set<string>();
         const parentMaster = findMasterCategory(selectedMain);
         for (const s of services) {
+            if (!isBeautyServiceCatalogActive(s)) continue;
             if (!keysReferSameCategory(beautyServiceMainKey(s), selectedMain)) continue;
             const leaf = beautyServiceSubKey(s);
             if (!leaf || leaf === 'uncategorized') continue;
@@ -731,6 +734,7 @@ export function ServiceManagement() {
     const filteredServices = useMemo(
         () =>
             services.filter(s => {
+                if (!isBeautyServiceCatalogActive(s)) return false;
                 const matchesSearch = s.name.toLocaleLowerCase('tr-TR').includes(searchTerm.toLocaleLowerCase('tr-TR'));
                 const mainOk = selectedMain === 'all' || keysReferSameCategory(beautyServiceMainKey(s), selectedMain);
                 const subOk = selectedSub === 'all' || keysReferSameCategory(beautyServiceSubKey(s), selectedSub);
@@ -1185,7 +1189,10 @@ export function ServiceManagement() {
         [tm, masterLabelByKey, canUpdateService, canDeleteService],
     );
 
-    const definedSubtitle = tm('bServicesPageSubtitle').replace('{n}', String(services.length));
+    const definedSubtitle = tm('bServicesPageSubtitle').replace(
+        '{n}',
+        String(services.filter(s => isBeautyServiceCatalogActive(s)).length),
+    );
 
     return (
             <div className="flex min-h-0 w-full flex-col" style={{ backgroundColor: RETAILEX_PAGE_BG }}>

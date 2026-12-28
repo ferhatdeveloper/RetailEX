@@ -28,6 +28,7 @@ import {
     BEAUTY_APPT_NOTES_OR_CHUNK,
     chunkBeautyAppointmentNotesOrFilters,
 } from '../utils/beautyAppointmentNotesOrFilter';
+import { isBeautyServiceCatalogActive } from '../utils/beautyServiceCatalog';
 import {
     BEAUTY_APPOINTMENT_RANGE_SELECT,
     BEAUTY_CANCELLED_RECEIPT_SELECT,
@@ -1042,7 +1043,9 @@ function surveyReportBlocksSqlFallback(): boolean {
 }
 
 /** Web hibrit: güzellik hizmet listesi PostgREST (köprü SQL yok) */
-async function getServicesPostgrestBranch(): Promise<BeautyService[] | null> {
+async function getServicesPostgrestBranch(
+    includeInactive = false,
+): Promise<BeautyService[] | null> {
     if (!shouldUseTenantPostgrestApi()) return null;
     try {
         const fn = erpFirmNrForRow();
@@ -1069,8 +1072,9 @@ async function getServicesPostgrestBranch(): Promise<BeautyService[] | null> {
             for (const r of Array.isArray(beautyRows) ? beautyRows : []) {
                 const id = String(r.id);
                 if (seen.has(id)) continue;
-                seen.add(id);
                 const isActive = r.is_active === undefined || r.is_active === null ? true : r.is_active !== false;
+                if (!includeInactive && !isActive) continue;
+                seen.add(id);
                 out.push({ ...(r as unknown as BeautyService), is_active: isActive });
             }
             if (import.meta.env.DEV) {
@@ -1099,7 +1103,7 @@ async function getServicesPostgrestBranch(): Promise<BeautyService[] | null> {
                 const id = String(r.id);
                 if (seen.has(id)) continue;
                 const active = r.is_active;
-                if (active !== undefined && active !== null && active === false) continue;
+                if (!includeInactive && active !== undefined && active !== null && active === false) continue;
                 seen.add(id);
                 out.push(mapFirmServiceRowToBeauty(r));
             }
@@ -1119,6 +1123,7 @@ async function getServicesPostgrestBranch(): Promise<BeautyService[] | null> {
             );
             for (const r of Array.isArray(prodRows) ? prodRows : []) {
                 if (!productRowIsService(r)) continue;
+                if (!includeInactive && !isBeautyServiceCatalogActive(r as { is_active?: boolean | null })) continue;
                 const id = String(r.id);
                 if (seen.has(id)) continue;
                 seen.add(id);
@@ -2664,11 +2669,12 @@ export const beautyService = {
     // =========================================================================
     // SERVICES  (firm card table: rex_{firm}_beauty_services)
     // =========================================================================
-    async getServices(): Promise<BeautyService[]> {
+    async getServices(opts?: { includeInactive?: boolean }): Promise<BeautyService[]> {
+        const includeInactive = opts?.includeInactive === true;
         const fnLog = erpFirmNrForRow();
         if (shouldUseTenantPostgrestApi()) {
             try {
-                const pr = await getServicesPostgrestBranch();
+                const pr = await getServicesPostgrestBranch(includeInactive);
                 if (pr != null) {
                     if (import.meta.env.DEV && pr.length === 0) {
                         console.warn(
@@ -2694,7 +2700,9 @@ export const beautyService = {
         const t = postgres.getCardTableName('beauty_services', 'beauty');
         try {
             const { rows: beautyRows } = await postgres.query(
-                `SELECT * FROM ${t} WHERE is_active IS NOT FALSE ORDER BY parent_category NULLS FIRST, category, name`
+                includeInactive
+                    ? `SELECT * FROM ${t} ORDER BY parent_category NULLS FIRST, category, name`
+                    : `SELECT * FROM ${t} WHERE is_active IS NOT FALSE ORDER BY parent_category NULLS FIRST, category, name`,
             );
             for (const r of beautyRows as Record<string, unknown>[]) {
                 const id = String(r.id);
@@ -2725,7 +2733,7 @@ export const beautyService = {
             const { rows: erpRows } = await postgres.query(
                 `SELECT * FROM ${svcTbl}
                  WHERE firm_nr IN (${firmInSql})
-                   AND (is_active IS NULL OR is_active = true)
+                   ${includeInactive ? '' : 'AND (is_active IS NULL OR is_active = true)'}
                  ORDER BY category NULLS LAST, name`,
                 firmCandidates
             );
@@ -2744,7 +2752,7 @@ export const beautyService = {
             const { rows: prodRows } = await postgres.query(
                 `SELECT * FROM ${prodTbl}
                  WHERE firm_nr IN (${firmInSql})
-                   AND (is_active IS NULL OR is_active = true)`,
+                   ${includeInactive ? '' : 'AND (is_active IS NULL OR is_active = true)'}`,
                 firmCandidates
             );
             for (const r of prodRows as Record<string, unknown>[]) {

@@ -317,7 +317,7 @@ export function CategoryBreakdownReport() {
     try {
       const [appts, svcs] = await Promise.all([
         beautyService.getAppointmentsInRange(startYmd, endYmd),
-        beautyService.getServices(),
+        beautyService.getServices({ includeInactive: true }),
       ]);
       setAppointments(appts.filter((a) => a.status === AppointmentStatus.COMPLETED || a.status === 'completed'));
       setServices(svcs);

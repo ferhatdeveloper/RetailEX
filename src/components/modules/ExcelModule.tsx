@@ -979,7 +979,7 @@ async function exportBeautyAppointments(): Promise<void> {
   const [list, customers, services] = await Promise.all([
     beautyService.getAppointmentsInRange(startStr, endStr),
     beautyService.getCustomers(),
-    beautyService.getServices(),
+    beautyService.getServices({ includeInactive: true }),
   ]);
   const codeByCustomerId = new Map<string, string>();
   const phoneByCustomerId = new Map<string, string>();
@@ -1736,7 +1736,7 @@ async function importBeautyAppointments(rows: any[]): Promise<ImportResult> {
   const result: ImportResult = { total: rows.length, success: 0, failed: 0, errors: [] };
   const [customers, services, specialists] = await Promise.all([
     beautyService.getCustomers(),
-    beautyService.getServices(),
+    beautyService.getServices({ includeInactive: true }),
     beautyService.getSpecialists(),
   ]);
   /** İçe aktarımda aynı hizmete ardışık satırlarda güncel kart alanları kalsın */
