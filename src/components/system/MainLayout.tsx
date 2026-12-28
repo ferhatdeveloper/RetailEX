@@ -57,7 +57,7 @@ import { FirmSelector } from './FirmSelector';
 import { HybridSyncToolbarButtons } from './HybridSyncToolbarButtons';
 import { MarketRatesToolbarButton } from './MarketRatesToolbarButton';
 import { QrServiceNotificationsButton } from './QrServiceNotificationsButton';
-import { MesajBildirimTopBanner } from './MesajBildirimTopBanner';
+import { MesajBildirimBellButton } from './MesajBildirimBellButton';
 import { FirmLicenseCountdownBanner } from './FirmLicenseCountdownBanner';
 import { POS_MASTER_OVERRIDE_PASSWORD } from '../pos/posUiConstants';
 import { ModalLayer } from '../shared/FullscreenBodyPortal';
@@ -1383,6 +1383,9 @@ export function MainLayout({
                   <QrServiceNotificationsButton compact />
                 </div>
                 <div className="shrink-0">
+                  <MesajBildirimBellButton tone="dark" compact />
+                </div>
+                <div className="shrink-0">
                   <MainLayoutClockButton compact onOpenModal={openDateModal} />
                 </div>
                 <button
@@ -1539,6 +1542,8 @@ export function MainLayout({
 
                 <QrServiceNotificationsButton />
 
+                <MesajBildirimBellButton tone="dark" />
+
                 <MainLayoutClockButton onOpenModal={openDateModal} />
 
                 {currentModule === 'pos' && (
@@ -1650,8 +1655,6 @@ export function MainLayout({
       {/* 🎤 Sesli Asistan - Global */}
       <VoiceAssistantWeb hideFloatingButton={true} />
 
-      {/* Mesaj Bildirim — üst mavi bildirim bandı (yaklaşan doğum günü / özel gün / planlı kuyruk) */}
-      <MesajBildirimTopBanner />
 
       {/* Global Caller ID quick card */}
       {incomingCall && typeof document !== 'undefined' && createPortal((

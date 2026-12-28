@@ -3,11 +3,12 @@
  */
 import React from 'react';
 import { Plus } from 'lucide-react';
-import { AppointmentStatus, appointmentStatusMatches, type BeautyAppointment, type BeautyCustomerLastTreatment } from '../../../types/beauty';
+import type { BeautyAppointment, BeautyCustomerLastTreatment } from '../../../types/beauty';
 import {
     groupBeautyQueueByCustomer,
     mergeQueueGroupForCardDisplay,
 } from '../../../utils/beautyQueueOrder';
+import { beautyStaffTimelineBoxTone } from '../../../utils/beautyStaffTimelineStatus';
 import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisibility';
 import {
     beautySchedulerResourceDragOverAllowDrop,
@@ -92,9 +93,9 @@ export function QueueModeResourceList({
                 const primary = group[0];
                 const timeLabel = formatTime(display.appointment_time ?? display.time);
                 const specColor = display.specialist_color ?? primary.specialist_color ?? display.service_color ?? primary.service_color ?? accent;
-                const done =
-                    useStatusTint &&
-                    group.every(a => appointmentStatusMatches(a.status, AppointmentStatus.COMPLETED));
+                // Kart tutarı ve detay paneli birleşik kartın görünen durumunu okur.
+                // Yan çizgi aynı duruma göre yeşile döner (completed / closed).
+                const done = useStatusTint && beautyStaffTimelineBoxTone(display.status).completed;
                 const bar = done ? '#059669' : '#7c3aed';
                 const bg = `${specColor}50`;
                 const cardStyle: React.CSSProperties = {

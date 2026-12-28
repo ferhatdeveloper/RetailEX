@@ -134,6 +134,7 @@ describe('StaffTimelineView durum boyası', () => {
         expect(timeline).toContain('const borderColor = tone.accent');
         expect(timeline).toContain('background: `${specColor}50`');
         expect(queue).toContain("const bar = done ? '#059669' : '#7c3aed'");
+        expect(queue).toContain('beautyStaffTimelineBoxTone(display.status).completed');
         expect(queue).toContain('const bg = `${specColor}50`');
         expect(staffTimelineStatusLabel(beautyStaffTimelineBoxTone(AppointmentStatus.COMPLETED))).toBe('Tamamlandı');
         expect(beautyStaffTimelineBoxTone(AppointmentStatus.COMPLETED).accent).toBe('#059669');

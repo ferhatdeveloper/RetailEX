@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import {
     LayoutDashboard, Users, Calendar, Scissors, Package,
-    UserCog, BarChart3, Bell, Search,
+    UserCog, BarChart3, Search,
     ChevronLeft, ChevronRight, Box, Megaphone,
     Sparkles, Settings2, ClipboardList, Layers, LayoutGrid,
     Clock, LogOut, Smile, Activity, Baby, Apple, Banknote, Menu, X, Stethoscope,
@@ -54,6 +54,7 @@ import {
 import { usePermission } from '../../shared/hooks/usePermission';
 import { useResponsive } from '../../hooks/useResponsive';
 import { LanguageSelectionModal } from '../system/LanguageSelectionModal';
+import { MesajBildirimBellButton } from '../system/MesajBildirimBellButton';
 import { ClinicShellLanguageCluster } from './components/ClinicShellLanguageCluster';
 import {
     clinicV2TabAfterCrmMenu,
@@ -788,14 +789,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
                             />
                         </div>
 
-                        {/* Bell */}
-                        <button
-                            className="relative flex items-center justify-center"
-                            style={{ width: 32, height: 32, borderRadius: 6, background: '#f9fafb', border: '1px solid #e5e7eb', color: '#6b7280', cursor: 'pointer' }}
-                        >
-                            <Bell size={14} />
-                            <span style={{ position: 'absolute', top: 6, right: 6, width: 6, height: 6, background: '#ef4444', borderRadius: '50%', border: '1.5px solid #fff' }} />
-                        </button>
+                        <MesajBildirimBellButton tone="light" compact />
 
                         <ClinicShellLanguageCluster
                             onOpenLanguage={() => setShowLanguageModal(true)}
