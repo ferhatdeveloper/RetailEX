@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn, execSync } from 'node:child_process';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { normalizeFoodDeliveryChannel } from '../config/foodDeliveryChannels';
 import { initProviderPayment } from '../../eticaret/core/payments/registry';
@@ -1236,6 +1237,14 @@ REVOKE ALL ON FUNCTION public.register_exfin_insight_tenant(TEXT, TEXT, TEXT, TE
 GRANT EXECUTE ON FUNCTION public.register_exfin_insight_tenant(TEXT, TEXT, TEXT, TEXT, TEXT)
   TO anon, authenticated, authenticator, service_role;
 
+CREATE TABLE IF NOT EXISTS public.tenant_logo_secrets (
+  code TEXT PRIMARY KEY,
+  logo_username TEXT,
+  logo_password_encrypted TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+REVOKE ALL ON TABLE public.tenant_logo_secrets FROM PUBLIC;
+
 NOTIFY pgrst, 'reload schema';
 `;
 
@@ -1243,6 +1252,82 @@ async function ensureMerkezExfinColumnsOnPool(pool: {
   query: (sql: string, params?: unknown[]) => Promise<unknown>;
 }): Promise<void> {
   await pool.query(MERKEZ_EXFIN_COLUMNS_DDL);
+  try {
+    await pool.query('REVOKE ALL ON TABLE public.tenant_logo_secrets FROM anon');
+  } catch {
+    // rol yoksa GRANT zaten verilmedi
+  }
+  try {
+    await pool.query('REVOKE ALL ON TABLE public.tenant_logo_secrets FROM authenticated');
+  } catch {
+    // rol yoksa GRANT zaten verilmedi
+  }
+}
+
+function merkezNormCode(raw: unknown): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, '');
+}
+
+function logoSecretKeyMaterial(registerToken: string): Buffer {
+  const envKey = String(process.env.MERKEZ_LOGO_SECRET_KEY || '').trim();
+  const material = envKey.length >= 8 ? envKey : `exfin-logo-secrets:${registerToken}`;
+  return createHash('sha256').update(material, 'utf8').digest();
+}
+
+function encryptLogoSecret(plain: string, registerToken: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', logoSecretKeyMaterial(registerToken), iv);
+  const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1:${Buffer.concat([iv, tag, enc]).toString('base64')}`;
+}
+
+function decryptLogoSecret(blob: string, registerToken: string): string {
+  const raw = String(blob || '');
+  if (!raw.startsWith('v1:')) return '';
+  const buf = Buffer.from(raw.slice(3), 'base64');
+  if (buf.length < 29) return '';
+  const iv = buf.subarray(0, 12);
+  const tag = buf.subarray(12, 28);
+  const data = buf.subarray(28);
+  const decipher = createDecipheriv('aes-256-gcm', logoSecretKeyMaterial(registerToken), iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+}
+
+function tokensMatch(given: string, expected: string): boolean {
+  const a = Buffer.from(String(given || ''), 'utf8');
+  const b = Buffer.from(String(expected || ''), 'utf8');
+  if (a.length === 0 || a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+async function readMerkezRegisterToken(pool: {
+  query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<{ register_token?: string }> }>;
+}): Promise<string> {
+  const cfg = await pool.query(
+    `SELECT register_token FROM public.exfin_provision_config WHERE id = 1 LIMIT 1`,
+  );
+  return String(cfg.rows[0]?.register_token || '').trim();
+}
+
+async function requireMerkezRegisterAuth(
+  pool: {
+    query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<{ register_token?: string }> }>;
+  },
+  token: unknown,
+): Promise<{ ok: true; token: string } | { ok: false; status: 401 | 503; error: string }> {
+  const expected = await readMerkezRegisterToken(pool);
+  if (expected.length < 4) {
+    return { ok: false, status: 503, error: 'exfin_provision_config.register_token yok' };
+  }
+  if (!tokensMatch(String(token || ''), expected)) {
+    return { ok: false, status: 401, error: 'Kayit anahtari hatali' };
+  }
+  return { ok: true, token: expected };
 }
 
 app.post('/api/merkez/ensure-exfin-columns', async (c) => {
@@ -1482,6 +1567,163 @@ app.get('/api/merkez/tenant-get', async (c) => {
     }
     return c.json({ ok: true, row: result.rows[0] });
   } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return c.json({ ok: false, error: msg }, 500);
+  }
+});
+
+/**
+ * Logo servis hesabı sırları — kayıt anahtarı zorunlu.
+ * tenant-get / PostgREST anon bu şifreyi dönmez.
+ */
+app.post('/api/merkez/tenant-logo-secrets', async (c) => {
+  try {
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const code = merkezNormCode(body.code);
+    if (code.length < 2) return c.json({ ok: false, error: 'code zorunlu' }, 400);
+
+    const { merkezPgUri } = await import('../../eticaret/core/server/tenantDbResolve');
+    const merkez = merkezPgUri();
+    if (!merkez) return c.json({ ok: false, error: 'MERKEZ_PG_URI yok' }, 503);
+
+    const pool = getEticaretPool(merkez);
+    await ensureMerkezLogoColumnsOnPool(pool);
+    await ensureMerkezExfinColumnsOnPool(pool);
+
+    const auth = await requireMerkezRegisterAuth(pool, body.register_token);
+    if (!auth.ok) return c.json({ ok: false, error: auth.error }, auth.status);
+
+    const tenant = await pool.query(
+      `SELECT code, default_logo_username, logo_firm_nr, logo_period_nr, logo_db, logo_rest_api_url
+       FROM public.tenant_registry WHERE lower(code) = $1 LIMIT 1`,
+      [code],
+    );
+    if (!tenant.rowCount) return c.json({ ok: false, error: 'not_found' }, 404);
+
+    const secret = await pool.query(
+      `SELECT logo_username, logo_password_encrypted
+       FROM public.tenant_logo_secrets WHERE lower(code) = $1 LIMIT 1`,
+      [code],
+    );
+    const row = tenant.rows[0] as {
+      code: string;
+      default_logo_username: string | null;
+      logo_firm_nr: number | null;
+      logo_period_nr: number | null;
+      logo_db: string | null;
+      logo_rest_api_url: string | null;
+    };
+    const sec = (secret.rows[0] || {}) as {
+      logo_username?: string | null;
+      logo_password_encrypted?: string | null;
+    };
+    let password = '';
+    if (sec.logo_password_encrypted) {
+      try {
+        password = decryptLogoSecret(String(sec.logo_password_encrypted), auth.token);
+      } catch {
+        return c.json({ ok: false, error: 'logo_secret_decrypt_failed' }, 500);
+      }
+    }
+    return c.json({
+      ok: true,
+      row: {
+        code: row.code,
+        logo_username: String(sec.logo_username || row.default_logo_username || '').trim() || null,
+        logo_password: password || null,
+        has_password: Boolean(password),
+        logo_firm_nr: row.logo_firm_nr,
+        logo_period_nr: row.logo_period_nr,
+        logo_db: row.logo_db,
+        logo_rest_api_url: row.logo_rest_api_url,
+      },
+    });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('[PG Bridge] tenant-logo-secrets:', error instanceof Error ? error.name : 'error');
+    return c.json({ ok: false, error: msg }, 500);
+  }
+});
+
+/** Logo servis hesabını merkeze yaz (şifre loglanmaz). */
+app.post('/api/merkez/tenant-logo-secrets-upsert', async (c) => {
+  try {
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const code = merkezNormCode(body.code);
+    if (code.length < 2) return c.json({ ok: false, error: 'code zorunlu' }, 400);
+
+    const { merkezPgUri } = await import('../../eticaret/core/server/tenantDbResolve');
+    const merkez = merkezPgUri();
+    if (!merkez) return c.json({ ok: false, error: 'MERKEZ_PG_URI yok' }, 503);
+
+    const pool = getEticaretPool(merkez);
+    await ensureMerkezLogoColumnsOnPool(pool);
+    await ensureMerkezExfinColumnsOnPool(pool);
+
+    const auth = await requireMerkezRegisterAuth(pool, body.register_token);
+    if (!auth.ok) return c.json({ ok: false, error: auth.error }, auth.status);
+
+    const exists = await pool.query(
+      `SELECT code FROM public.tenant_registry WHERE lower(code) = $1 LIMIT 1`,
+      [code],
+    );
+    if (!exists.rowCount) return c.json({ ok: false, error: 'not_found' }, 404);
+
+    const username =
+      body.logo_username != null ? String(body.logo_username).trim() : '';
+    const password =
+      body.logo_password != null ? String(body.logo_password) : '';
+    const logoDb = body.logo_db != null ? String(body.logo_db).trim() : '';
+    const logoRest =
+      body.logo_rest_api_url != null ? String(body.logo_rest_api_url).trim() : '';
+    const firmNr =
+      body.logo_firm_nr != null && body.logo_firm_nr !== '' && Number(body.logo_firm_nr) > 0
+        ? Math.floor(Number(body.logo_firm_nr))
+        : null;
+    const periodNr =
+      body.logo_period_nr != null &&
+      body.logo_period_nr !== '' &&
+      Number(body.logo_period_nr) > 0
+        ? Math.floor(Number(body.logo_period_nr))
+        : null;
+
+    await pool.query(
+      `UPDATE public.tenant_registry SET
+         default_logo_username = COALESCE(NULLIF($2, ''), default_logo_username),
+         logo_firm_nr = COALESCE($3::int, logo_firm_nr),
+         logo_period_nr = COALESCE($4::int, logo_period_nr),
+         logo_db = COALESCE(NULLIF($5, ''), logo_db),
+         logo_rest_api_url = COALESCE(NULLIF($6, ''), logo_rest_api_url),
+         updated_at = now()
+       WHERE lower(code) = $1`,
+      [code, username, firmNr, periodNr, logoDb, logoRest],
+    );
+
+    const enc = password ? encryptLogoSecret(password, auth.token) : '';
+    await pool.query(
+      `INSERT INTO public.tenant_logo_secrets (code, logo_username, logo_password_encrypted, updated_at)
+       VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), now())
+       ON CONFLICT (code) DO UPDATE SET
+         logo_username = COALESCE(NULLIF(EXCLUDED.logo_username, ''), tenant_logo_secrets.logo_username),
+         logo_password_encrypted = CASE
+           WHEN EXCLUDED.logo_password_encrypted IS NULL OR EXCLUDED.logo_password_encrypted = ''
+           THEN tenant_logo_secrets.logo_password_encrypted
+           ELSE EXCLUDED.logo_password_encrypted
+         END,
+         updated_at = now()`,
+      [code, username, enc],
+    );
+
+    return c.json({
+      ok: true,
+      row: {
+        code,
+        logo_username: username || null,
+        has_password: Boolean(password) || undefined,
+      },
+    });
+  } catch (error: unknown) {
+    console.error('[PG Bridge] tenant-logo-secrets-upsert:', error instanceof Error ? error.name : 'error');
     const msg = error instanceof Error ? error.message : String(error);
     return c.json({ ok: false, error: msg }, 500);
   }
