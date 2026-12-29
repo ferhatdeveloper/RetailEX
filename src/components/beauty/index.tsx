@@ -138,7 +138,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
     const shellV2 = useClinicShellV2();
     const crmMenuOn = useClinicV2CrmMenu();
     const [rtlMode, setRtlMode] = useState(() => localStorage.getItem('retailos_rtl_mode') === 'true');
-    const { specialists, devices, loadSpecialists, loadServices, loadAppointments, loadDevices } = useBeautyStore();
+    const { specialists, devices, loadSpecialists, loadServices, loadAppointments, loadDevices, loadServiceCategoryCatalog } = useBeautyStore();
     const { selectedFirm } = useFirmaDonem();
     const beautyFirmNr = String(selectedFirm?.firm_nr ?? '').trim();
     /**
@@ -321,9 +321,10 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
         const today = formatLocalYmd(new Date());
         loadSpecialists();
         loadServices();
+        void loadServiceCategoryCatalog();
         loadDevices();
         loadAppointments(today);
-    }, [beautyFirmNr, firmHasBeauty, loadSpecialists, loadServices, loadDevices, loadAppointments]);
+    }, [beautyFirmNr, firmHasBeauty, loadSpecialists, loadServices, loadServiceCategoryCatalog, loadDevices, loadAppointments]);
 
     React.useEffect(() => {
         if (activeTab !== 'clients') setBeautyClientDetailId(null);

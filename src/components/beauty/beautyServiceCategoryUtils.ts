@@ -38,13 +38,64 @@ export function beautyCategorySlug(name: string): string {
 }
 
 export type BeautyCategoryNameSource = {
+    id?: string | null;
     code?: string | null;
     name?: string | null;
+    label?: string | null;
 };
 
 /** Karşılaştırma anahtarı. Etiket bu katlanmış metin değildir. */
 function foldBeautyCategoryKey(value: string): string {
     return value.toLocaleLowerCase('tr-TR');
+}
+
+/** Arapça addan üretilen iç kod: cat_my8ept49 / CAT_MY8EPT49. Kullanıcı etiketi değildir. */
+export function isBeautyGeneratedCategoryCode(value: string): boolean {
+    return /^cat_[a-z0-9]+$/i.test(String(value ?? '').trim());
+}
+
+function readCatalogField(row: Record<string, unknown>, keys: string[]): string {
+    for (const key of keys) {
+        const direct = row[key];
+        if (direct != null && String(direct).trim()) return String(direct).trim();
+    }
+    const folded = new Map<string, unknown>();
+    for (const [k, v] of Object.entries(row)) folded.set(k.toLocaleLowerCase('tr-TR'), v);
+    for (const key of keys) {
+        const hit = folded.get(key.toLocaleLowerCase('tr-TR'));
+        if (hit != null && String(hit).trim()) return String(hit).trim();
+    }
+    return '';
+}
+
+/** Katalog satırını kod/ad/id olarak okur; büyük harf kolon adları da kabul edilir. */
+export function normalizeBeautyCategoryCatalogRow(row: unknown): BeautyCategoryNameSource | null {
+    if (!row || typeof row !== 'object') return null;
+    const rec = row as Record<string, unknown>;
+    const id = readCatalogField(rec, ['id']);
+    const code = readCatalogField(rec, ['code', 'category_code', 'categoryCode']);
+    const name = readCatalogField(rec, ['name', 'label', 'category_name', 'categoryName', 'name_ar', 'nameAr']);
+    if (!id && !code && !name) return null;
+    return { id: id || null, code: code || null, name: name || null, label: name || null };
+}
+
+export function normalizeBeautyCategoryCatalog(rows: unknown): BeautyCategoryNameSource[] {
+    if (!Array.isArray(rows)) return [];
+    const out: BeautyCategoryNameSource[] = [];
+    for (const row of rows) {
+        const normalized = normalizeBeautyCategoryCatalogRow(row);
+        if (normalized) out.push(normalized);
+    }
+    return out;
+}
+
+/** Katalogdaki insan adı. Ad, üretilmiş CAT_* kodunun kendisiyse boş sayılır. */
+export function beautyCategoryHumanName(row: BeautyCategoryNameSource | null | undefined): string {
+    if (!row) return '';
+    const name = String(row.name ?? row.label ?? '').trim();
+    if (!name) return '';
+    if (isBeautyGeneratedCategoryCode(name)) return '';
+    return name;
 }
 
 /**
@@ -53,8 +104,8 @@ function foldBeautyCategoryKey(value: string): string {
  * Ad yoksa kod. Ad uydurulmaz.
  */
 export function beautyCategoryRowLabel(row: BeautyCategoryNameSource): string {
-    const name = String(row.name ?? '').trim();
-    if (name) return name;
+    const human = beautyCategoryHumanName(row);
+    if (human) return human;
     return String(row.code ?? '').trim();
 }
 
@@ -81,21 +132,46 @@ function findBeautyCategoryMaster(
     masters: ReadonlyArray<BeautyCategoryNameSource>,
 ): BeautyCategoryNameSource | undefined {
     const folded = foldBeautyCategoryKey(key);
-    const rows = masters.map((row) => ({
-        row,
-        code: String(row.code ?? '').trim(),
-        name: String(row.name ?? '').trim(),
-    }));
+    const rows = masters.map((row) => {
+        const normalized = normalizeBeautyCategoryCatalogRow(row) ?? row;
+        return {
+            row: normalized,
+            id: String(normalized.id ?? '').trim(),
+            code: String(normalized.code ?? '').trim(),
+            name: String(normalized.name ?? normalized.label ?? '').trim(),
+        };
+    });
     return (
         rows.find((entry) => entry.code === key)
         ?? rows.find((entry) => entry.name === key)
+        ?? rows.find((entry) => entry.id === key)
         ?? rows.find((entry) => entry.code.length > 0 && foldBeautyCategoryKey(entry.code) === folded)
+        ?? rows.find((entry) => entry.name.length > 0 && foldBeautyCategoryKey(entry.name) === folded)
+        ?? rows.find((entry) => entry.id.length > 0 && foldBeautyCategoryKey(entry.id) === folded)
     )?.row;
+}
+
+function fallbackBeautyCategoryLabel(
+    key: string,
+    fallbackLabels?: Readonly<Record<string, string>> | null,
+): string {
+    if (!fallbackLabels) return '';
+    const direct = fallbackLabels[key];
+    if (direct && String(direct).trim() && !isBeautyGeneratedCategoryCode(direct)) {
+        return String(direct).trim();
+    }
+    const folded = foldBeautyCategoryKey(key);
+    for (const [labelKey, labelValue] of Object.entries(fallbackLabels)) {
+        if (foldBeautyCategoryKey(labelKey) !== folded) continue;
+        const label = String(labelValue ?? '').trim();
+        if (label && !isBeautyGeneratedCategoryCode(label)) return label;
+    }
+    return '';
 }
 
 /**
  * Hizmet satırındaki kategori anahtarını görünen ada çevirir.
- * Master satırda ad varsa o ad; yalnızca kod varsa kod.
+ * Katalogda Arapça/Türkçe/İngilizce ad varsa o ad; CAT_* kodu ekrana yazılmaz.
  * Master yoksa hazır çeviri (ör. beauty → Güzellik), o da yoksa anahtarın kendisi.
  */
 export function resolveBeautyCategoryLabel(
@@ -108,23 +184,62 @@ export function resolveBeautyCategoryLabel(
     if (masters && masters.length > 0) {
         const master = findBeautyCategoryMaster(key, masters);
         if (master) {
-            const name = String(master.name ?? '').trim();
-            if (name) return name;
+            const human = beautyCategoryHumanName(master);
+            if (human) return human;
+        }
+    }
+    const fallback = fallbackBeautyCategoryLabel(key, fallbackLabels);
+    if (fallback) return fallback;
+    if (masters && masters.length > 0) {
+        const master = findBeautyCategoryMaster(key, masters);
+        if (master) {
             const code = String(master.code ?? '').trim();
             if (code) return code;
         }
     }
-    if (fallbackLabels) {
-        const direct = fallbackLabels[key];
-        if (direct && String(direct).trim()) return String(direct).trim();
+    return key;
+}
+
+/** Çip / kart / rapor için tek ekran etiketi. Ad varken CAT_* dönmez. */
+export function beautyCategoryChipLabel(
+    storedKey: string,
+    masters?: ReadonlyArray<BeautyCategoryNameSource> | null,
+    fallbackLabels?: Readonly<Record<string, string>> | null,
+): string {
+    return resolveBeautyCategoryLabel(storedKey, masters, fallbackLabels);
+}
+
+/**
+ * Kod, ad ve id anahtarlarını insan adına bağlar.
+ * Büyük/küçük harf farkı için katlanmış anahtar da yazılır.
+ */
+export function buildBeautyCategoryLabelMap(
+    masters?: ReadonlyArray<BeautyCategoryNameSource> | null,
+    fallbackLabels?: Readonly<Record<string, string>> | null,
+): Record<string, string> {
+    const labels: Record<string, string> = {};
+    const put = (alias: string, label: string) => {
+        const key = String(alias ?? '').trim();
+        const value = String(label ?? '').trim();
+        if (!key || !value) return;
+        labels[key] = value;
         const folded = foldBeautyCategoryKey(key);
-        for (const [labelKey, labelValue] of Object.entries(fallbackLabels)) {
-            if (foldBeautyCategoryKey(labelKey) === folded && String(labelValue).trim()) {
-                return String(labelValue).trim();
-            }
+        if (folded !== key) labels[folded] = value;
+    };
+    if (fallbackLabels) {
+        for (const [key, value] of Object.entries(fallbackLabels)) put(key, value);
+    }
+    if (masters) {
+        for (const row of masters) {
+            const normalized = normalizeBeautyCategoryCatalogRow(row) ?? row;
+            const human = beautyCategoryHumanName(normalized);
+            if (!human) continue;
+            put(String(normalized.code ?? ''), human);
+            put(String(normalized.name ?? ''), human);
+            put(String(normalized.id ?? ''), human);
         }
     }
-    return key;
+    return labels;
 }
 
 /** Kart alt satırındaki kategori yolu. Süre ve tutar eklenmez. */

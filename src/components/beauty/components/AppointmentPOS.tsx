@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import { useBeautyStore } from '../store/useBeautyStore';
 import { AppointmentStatus, appointmentStatusMatches } from '../../../types/beauty';
-import { beautyServiceCategoryPathLabel, beautyServiceMainKey, beautyServiceSubKey, resolveBeautyCategoryLabel } from '../beautyServiceCategoryUtils';
+import { beautyCategoryChipLabel, beautyServiceCategoryPathLabel, beautyServiceMainKey, beautyServiceSubKey } from '../beautyServiceCategoryUtils';
+import { useBeautyCategoryCatalog } from '../useBeautyCategoryCatalog';
 import type { BeautyAppointment, BeautyAppointmentClinicalData, BeautyCustomer } from '../../../types/beauty';
 import { beautyService } from '../../../services/beautyService';
 import { useLanguage } from '../../../contexts/LanguageContext';
@@ -38,7 +39,6 @@ import { useProductStore } from '../../../store/useProductStore';
 import type { Product } from '../../../core/types';
 import type { Sale, SaleItem } from '../../../core/types/models';
 import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
-import { categoryAPI } from '../../../services/api/masterData';
 import { currentLoginCashierName, currentLoginUserId, resolveWriteCashierName } from '../../../utils/loginCashierName';
 import { salesAPI } from '../../../services/api/sales';
 // POSPaymentModal'dan gelen "peşinatlı ödemede sadece avans kaydet" callback'i
@@ -531,25 +531,10 @@ export function AppointmentPOS({
         };
     }, [tm, isDentalMode]);
 
-    const [beautyCategoryMasters, setBeautyCategoryMasters] = useState<Array<{ code?: string | null; name?: string | null }>>([]);
-    useEffect(() => {
-        let alive = true;
-        categoryAPI.getAll()
-            .then((rows) => {
-                if (!alive) return;
-                setBeautyCategoryMasters(rows.map((row) => ({ code: row.code, name: row.name })));
-            })
-            .catch(() => {
-                if (!alive) return;
-                setBeautyCategoryMasters([]);
-            });
-        return () => {
-            alive = false;
-        };
-    }, [selectedFirm?.firm_nr]);
+    const beautyCategoryMasters = useBeautyCategoryCatalog();
 
     const labelForCategoryKey = useCallback((key: string) => {
-        return resolveBeautyCategoryLabel(key, beautyCategoryMasters, posServiceCategoryLabels);
+        return beautyCategoryChipLabel(key, beautyCategoryMasters, posServiceCategoryLabels);
     }, [beautyCategoryMasters, posServiceCategoryLabels]);
 
     // ── Left panel state ─────────────────────────────────────────────────
@@ -4404,7 +4389,7 @@ export function AppointmentPOS({
                                         fontSize: 12, fontWeight: 700, cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.05em',
                                         minHeight: 40, touchAction: 'manipulation',
                                     }}>
-                                        {cat === 'all' ? tm('bAll') : cat}
+                                        {cat === 'all' ? tm('bAll') : labelForCategoryKey(cat)}
                                     </button>
                                 ))}
                             </div>
@@ -4521,7 +4506,7 @@ export function AppointmentPOS({
                                 ) : (
                                     ['all', ...productCategories].map(cat => {
                                         const sel = category === cat;
-                                        const label = cat === 'all' ? tm('bAll') : cat;
+                                        const label = cat === 'all' ? tm('bAll') : labelForCategoryKey(cat);
                                         return (
                                             <button
                                                 key={cat}
@@ -4630,7 +4615,7 @@ export function AppointmentPOS({
                             );
                         })}
                         {tab === 'products' && filteredRetailProducts.map(p => {
-                            const prodMeta = `${p.category || tm('bCategoryGeneral')}${p.barcode ? ` · ${p.barcode}` : ''}`;
+                            const prodMeta = `${p.category ? labelForCategoryKey(p.category) : tm('bCategoryGeneral')}${p.barcode ? ` · ${p.barcode}` : ''}`;
                             return (
                             <button key={p.id} onClick={() => addRetailProduct(p)} style={{
                                 background: '#fff', border: '1px solid #e8e4f0',

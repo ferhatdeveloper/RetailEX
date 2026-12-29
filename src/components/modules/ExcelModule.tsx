@@ -22,6 +22,7 @@ import { createCurrentAccount } from '../../services/api/currentAccounts';
 import { mapUnifiedSupplierToCurrentAccountExcelRow, saveCurrentAccountsAsXlsx } from '../../utils/currentAccountsExcelExport';
 import { serviceAPI, type Service } from '../../services/serviceAPI';
 import { categoryAPI } from '../../services/api/masterData';
+import { resolveBeautyCategoryLabel } from '../beauty/beautyServiceCategoryUtils';
 import { postgres, ERP_SETTINGS } from '../../services/postgres';
 import { useProductStore } from '../../store/useProductStore';
 import { useCustomerStore } from '../../store/useCustomerStore';
@@ -928,9 +929,10 @@ async function exportVariants(): Promise<void> {
 }
 
 async function exportServices(): Promise<void> {
-  const [services, erpServices] = await Promise.all([
+  const [services, erpServices, categoryCatalog] = await Promise.all([
     beautyService.getServices(),
     serviceAPI.getAll().catch(() => [] as Service[]),
+    categoryAPI.getCatalogForLabels().catch(() => []),
   ]);
   if (services.length === 0) throw new Error('Dışa aktarılacak hizmet kartı bulunamadı.');
 
@@ -960,7 +962,7 @@ async function exportServices(): Promise<void> {
     return {
       'Hizmet Kodu*': code,
       'Hizmet Adı*': s.name,
-      'Kategori': String(s.category ?? erp?.category ?? ''),
+      'Kategori': resolveBeautyCategoryLabel(String(s.category ?? erp?.category ?? ''), categoryCatalog),
       'Birim': erp?.unit || 'Adet',
       'Birim Fiyat*': erp != null ? Number(erp.unit_price ?? 0) : Number(s.price ?? 0),
       'Açıklama': String(s.description ?? erp?.description ?? ''),

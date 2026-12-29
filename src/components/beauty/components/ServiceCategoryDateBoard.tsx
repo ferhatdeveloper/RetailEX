@@ -9,7 +9,13 @@ import { getFollowUpReminderCardTheme } from '../../../utils/beautyFollowUpRemin
 import { formatLongDate } from '../../../utils/dateLocale';
 import { beautyAppointmentDateKey } from '../../../utils/dateLocal';
 import { beautyAptVisibleOnSchedule } from '../../../utils/beautyAppointmentVisibility';
-import { beautyServiceMainKey, beautyServiceSubKey, beautyServiceActive } from '../beautyServiceCategoryUtils';
+import {
+    beautyCategoryChipLabel,
+    beautyServiceMainKey,
+    beautyServiceSubKey,
+    beautyServiceActive,
+    type BeautyCategoryNameSource,
+} from '../beautyServiceCategoryUtils';
 import { groupServiceDateBoardAppointments } from '../../../utils/serviceDateBoard';
 import { CLINIC } from '../clinicDesignTokens';
 
@@ -26,9 +32,19 @@ function parseHhmmToMinutes(raw: string | undefined): number | null {
 }
 
 /** Aynı ana grup içinde alt başlık: en az bir kayıtta parent varsa `category` ile alt gruplar. */
+function boardCategoryLabel(
+    key: string,
+    categoryLabels: Record<string, string>,
+    categoryCatalog?: ReadonlyArray<BeautyCategoryNameSource> | null,
+): string {
+    return beautyCategoryChipLabel(key, categoryCatalog, categoryLabels);
+}
+
+/** Aynı ana grup içinde alt başlık: en az bir kayıtta parent varsa `category` ile alt gruplar. */
 function servicesToSubSections(
     services: BeautyService[],
     categoryLabels: Record<string, string>,
+    categoryCatalog?: ReadonlyArray<BeautyCategoryNameSource> | null,
 ): { subKey: string; items: BeautyService[] }[] {
     const hasParent = services.some(s => String(s.parent_category ?? '').trim().length > 0);
     if (!hasParent) {
@@ -45,8 +61,8 @@ function servicesToSubSections(
         list.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'tr', { sensitivity: 'base' }));
     }
     const keys = [...m.keys()].sort((a, b) => {
-        const la = categoryLabels[a] ?? a;
-        const lb = categoryLabels[b] ?? b;
+        const la = boardCategoryLabel(a, categoryLabels, categoryCatalog);
+        const lb = boardCategoryLabel(b, categoryLabels, categoryCatalog);
         return la.localeCompare(lb, 'tr', { sensitivity: 'base' });
     });
     return keys.map(subKey => ({ subKey, items: m.get(subKey) ?? [] }));
@@ -127,6 +143,7 @@ export interface ServiceCategoryDateBoardProps {
     /** Artan sırada `YYYY-MM-DD` (ör. `enumerateLocalYmdInclusive`). */
     dateKeys: string[];
     categoryLabels: Record<string, string>;
+    categoryCatalog?: ReadonlyArray<BeautyCategoryNameSource> | null;
     /** Gün başlığı için `toLocaleDateString` locale (örn. tr-TR). */
     dayHeaderLocale: string;
     renderAppointment: (apt: BeautyAppointment) => React.ReactNode;
@@ -558,6 +575,7 @@ export function ServiceCategoryDateBoard({
     followUpReminders = [],
     dateKeys,
     categoryLabels,
+    categoryCatalog,
     dayHeaderLocale,
     renderAppointment,
     onAddClick,
@@ -598,12 +616,12 @@ export function ServiceCategoryDateBoard({
             list.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'tr', { sensitivity: 'base' }));
         }
         const mainKeys = [...byMain.keys()].sort((a, b) => {
-            const la = categoryLabels[a] ?? a;
-            const lb = categoryLabels[b] ?? b;
+            const la = boardCategoryLabel(a, categoryLabels, categoryCatalog);
+            const lb = boardCategoryLabel(b, categoryLabels, categoryCatalog);
             return la.localeCompare(lb, 'tr', { sensitivity: 'base' });
         });
         return { byMain, mainKeys };
-    }, [services, categoryLabels]);
+    }, [services, categoryLabels, categoryCatalog]);
 
     const singleDayStretch = dateKeys.length <= 1;
 
@@ -694,8 +712,8 @@ export function ServiceCategoryDateBoard({
                               })
                             : svcs;
                         if (svcsForDay.length === 0) return null;
-                        const mainTitle = categoryLabels[mainKey] ?? mainKey;
-                        const subSections = servicesToSubSections(svcsForDay, categoryLabels);
+                        const mainTitle = boardCategoryLabel(mainKey, categoryLabels, categoryCatalog);
+                        const subSections = servicesToSubSections(svcsForDay, categoryLabels, categoryCatalog);
                         const isRow = mainCategoryLayout === 'row';
                         return (
                             <div
@@ -736,7 +754,7 @@ export function ServiceCategoryDateBoard({
                                                     letterSpacing: '0.06em',
                                                 }}
                                             >
-                                                {categoryLabels[subKey] ?? subKey}
+                                                {boardCategoryLabel(subKey, categoryLabels, categoryCatalog)}
                                             </div>
                                         )}
                                         {items.map(svc => (

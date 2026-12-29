@@ -695,6 +695,29 @@ export const categoryAPI = {
         }
     },
 
+    /** Etiket çözümü: pasif kategorinin kayıtlı adı da CAT_* yerine gösterilir. */
+    async getCatalogForLabels(): Promise<Category[]> {
+        try {
+            if (isRestApi()) {
+                const { postgrest } = await import('./postgrestClient');
+                const fn = padFirmNr();
+                const rows = await postgrest.get<Category[]>(
+                    `/rex_${fn}_categories`,
+                    { select: '*', order: 'name.asc' },
+                    { schema: 'public' }
+                );
+                return Array.isArray(rows) ? rows : [];
+            }
+            const { rows } = await postgres.query(
+                `SELECT * FROM categories ORDER BY name ASC`
+            );
+            return rows;
+        } catch (error) {
+            console.error('[CategoryAPI] getCatalogForLabels failed:', error);
+            return [];
+        }
+    },
+
     async getMainCategories(): Promise<Category[]> {
         try {
             if (isRestApi()) {

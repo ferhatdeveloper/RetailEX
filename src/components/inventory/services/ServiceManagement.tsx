@@ -13,10 +13,13 @@ import { toast } from 'sonner';
 import { Briefcase, Edit, Trash2, RefreshCw, Plus, Search } from 'lucide-react';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
+import { beautyCategoryChipLabel } from '../../beauty/beautyServiceCategoryUtils';
+import { useBeautyCategoryCatalog } from '../../beauty/useBeautyCategoryCatalog';
 
 export function ServiceManagement() {
   const { tm } = useLanguage();
   const { selectedFirm } = useFirmaDonem();
+  const beautyCategoryCatalog = useBeautyCategoryCatalog();
   const firmCurrency = getFirmLedgerCurrency(selectedFirm);
   const moneyDec = getCurrencyDecimalPlaces(firmCurrency);
 
@@ -81,7 +84,7 @@ export function ServiceManagement() {
       cell: info => (
         <div className="flex flex-col">
            <span className="font-bold text-slate-800">{info.getValue()}</span>
-           <span className="text-[10px] text-slate-400 uppercase tracking-tighter">{info.row.original.category || 'GENEL'}</span>
+           <span className="text-[10px] text-slate-400 uppercase tracking-tighter">{info.row.original.category ? beautyCategoryChipLabel(info.row.original.category, beautyCategoryCatalog) : 'GENEL'}</span>
         </div>
       ),
       size: 260
@@ -134,7 +137,7 @@ export function ServiceManagement() {
       cell: info => <span className="text-[10px] font-mono text-slate-500">{info.getValue() || '-'}</span>,
       size: 100
     }),
-  ], [tm, firmCurrency, moneyDec]);
+  ], [tm, firmCurrency, moneyDec, beautyCategoryCatalog]);
 
   const handleDelete = async (service: Service) => {
     const ok = await confirmDialog({

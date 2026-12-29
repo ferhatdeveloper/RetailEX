@@ -12,6 +12,8 @@
 import { PostgresConnection, ERP_SETTINGS } from './postgres';
 import { ensureGlPeriodTables } from './glJournalService';
 import { syncOperationalGlToJournals } from './glOperationalPost';
+import { ensureGlSchema } from './ensureGlSchema';
+import { translateGlAccountName } from './glAccountI18n';
 
 export type GlAccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 export type GlBalanceType = 'debit' | 'credit';
@@ -79,19 +81,22 @@ export async function listGlAccounts(opts?: {
      ORDER BY code ASC
   `;
   const { rows } = await conn().query<GlAccount>(sql, [activeOnly]);
-  return rows ?? [];
+  return (rows ?? []).map((row) => ({
+    ...row,
+    name: translateGlAccountName(row.code, row.name),
+  }));
 }
 
 /**
  * TDHP seed yoksa / tablo boşsa çağrılabilir (idempotent RPC).
+ * Fonksiyon yoksa istemci şemayı kurar.
  */
 export async function ensureGlChartSeeded(): Promise<void> {
   const firm = String(ERP_SETTINGS.firmNr || '001').trim().padStart(3, '0');
   try {
-    await conn().query(`SELECT public.INIT_GL_FIRM_TABLES($1)`, [firm]);
+    await ensureGlSchema({ firmNr: firm });
   } catch (err: any) {
-    // Fonksiyon yoksa sessiz geç — migration henüz uygulanmamış olabilir
-    console.warn('[glMizan] INIT_GL_FIRM_TABLES:', err?.message || String(err));
+    console.warn('[glMizan] GL şema:', err?.message || String(err));
   }
 }
 
@@ -155,7 +160,7 @@ export async function getTrialBalance(
 
   const rows: GlMizanRow[] = (raw ?? []).map((r) => ({
     account_code: String(r.account_code ?? ''),
-    account_name: String(r.account_name ?? ''),
+    account_name: translateGlAccountName(String(r.account_code ?? ''), String(r.account_name ?? '')),
     account_type: (r.account_type as GlAccountType) || 'asset',
     level: num(r.level),
     balance_type: (r.balance_type as GlBalanceType) || 'debit',

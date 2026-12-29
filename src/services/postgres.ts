@@ -1700,7 +1700,7 @@ export class PostgresConnection {
     return schema === 'public' ? prefixed : `${schema}.${prefixed}`;
   }
 
-  async query<T = any>(sql: string, params: any[] = [], options?: { firmNr?: string, periodNr?: string, sqlTarget?: SqlTargetOverride, signal?: AbortSignal }): Promise<{ rows: T[]; rowCount: number }> {
+  async query<T = any>(sql: string, params: any[] = [], options?: { firmNr?: string, periodNr?: string, sqlTarget?: SqlTargetOverride, signal?: AbortSignal, skipSchemaEnsure?: boolean }): Promise<{ rows: T[]; rowCount: number }> {
     // Production webte tenant_registry çözülmeden tablo/sorgu trafiğini başlatma.
     if (!IS_TAURI && IS_PRODUCTION && !isTenantResolvedForWeb()) {
       throw new Error('Server bağlantısı yapılmadan sorgu çalıştırılamaz. Önce "Merkezden bağlan" ile tenant_registry kaydını uygulayın.');
@@ -1733,6 +1733,39 @@ export class PostgresConnection {
       .toString().padStart(3, '0');
     const effectivePeriodNr = (options?.periodNr || ERP_SETTINGS.periodNr || '01')
       .toString().padStart(2, '0');
+
+    if (!options?.skipSchemaEnsure) {
+      const { sqlNeedsBeautyAppointmentSaleLink, ensureBeautyAppointmentSaleLinkColumns } = await import(
+        './ensureBeautyAppointmentSaleLink'
+      );
+      if (sqlNeedsBeautyAppointmentSaleLink(sql) || sqlNeedsBeautyAppointmentSaleLink(resolvedSql)) {
+        try {
+          await ensureBeautyAppointmentSaleLinkColumns({
+            firmNr: effectiveFirmNr,
+            periodNr: effectivePeriodNr,
+          });
+        } catch (ensureErr) {
+          console.warn(
+            '[Postgres] beauty remainder_sale kolonları eklenemedi:',
+            ensureErr instanceof Error ? ensureErr.message : String(ensureErr),
+          );
+        }
+      }
+      const { sqlNeedsGlSchema, ensureGlSchema } = await import('./ensureGlSchema');
+      if (sqlNeedsGlSchema(sql) || sqlNeedsGlSchema(resolvedSql)) {
+        try {
+          await ensureGlSchema({
+            firmNr: effectiveFirmNr,
+            periodNr: effectivePeriodNr,
+          });
+        } catch (ensureErr) {
+          console.warn(
+            '[Postgres] GL şema kurulamadı:',
+            ensureErr instanceof Error ? ensureErr.message : String(ensureErr),
+          );
+        }
+      }
+    }
 
     PostgresConnection.CARD_TABLES.forEach(table => {
       const schema = PostgresConnection.TABLE_SCHEMA[table] || 'public';

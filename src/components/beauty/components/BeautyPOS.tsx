@@ -8,8 +8,8 @@ import {
 } from 'lucide-react';
 import { useBeautyStore } from '../store/useBeautyStore';
 import type { BeautyService, BeautyCustomer, BeautySpecialist } from '../../../types/beauty';
-import { beautyServiceCategoryPathLabel, beautyServiceMainKey, beautyServiceSubKey, resolveBeautyCategoryLabel } from '../beautyServiceCategoryUtils';
-import { categoryAPI } from '../../../services/api/masterData';
+import { beautyCategoryChipLabel, beautyServiceCategoryPathLabel, beautyServiceMainKey, beautyServiceSubKey } from '../beautyServiceCategoryUtils';
+import { useBeautyCategoryCatalog } from '../useBeautyCategoryCatalog';
 import { beautyService } from '../../../services/beautyService';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useResponsive } from '../../../hooks/useResponsive';
@@ -71,23 +71,8 @@ export function BeautyPOS() {
         botox: tm('bCatBotox'), filler: tm('bCatFiller'), massage: tm('bCatMassage'),
         skincare: tm('bCatSkincare'), makeup: tm('bCatMakeup'), nails: tm('bCatNails'), spa: tm('bCatSpa'),
     };
-    const [beautyCategoryMasters, setBeautyCategoryMasters] = useState<Array<{ code?: string | null; name?: string | null }>>([]);
-    useEffect(() => {
-        let alive = true;
-        categoryAPI.getAll()
-            .then((rows) => {
-                if (!alive) return;
-                setBeautyCategoryMasters(rows.map((row) => ({ code: row.code, name: row.name })));
-            })
-            .catch(() => {
-                if (!alive) return;
-                setBeautyCategoryMasters([]);
-            });
-        return () => {
-            alive = false;
-        };
-    }, []);
-    const labelForCategoryKey = (key: string) => resolveBeautyCategoryLabel(key, beautyCategoryMasters, CATEGORY_TR);
+    const beautyCategoryMasters = useBeautyCategoryCatalog();
+    const labelForCategoryKey = (key: string) => beautyCategoryChipLabel(key, beautyCategoryMasters, CATEGORY_TR);
 
     const [tab,         setTab]         = useState<'services' | 'packages'>('services');
     const [svcFilterMain, setSvcFilterMain] = useState<string>('all');

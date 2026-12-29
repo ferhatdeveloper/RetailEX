@@ -8,6 +8,7 @@
 
 import { PostgresConnection, ERP_SETTINGS } from './postgres';
 import { ensureGlChartSeeded } from './glMizanService';
+import { translateGlAccountName } from './glAccountI18n';
 
 export type GlJournalStatus = 'draft' | 'posted' | 'void';
 
@@ -133,10 +134,10 @@ export async function ensureGlPeriodTables(): Promise<void> {
   const firm = firmNr();
   const period = periodNr();
   try {
-    await ensureGlChartSeeded();
-    await conn().query(`SELECT public.INIT_GL_PERIOD_TABLES($1, $2)`, [firm, period]);
+    const { ensureGlSchema } = await import('./ensureGlSchema');
+    await ensureGlSchema({ firmNr: firm, periodNr: period });
   } catch (err: any) {
-    console.warn('[glJournal] INIT_GL_PERIOD_TABLES:', err?.message || String(err));
+    console.warn('[glJournal] GL dönem şema:', err?.message || String(err));
   }
 }
 
@@ -173,13 +174,15 @@ function isUuid(v: string | null | undefined): boolean {
 /**
  * Dengeli yevmiye fişi kaydet (posted veya draft).
  */
-async function findPostedBySourceRef(sourceRef: string): Promise<{ id: string; fiche_no: string | null } | null> {
+async function findPostedBySourceRef(
+  sourceRef: string,
+): Promise<{ id: string; fiche_no: string | null; source_module: string | null } | null> {
   const ref = String(sourceRef || '').trim();
   if (!ref) return null;
   try {
-    const { rows } = await conn().query<{ id: string; fiche_no: string | null }>(
+    const { rows } = await conn().query<{ id: string; fiche_no: string | null; source_module: string | null }>(
       `
-      SELECT id, fiche_no
+      SELECT id, fiche_no, source_module
         FROM gl_journal_headers
        WHERE COALESCE(status, 'posted') = 'posted'
          AND (
@@ -200,10 +203,22 @@ export async function postGlJournal(input: GlJournalPostInput): Promise<PostGlJo
   try {
     await ensureGlPeriodTables();
 
-    if (input.source_ref) {
-      const existing = await findPostedBySourceRef(input.source_ref);
+    let sourceRef = String(input.source_ref || '').trim();
+    if (sourceRef) {
+      const existing = await findPostedBySourceRef(sourceRef);
       if (existing) {
-        return { success: true, header_id: existing.id, fiche_no: existing.fiche_no || undefined };
+        const sameModule =
+          !input.source_module ||
+          !existing.source_module ||
+          existing.source_module === input.source_module;
+        if (sameModule) {
+          return { success: true, header_id: existing.id, fiche_no: existing.fiche_no || undefined };
+        }
+        sourceRef = `${input.source_module}:${sourceRef}`;
+        const again = await findPostedBySourceRef(sourceRef);
+        if (again) {
+          return { success: true, header_id: again.id, fiche_no: again.fiche_no || undefined };
+        }
       }
     }
 
@@ -239,7 +254,7 @@ export async function postGlJournal(input: GlJournalPostInput): Promise<PostGlJo
     const ficheType = mapFicheType(input.fiche_type);
     const status: GlJournalStatus = input.as_draft ? 'draft' : 'posted';
     const sourceId = isUuid(input.source_id) ? input.source_id! : null;
-    const descParts = [input.description?.trim(), input.source_ref ? `Ref: ${input.source_ref}` : '']
+    const descParts = [input.description?.trim(), sourceRef ? `Ref: ${sourceRef}` : '']
       .filter(Boolean)
       .join(' — ');
 
@@ -404,7 +419,10 @@ export async function getGlJournal(headerId: string): Promise<GlJournalDetail | 
       header_id: String(l.header_id),
       line_no: num(l.line_no),
       account_code: String(l.account_code ?? ''),
-      account_name: l.account_name != null ? String(l.account_name) : null,
+      account_name: translateGlAccountName(
+        String(l.account_code ?? ''),
+        l.account_name != null ? String(l.account_name) : '',
+      ),
       debit: num(l.debit),
       credit: num(l.credit),
       description: l.description != null ? String(l.description) : null,
@@ -457,7 +475,10 @@ export async function listGlJournalLines(opts?: {
     fiche_date: String(r.fiche_date ?? ''),
     fiche_no: r.fiche_no != null ? String(r.fiche_no) : null,
     account_code: String(r.account_code ?? ''),
-    account_name: r.account_name != null ? String(r.account_name) : null,
+    account_name: translateGlAccountName(
+      String(r.account_code ?? ''),
+      r.account_name != null ? String(r.account_name) : '',
+    ),
     debit: num(r.debit),
     credit: num(r.credit),
     description: r.description != null ? String(r.description) : null,

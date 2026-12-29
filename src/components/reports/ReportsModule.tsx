@@ -115,7 +115,8 @@ import {
 import { mergeExpensesWithCashOuts, mergeExpensesWithCashIns, reportCashInCategory, expenseEnteredBy } from '../../utils/reportUnifiedExpenses';
 import { productCardUnitCost } from '../../utils/productCardUnitCost';
 import type { BeautyAppointment, BeautySale, BeautyService, BeautyStaffTreatmentReport } from '../../types/beauty';
-import { beautyServiceMainKey, beautyServiceSubKey } from '../beauty/beautyServiceCategoryUtils';
+import { beautyCategoryChipLabel, beautyServiceMainKey, beautyServiceSubKey } from '../beauty/beautyServiceCategoryUtils';
+import { useBeautyCategoryCatalog } from '../beauty/useBeautyCategoryCatalog';
 import { localCalendarDateKey, localTodayDateKey, formatIsoDateTr, istanbulTodayDateKey } from '../../utils/localCalendarDate';
 import { formatDateTimeShort, formatPrintDateRange, formatPrintTime, formatReportDateCell, formatShortDate } from '../../utils/dateLocale';
 import {
@@ -330,15 +331,18 @@ import {
 function resolveBeautyServiceCategoryLabels(
   serviceId: unknown,
   byId: Map<string, BeautyService>,
+  catalog?: ReadonlyArray<{ id?: string | null; code?: string | null; name?: string | null }> | null,
 ): { categoryName: string; subCategoryName: string } {
   const svc = byId.get(String(serviceId ?? '').trim());
   if (!svc) return { categoryName: '—', subCategoryName: '—' };
   const main = beautyServiceMainKey(svc);
   const sub = beautyServiceSubKey(svc);
   const hasParent = String(svc.parent_category ?? '').trim().length > 0;
+  const mainLabel = main && main !== 'uncategorized' ? beautyCategoryChipLabel(main, catalog) : '';
+  const subLabel = hasParent && sub && sub !== 'uncategorized' ? beautyCategoryChipLabel(sub, catalog) : '';
   return {
-    categoryName: main && main !== 'uncategorized' ? main : '—',
-    subCategoryName: hasParent && sub && sub !== 'uncategorized' ? sub : '—',
+    categoryName: mainLabel || '—',
+    subCategoryName: subLabel || '—',
   };
 }
 
@@ -1970,6 +1974,7 @@ export function ReportsModule({
   const [beautyProductSearchMode, setBeautyProductSearchMode] = useState<BeautyProductReportSearchMode>('all');
   const [beautyProductViewMode, setBeautyProductViewMode] = useState<BeautyProductReportViewMode>('detail');
   const beautyServicesCatalog = useBeautyStore((s) => s.services);
+  const beautyCategoryCatalog = useBeautyCategoryCatalog();
   const beautyServiceById = useMemo(() => {
     const m = new Map<string, BeautyService>();
     for (const s of beautyServicesCatalog) {
@@ -2021,8 +2026,8 @@ export function ReportsModule({
     }
     return [...keys]
       .sort((a, b) => a.localeCompare(b, 'tr'))
-      .map((k) => ({ value: k, label: k }));
-  }, [beautyServicesCatalog]);
+      .map((k) => ({ value: k, label: beautyCategoryChipLabel(k, beautyCategoryCatalog) }));
+  }, [beautyServicesCatalog, beautyCategoryCatalog]);
 
   const beautySubCategoryOptions = useMemo(() => {
     if (!beautyMainCategoryFilter) return [];
@@ -2034,8 +2039,8 @@ export function ReportsModule({
     }
     return [...keys]
       .sort((a, b) => a.localeCompare(b, 'tr'))
-      .map((k) => ({ value: k, label: k }));
-  }, [beautyServicesCatalog, beautyMainCategoryFilter]);
+      .map((k) => ({ value: k, label: beautyCategoryChipLabel(k, beautyCategoryCatalog) }));
+  }, [beautyServicesCatalog, beautyMainCategoryFilter, beautyCategoryCatalog]);
 
   useEffect(() => {
     setBeautySubCategoryFilter('');
@@ -2677,10 +2682,11 @@ export function ReportsModule({
   }, [businessType, selectedTab, loadBeautyServicesCatalog]);
 
   useEffect(() => {
-    if (selectedTab !== 'category-analysis' && selectedTab !== 'analysis') return;
+    const needsBeautyLabels = businessType === 'beauty';
+    if (!needsBeautyLabels && selectedTab !== 'category-analysis' && selectedTab !== 'analysis') return;
     let cancelled = false;
     void import('../../services/api/masterData')
-      .then(({ categoryAPI }) => categoryAPI.getAll())
+      .then(({ categoryAPI }) => categoryAPI.getCatalogForLabels())
       .then((rows) => {
         if (cancelled) return;
         setReportCategoryLookup(
@@ -2697,7 +2703,7 @@ export function ReportsModule({
     return () => {
       cancelled = true;
     };
-  }, [selectedTab, selectedFirm?.firm_nr]);
+  }, [selectedTab, selectedFirm?.firm_nr, businessType]);
 
   const beautyServiceGrouped = useMemo(() => {
     const rows = beautyServiceAppointments.filter((a) => {
@@ -2769,7 +2775,7 @@ export function ReportsModule({
       for (const item of g.items) {
         if (businessType === 'beauty') {
           const a = item as BeautyAppointment;
-          const cats = resolveBeautyServiceCategoryLabels(a.service_id, beautyServiceById);
+          const cats = resolveBeautyServiceCategoryLabels(a.service_id, beautyServiceById, beautyCategoryCatalog.length ? beautyCategoryCatalog : reportCategoryLookup);
           const rawDeposit = Number((a as BeautyAppointment & { deposit_amount?: number }).deposit_amount ?? 0);
           const depositShare = beautyDepositShareById.get(String(a.id ?? '')) ?? rawDeposit;
           const money = beautyServiceReportLineMoney(a.total_price ?? 0, depositShare);
@@ -2810,7 +2816,7 @@ export function ReportsModule({
       }
     }
     return rows;
-  }, [serviceBreakdownGrouped, businessType, beautyServiceById, beautyDepositShareById]);
+  }, [serviceBreakdownGrouped, businessType, beautyServiceById, beautyDepositShareById, beautyCategoryCatalog, reportCategoryLookup]);
 
   /** Randevu iptalleri — flat DevEx satırları (ciro raporundan ayrı; ödeme alınmış olsa bile) */
   const beautyCancelledAppointmentRows = useMemo((): BeautyCancelledAppointmentRow[] => {
@@ -2822,7 +2828,7 @@ export function ReportsModule({
     });
     return rows
       .map((a) => {
-        const cats = resolveBeautyServiceCategoryLabels(a.service_id, beautyServiceById);
+        const cats = resolveBeautyServiceCategoryLabels(a.service_id, beautyServiceById, beautyCategoryCatalog.length ? beautyCategoryCatalog : reportCategoryLookup);
         return {
           id: String(a.id ?? ''),
           serviceName: (a.service_name && String(a.service_name).trim()) || '—',
@@ -2848,6 +2854,8 @@ export function ReportsModule({
     beautySubCategoryFilter,
     appointmentMatchesMainCategory,
     beautyServiceById,
+    beautyCategoryCatalog,
+    reportCategoryLookup,
   ]);
 
   /** İptal edilen ödemeler (beauty_sales.payment_status = cancelled/refunded) */
