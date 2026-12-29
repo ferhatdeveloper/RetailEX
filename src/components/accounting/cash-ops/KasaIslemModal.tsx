@@ -42,7 +42,7 @@ import {
   documentToLedgerFromInverse,
   invertDocumentToLedgerRate,
 } from '../../../utils/cashLineFx';
-import { useAutoJournal } from '../../../hooks/useAutoJournal';
+import { postCashLineGl } from '../../../services/glOperationalPost';
 
 interface KasaIslemModalProps {
   kasa: Kasa;
@@ -84,7 +84,6 @@ export function KasaIslemModal({
     return raw ? String(raw).slice(0, 10) : '';
   }, [selectedDonem]);
   const { t, tm } = useLanguage();
-  const { createReceiptJournal, createPaymentJournal } = useAutoJournal();
 
   const ledgerCurrency = (
     selectedFirma?.ana_para_birimi ||
@@ -698,29 +697,25 @@ export function KasaIslemModal({
                 (submitFormData as { aciklama?: string }).aciklama ||
                 ''
             );
-            if (tip.includes('TAHSILAT') || tip === 'CH_TAHSILAT') {
-              const jr = await createReceiptJournal({
-                belge_no: belgeNo,
-                tarih,
-                musteri_adi: cariAd,
-                tutar,
-                odeme_yontemi: 'NAKIT',
-                aciklama: aciklama || `Tahsilat ${belgeNo}`,
+            const glTip =
+              tip.includes('TAHSILAT') || tip === 'CH_TAHSILAT'
+                ? 'CH_TAHSILAT'
+                : tip.includes('ODEME') || tip === 'CH_ODEME'
+                  ? 'CH_ODEME'
+                  : '';
+            if (glTip) {
+              await postCashLineGl({
+                fiche_no: belgeNo,
+                date: tarih.toISOString(),
+                amount: tutar,
+                transaction_type: glTip,
+                definition: aciklama || `${cariAd} ${belgeNo}`,
+                payment_method: 'cash',
               });
-              if (!jr.success) console.warn('[KasaIslem] GL tahsilat fişi:', jr.error);
-            } else if (tip.includes('ODEME') || tip === 'CH_ODEME') {
-              const jr = await createPaymentJournal({
-                belge_no: belgeNo,
-                tarih,
-                tedarikci_adi: cariAd,
-                tutar,
-                odeme_yontemi: 'NAKIT',
-                aciklama: aciklama || `Ödeme ${belgeNo}`,
-              });
-              if (!jr.success) console.warn('[KasaIslem] GL ödeme fişi:', jr.error);
             }
-          } catch (e) {
+          } catch (e: any) {
             console.warn('[KasaIslem] GL yevmiye arka plan:', e);
+            toast.error(e?.message || String(e));
           }
         })();
       }

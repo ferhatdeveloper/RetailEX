@@ -3,6 +3,7 @@
  */
 
 import { postgres, ERP_SETTINGS, DB_SETTINGS } from '../postgres';
+import { postSavedInvoiceGl } from '../glOperationalPost';
 import { IS_TAURI } from '../../utils/env';
 import { type Invoice } from '../../core/types';
 import { customerAPI } from './customers';
@@ -3356,6 +3357,15 @@ export const invoicesAPI = {
         id: invoiceId,
         created_at: new Date().toISOString()
       };
+      try {
+        await postSavedInvoiceGl({
+          ...createdResult,
+          fiche_type: ficheType,
+          trcode,
+        });
+      } catch (glErr: any) {
+        console.warn('[InvoicesAPI] create → GL yevmiye:', glErr?.message || String(glErr));
+      }
       broadcastInvoiceMutation({
         skipProducts: Boolean(createOptions?.skipProductStockUpdate),
         detail: createdResult,
@@ -3395,6 +3405,15 @@ export const invoicesAPI = {
             void import('../messaging/messagingService').then(({ messagingService }) =>
               messagingService.maybeEnqueueInvoiceNotification(invoice, saved.id!, firmNr, periodNr)
             ).catch((e) => console.warn('[InvoicesAPI] WhatsApp kuyruk:', e));
+            try {
+              await postSavedInvoiceGl({
+                ...saved,
+                fiche_type: ficheType,
+                trcode,
+              });
+            } catch (glErr: any) {
+              console.warn('[InvoicesAPI] fallback → GL yevmiye:', glErr?.message || String(glErr));
+            }
             broadcastInvoiceMutation({
               skipProducts: Boolean(createOptions?.skipProductStockUpdate),
               detail: saved,

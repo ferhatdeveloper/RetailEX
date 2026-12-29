@@ -311,7 +311,7 @@ export function ProfitLossReport() {
       }
     } catch (err: any) {
       console.error('[ProfitLossReport] loadData failed:', err);
-      toast.error(err?.message || tm('reportsPlLoadError'));
+      toast.error(err?.message || (typeof err === 'string' ? err : String(err?.error || err || '')) || tm('reportsPlLoadError'));
       setSalesData([]);
       setOpExRows([]);
       setTotalOpEx(0);

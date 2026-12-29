@@ -6,6 +6,7 @@ import {
     listGlAccounts,
     createGlAccount,
     ensureGlChartSeeded,
+    getTrialBalance,
     type GlAccountType,
     type GlBalanceType,
 } from '../../../services/glMizanService';
@@ -113,10 +114,9 @@ const AccountItem = ({
                     </span>
                 </div>
 
-                {/* Balance (Mock for now or 0) */}
                 <div className="text-right w-32 font-mono text-sm mr-6">
-                    <span className={'text-gray-400'}>
-                        0.00
+                    <span className={Math.abs(account.balance || 0) < 0.005 ? 'text-gray-400' : (darkMode ? 'text-gray-100' : 'text-gray-900')}>
+                        {new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(account.balance || 0)}
                     </span>
                 </div>
 
@@ -201,18 +201,27 @@ export function ChartOfAccounts() {
         setLoading(true);
         try {
             await ensureGlChartSeeded();
-            const flat = await listGlAccounts({ activeOnly: true });
-            const data: Account[] = flat.map((a, idx) => ({
-                logicalref: idx + 1,
-                code: a.code,
-                name: a.name,
-                parent_code: a.parent_code || undefined,
-                account_type: a.account_type as Account['account_type'],
-                level: a.level,
-                balance_type: (a.balance_type === 'credit' ? 1 : 0) as 0 | 1,
-                is_group: !a.is_detail,
-            }));
-            setAccounts(buildAccountTree(data));
+            const [flat, mizan] = await Promise.all([
+                listGlAccounts({ activeOnly: true }),
+                getTrialBalance({ include_zero: true }),
+            ]);
+            const netByCode = new Map(mizan.rows.map((r) => [r.account_code, r.net_balance]));
+            const data: Account[] = flat.map((a, idx) => {
+                const net = netByCode.get(a.code) || 0;
+                const display = a.balance_type === 'credit' ? -net : net;
+                return {
+                    logicalref: idx + 1,
+                    code: a.code,
+                    name: a.name,
+                    parent_code: a.parent_code || undefined,
+                    account_type: a.account_type as Account['account_type'],
+                    level: a.level,
+                    balance_type: (a.balance_type === 'credit' ? 1 : 0) as 0 | 1,
+                    balance: display,
+                    is_group: !a.is_detail,
+                };
+            });
+            setAccounts(rollupAccountBalances(buildAccountTree(data)));
         } catch (error: any) {
             console.error('Error loading accounts:', error);
             toast.error(error?.message || String(error));
@@ -256,6 +265,17 @@ export function ChartOfAccounts() {
         });
 
         return rootAccounts;
+    };
+
+    const rollupAccountBalances = (nodes: Account[]): Account[] => {
+        const walk = (acc: Account): number => {
+            const own = acc.balance || 0;
+            const childSum = (acc.children || []).reduce((s, c) => s + walk(c), 0);
+            acc.balance = own + childSum;
+            return acc.balance;
+        };
+        nodes.forEach(walk);
+        return nodes;
     };
 
     const toggleNode = (code: string) => {

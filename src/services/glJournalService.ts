@@ -173,9 +173,39 @@ function isUuid(v: string | null | undefined): boolean {
 /**
  * Dengeli yevmiye fişi kaydet (posted veya draft).
  */
+async function findPostedBySourceRef(sourceRef: string): Promise<{ id: string; fiche_no: string | null } | null> {
+  const ref = String(sourceRef || '').trim();
+  if (!ref) return null;
+  try {
+    const { rows } = await conn().query<{ id: string; fiche_no: string | null }>(
+      `
+      SELECT id, fiche_no
+        FROM gl_journal_headers
+       WHERE COALESCE(status, 'posted') = 'posted'
+         AND (
+           description = $1
+           OR description LIKE '% — ' || $1
+         )
+       LIMIT 1
+      `,
+      [`Ref: ${ref}`]
+    );
+    return rows?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function postGlJournal(input: GlJournalPostInput): Promise<PostGlJournalResult> {
   try {
     await ensureGlPeriodTables();
+
+    if (input.source_ref) {
+      const existing = await findPostedBySourceRef(input.source_ref);
+      if (existing) {
+        return { success: true, header_id: existing.id, fiche_no: existing.fiche_no || undefined };
+      }
+    }
 
     const rawLines = (input.lines || [])
       .map((l) => ({
@@ -380,6 +410,58 @@ export async function getGlJournal(headerId: string): Promise<GlJournalDetail | 
       description: l.description != null ? String(l.description) : null,
     })),
   };
+}
+
+export interface GlLedgerLine {
+  fiche_date: string;
+  fiche_no: string | null;
+  account_code: string;
+  account_name: string | null;
+  debit: number;
+  credit: number;
+  description: string | null;
+}
+
+/** Muavin: posted yevmiye satırları */
+export async function listGlJournalLines(opts?: {
+  dateFrom?: string;
+  dateTo?: string;
+  accountCode?: string;
+}): Promise<GlLedgerLine[]> {
+  await ensureGlPeriodTables();
+  const dateFrom = opts?.dateFrom || null;
+  const dateTo = opts?.dateTo || null;
+  const accountCode = opts?.accountCode?.trim() || null;
+
+  const { rows } = await conn().query<Record<string, unknown>>(
+    `
+    SELECT h.fiche_date::text AS fiche_date,
+           h.fiche_no,
+           l.account_code,
+           l.account_name,
+           l.debit,
+           l.credit,
+           COALESCE(l.description, h.description) AS description
+      FROM gl_journal_lines l
+      INNER JOIN gl_journal_headers h ON h.id = l.header_id
+     WHERE COALESCE(h.status, 'posted') = 'posted'
+       AND ($1::date IS NULL OR h.fiche_date >= $1::date)
+       AND ($2::date IS NULL OR h.fiche_date <= $2::date)
+       AND ($3::text IS NULL OR l.account_code = $3 OR l.account_code LIKE $3 || '.%')
+     ORDER BY h.fiche_date ASC, h.fiche_no ASC, l.line_no ASC
+    `,
+    [dateFrom, dateTo, accountCode]
+  );
+
+  return (rows ?? []).map((r) => ({
+    fiche_date: String(r.fiche_date ?? ''),
+    fiche_no: r.fiche_no != null ? String(r.fiche_no) : null,
+    account_code: String(r.account_code ?? ''),
+    account_name: r.account_name != null ? String(r.account_name) : null,
+    debit: num(r.debit),
+    credit: num(r.credit),
+    description: r.description != null ? String(r.description) : null,
+  }));
 }
 
 /** İptal (void) — satırlar kalır, status=void; mizan posted hariç tutar */

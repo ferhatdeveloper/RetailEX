@@ -10,6 +10,8 @@
  */
 
 import { PostgresConnection, ERP_SETTINGS } from './postgres';
+import { ensureGlPeriodTables } from './glJournalService';
+import { syncOperationalGlToJournals } from './glOperationalPost';
 
 export type GlAccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 export type GlBalanceType = 'debit' | 'credit';
@@ -99,6 +101,10 @@ export async function ensureGlChartSeeded(): Promise<void> {
 export async function getTrialBalance(
   params: GlMizanParams = {}
 ): Promise<{ rows: GlMizanRow[]; summary: GlMizanSummary }> {
+  await ensureGlChartSeeded();
+  await ensureGlPeriodTables();
+  await syncOperationalGlToJournals();
+
   const includeZero = params.include_zero === true;
   const codeFilter = params.hesap_kodu_filtre?.trim() || null;
   const maxLevel = params.max_level ?? null;

@@ -17,6 +17,7 @@
  */
 
 import { postgres, ERP_SETTINGS, DB_SETTINGS } from '../postgres';
+import { postCashLineGl } from '../glOperationalPost';
 
 export interface CustomerOutstandingInvoice {
   id: string;
@@ -161,6 +162,18 @@ export async function collectCustomerBalanceOnly(
   result.cashLinesWritten = 1;
   result.totalAmount = input.amount;
   result.ficheNumbers.push(ficheNo);
+  try {
+    await postCashLineGl({
+      fiche_no: ficheNo,
+      date: tarih,
+      amount: input.amount,
+      transaction_type: 'CH_TAHSILAT',
+      definition: aciklama,
+      payment_method: input.paymentMethodLabel,
+    });
+  } catch (glErr: any) {
+    console.warn('[collectCustomerBalanceOnly] GL yevmiye:', glErr?.message || String(glErr));
+  }
   return result;
 }
 
@@ -705,6 +718,18 @@ export async function collectCustomerDebt(
     result.cashLinesWritten += 1;
     result.totalAmount += amt;
     result.ficheNumbers.push(ficheNo);
+    try {
+      await postCashLineGl({
+        fiche_no: ficheNo,
+        date: tarih,
+        amount: amt,
+        transaction_type: 'CH_TAHSILAT',
+        definition: aciklama,
+        payment_method: input.paymentMethodLabel,
+      });
+    } catch (glErr: any) {
+      console.warn('[collectCustomerDebt] GL yevmiye:', glErr?.message || String(glErr));
+    }
   }
 
   return result;

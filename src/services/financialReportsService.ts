@@ -666,7 +666,7 @@ export class FinancialReportsService {
       return out;
     } catch (error) {
       console.error('[FinancialReports] Error fetching movements:', error);
-      return [];
+      throw error;
     }
   }
   
