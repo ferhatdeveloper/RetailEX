@@ -56,6 +56,32 @@ describe('resolveAnalysisSaleCategory', () => {
     ).toBe('Kozmetik');
   });
 
+  it('CAT_* hizmet anahtarını katalogdaki Arapça ada çevirir', () => {
+    const arabicServices = [
+      { id: 'b-henna-1', name: 'حنة وعرس', parent_category: 'cat_my8ept49', category: 'cat_my8ept49' },
+    ];
+    expect(
+      resolveAnalysisSaleCategory(
+        { productId: 'b-henna-1', item_type: 'service' },
+        products,
+        arabicServices,
+        { other: 'Diğer', service: 'Hizmet', tm },
+        undefined,
+        [{ id: 'c1', code: 'cat_my8ept49', name: 'ريتاج' }],
+      ),
+    ).toBe('ريتاج');
+    expect(
+      resolveAnalysisSaleCategory(
+        { productId: 'b-henna-1', item_type: 'service' },
+        products,
+        arabicServices,
+        { other: 'Diğer', service: 'Hizmet', tm },
+        undefined,
+        [{ id: 'c1', code: 'cat_my8ept49', name: 'ريتاج' }],
+      ),
+    ).not.toMatch(/^CAT_/i);
+  });
+
   it('güzellik hizmetini Diğer yerine ana kategoriye koyar', () => {
     expect(
       resolveAnalysisSaleCategory({ productId: 'b-laser-1', item_type: 'service' }, products, beautyServices, {

@@ -2,9 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { FileText, Plus, Search, Edit2, Trash2, X, Banknote, Tag } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { serviceAPI, Service, CreateServiceInput } from '../../services/serviceAPI';
+import { beautyCategoryChipLabel } from '../beauty/beautyServiceCategoryUtils';
+import { useBeautyCategoryCatalog } from '../beauty/useBeautyCategoryCatalog';
 
 export function ServiceCardsModule() {
     const { t } = useLanguage();
+    const beautyCategoryCatalog = useBeautyCategoryCatalog();
     const [services, setServices] = useState<Service[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -195,7 +198,7 @@ export function ServiceCardsModule() {
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 {service.category && (
                                                     <span className="px-2 py-1 text-xs font-medium bg-purple-100 text-purple-800 rounded-full">
-                                                        {service.category}
+                                                        {beautyCategoryChipLabel(service.category, beautyCategoryCatalog)}
                                                     </span>
                                                 )}
                                             </td>

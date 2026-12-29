@@ -144,7 +144,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
     const shellV2 = useClinicShellV2();
     const crmMenuOn = useClinicV2CrmMenu();
     const [rtlMode, setRtlMode] = useState(() => localStorage.getItem('retailos_rtl_mode') === 'true');
-    const { specialists, devices, loadSpecialists, loadServices, loadAppointments, loadDevices, loadCustomers, loadPackages } = useBeautyStore();
+    const { specialists, devices, loadSpecialists, loadServices, loadAppointments, loadDevices, loadCustomers, loadPackages, loadServiceCategoryCatalog } = useBeautyStore();
     const { selectedFirm } = useFirmaDonem();
     const beautyFirmNr = String(selectedFirm?.firm_nr ?? '').trim();
     /**
@@ -334,6 +334,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
         const loadOpts = firmChanged ? { force: true as const } : undefined;
         loadSpecialists(loadOpts);
         loadServices(loadOpts);
+        void loadServiceCategoryCatalog();
         loadDevices(loadOpts);
         if (firmChanged) {
             // Önceki firmanın katalog skip'i yeni firmada eski listeyi bırakmasın.
@@ -341,7 +342,7 @@ function BeautyModuleShell({ sales = [], products = [], onRequestManagementAcces
             loadPackages({ force: true });
         }
         loadAppointments(today);
-    }, [beautyFirmNr, firmHasBeauty, loadSpecialists, loadServices, loadDevices, loadCustomers, loadPackages, loadAppointments]);
+    }, [beautyFirmNr, firmHasBeauty, loadSpecialists, loadServices, loadServiceCategoryCatalog, loadDevices, loadCustomers, loadPackages, loadAppointments]);
 
     React.useEffect(() => {
         if (activeTab !== 'clients') setBeautyClientDetailId(null);

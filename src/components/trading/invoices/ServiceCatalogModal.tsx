@@ -7,6 +7,8 @@ import {
 import type { Service } from '../../../services/serviceAPI';
 import { moduleTranslations } from '../../../locales/module-translations';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { beautyCategoryChipLabel } from '../../beauty/beautyServiceCategoryUtils';
+import { useBeautyCategoryCatalog } from '../../beauty/useBeautyCategoryCatalog';
 
 interface ServiceCatalogModalProps {
   services: Service[];
@@ -38,6 +40,7 @@ export function ServiceCatalogModal({
 }: ServiceCatalogModalProps) {
   const { language } = useLanguage();
   const tm = (key: string) => moduleTranslations[key]?.[language] || key;
+  const beautyCategoryCatalog = useBeautyCategoryCatalog();
 
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [multiSelectedIds, setMultiSelectedIds] = useState<Set<string>>(new Set());
@@ -273,7 +276,7 @@ export function ServiceCatalogModal({
                       <div className="flex items-center gap-3 mt-0.5 text-[11px] text-gray-500">
                         {service.category && (
                           <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
-                            {service.category}
+                            {beautyCategoryChipLabel(service.category, beautyCategoryCatalog)}
                           </span>
                         )}
                         {service.unit && <span>{service.unit}</span>}

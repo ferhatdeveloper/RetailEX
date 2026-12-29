@@ -15,7 +15,8 @@ import {
     type BeautyFollowUpReminder,
 } from '../../../types/beauty';
 import { beautyService } from '../../../services/beautyService';
-import { categoryAPI } from '../../../services/api/masterData';
+import { buildBeautyCategoryLabelMap } from '../beautyServiceCategoryUtils';
+import { useBeautyCategoryCatalog } from '../useBeautyCategoryCatalog';
 import { resolveAppointmentProductLabels } from '../../../utils/beautyAppointmentProducts';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { logger } from '../../../services/loggingService';
@@ -163,22 +164,7 @@ export function SmartScheduler() {
     const { isMobile } = useResponsive();
     const clinicSpec = useClinicErpSpecialtyOptional()?.specialty ?? 'beauty_default';
     const isDentalMode = clinicSpec === 'dental';
-    const [beautyCategoryMasters, setBeautyCategoryMasters] = useState<Array<{ code?: string | null; name?: string | null }>>([]);
-    useEffect(() => {
-        let alive = true;
-        categoryAPI.getAll()
-            .then((rows) => {
-                if (!alive) return;
-                setBeautyCategoryMasters(rows.map((row) => ({ code: row.code, name: row.name })));
-            })
-            .catch(() => {
-                if (!alive) return;
-                setBeautyCategoryMasters([]);
-            });
-        return () => {
-            alive = false;
-        };
-    }, []);
+    const beautyCategoryMasters = useBeautyCategoryCatalog();
     const serviceCategoryLabels = useMemo((): Record<string, string> => {
         const base: Record<string, string> = {
             laser: tm('bCatLaser'),
@@ -209,18 +195,7 @@ export function SmartScheduler() {
                 restorative: tm('bCatDentalRestorative'),
             }
             : base;
-        for (const row of beautyCategoryMasters) {
-            const name = String(row.name ?? '').trim();
-            const code = String(row.code ?? '').trim();
-            if (!name) continue;
-            if (code) {
-                labels[code] = name;
-                const folded = code.toLocaleLowerCase('tr-TR');
-                if (folded !== code) labels[folded] = name;
-            }
-            labels[name] = name;
-        }
-        return labels;
+        return buildBeautyCategoryLabelMap(beautyCategoryMasters, labels);
     }, [tm, isDentalMode, beautyCategoryMasters]);
 
     const STATUS_CFG: Record<string, { label: string; color: string; bg: string }> = {
@@ -2618,6 +2593,7 @@ export function SmartScheduler() {
                                 followUpReminders={followUpReminders}
                                 dateKeys={serviceBoardDateKeys}
                                 categoryLabels={serviceCategoryLabels}
+                                categoryCatalog={beautyCategoryMasters}
                                 dayHeaderLocale={scheduleDayHeaderLocale}
                                 renderAppointment={renderAptCard}
                                 onAddClick={(dateYmd, serviceId, opts) => {

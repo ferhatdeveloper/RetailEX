@@ -83,15 +83,11 @@ const CATEGORY_LABELS: Record<string, string> = {
     nail: 'Tırnak',
 };
 
-function categoryDisplayLabel(key: string, masterByKey?: Map<string, string>): string {
-    const fallback: Record<string, string> = { ...CATEGORY_LABELS };
-    if (masterByKey) {
-        for (const [masterKey, masterLabel] of masterByKey) {
-            const label = String(masterLabel ?? '').trim();
-            if (masterKey && label) fallback[masterKey] = label;
-        }
-    }
-    return resolveBeautyCategoryLabel(key, undefined, fallback);
+function categoryDisplayLabel(
+    key: string,
+    masters?: ReadonlyArray<{ code?: string | null; name?: string | null }> | null,
+): string {
+    return resolveBeautyCategoryLabel(key, masters, CATEGORY_LABELS);
 }
 
 const EMPTY_FORM: Partial<BeautyService> = {
@@ -111,7 +107,7 @@ const EMPTY_FORM: Partial<BeautyService> = {
 };
 
 export function ServiceManagement() {
-    const { services, specialists, error, loadServices, createService, updateService, deleteService, loadSpecialists } = useBeautyStore();
+    const { services, specialists, error, loadServices, createService, updateService, deleteService, loadSpecialists, loadServiceCategoryCatalog } = useBeautyStore();
     const [catalogLoading, setCatalogLoading] = useState(true);
     const prevFirmNrRef = useRef<string | null>(null);
     const { tm } = useLanguage();
@@ -123,6 +119,11 @@ export function ServiceManagement() {
     const firmNr = String(selectedFirm?.firm_nr || ERP_SETTINGS.firmNr || '001').trim().padStart(3, '0');
     const firmName = String(selectedFirm?.name || '').trim();
     const [backofficeCategories, setBackofficeCategories] = useState<Category[]>([]);
+    const serviceCategoryCatalog = useBeautyStore((s) => s.serviceCategoryCatalog);
+    const categoryLabelMasters = useMemo(
+        () => (serviceCategoryCatalog.length > 0 ? serviceCategoryCatalog : backofficeCategories),
+        [serviceCategoryCatalog, backofficeCategories],
+    );
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     const [bulkActionLoading, setBulkActionLoading] = useState(false);
@@ -170,8 +171,9 @@ export function ServiceManagement() {
 
     const reloadBackofficeCategories = async () => {
         try {
-            const rows = await categoryAPI.getAll();
-            setBackofficeCategories(rows.filter(r => String(r.name ?? '').trim().length > 0));
+            const rows = await categoryAPI.getCatalogForLabels();
+            setBackofficeCategories(rows.filter(r => r.is_active !== false && String(r.name ?? '').trim().length > 0));
+            await loadServiceCategoryCatalog();
         } catch {
             setBackofficeCategories([]);
         }
@@ -202,9 +204,10 @@ export function ServiceManagement() {
         let mounted = true;
         (async () => {
             try {
-                const rows = await categoryAPI.getAll();
+                const rows = await categoryAPI.getCatalogForLabels();
                 if (!mounted) return;
-                setBackofficeCategories(rows.filter(r => String(r.name ?? '').trim().length > 0));
+                setBackofficeCategories(rows.filter(r => r.is_active !== false && String(r.name ?? '').trim().length > 0));
+                void loadServiceCategoryCatalog();
             } catch {
                 if (!mounted) return;
                 setBackofficeCategories([]);
@@ -213,29 +216,25 @@ export function ServiceManagement() {
         return () => {
             mounted = false;
         };
-    }, [firmNr]);
+    }, [firmNr, loadServiceCategoryCatalog]);
 
     useEffect(() => {
         setSelectedRowKeys(keys => keys.filter(k => services.some(s => s.id === k)));
     }, [services]);
 
-    const masterLabelByKey = useMemo(() => {
-        const map = new Map<string, string>();
-        for (const cat of backofficeCategories) {
-            const code = String(cat.code ?? '').trim();
-            const name = String(cat.name ?? '').trim();
-            if (code) map.set(code, name || code);
-            if (name) map.set(name, name);
-        }
-        return map;
-    }, [backofficeCategories]);
-
     const findMasterCategory = useCallback((key: string): Category | undefined => {
         const k = String(key || '').trim();
         if (!k) return undefined;
-        return backofficeCategories.find(
-            c => String(c.code ?? '').trim() === k || String(c.name ?? '').trim() === k,
-        );
+        const folded = k.toLocaleLowerCase('tr-TR');
+        return backofficeCategories.find((c) => {
+            const code = String(c.code ?? '').trim();
+            const name = String(c.name ?? '').trim();
+            const id = String(c.id ?? '').trim();
+            return code === k || name === k || id === k
+                || (code && code.toLocaleLowerCase('tr-TR') === folded)
+                || (name && name.toLocaleLowerCase('tr-TR') === folded)
+                || (id && id.toLocaleLowerCase('tr-TR') === folded);
+        });
     }, [backofficeCategories]);
 
     const canonicalCategoryValue = useCallback((key: string): string => {
@@ -291,25 +290,24 @@ export function ServiceManagement() {
         const byValue = new Map<string, string>();
         for (const cat of backofficeCategories) {
             const value = beautyCategoryStoredValue(cat);
-            const name = String(cat.name ?? '').trim();
             if (!value || isCategoryKeyPurged(value)) continue;
-            byValue.set(value, name || value);
+            byValue.set(value, categoryDisplayLabel(value, categoryLabelMasters));
         }
         for (const s of services) {
             if (!isBeautyServiceCatalogActive(s)) continue;
             const leaf = beautyServiceSubKey(s);
             if (leaf && leaf !== 'uncategorized' && !isCategoryKeyPurged(leaf) && !byValue.has(leaf)) {
-                byValue.set(leaf, categoryDisplayLabel(leaf, masterLabelByKey));
+                byValue.set(leaf, categoryDisplayLabel(leaf, categoryLabelMasters));
             }
             const main = beautyServiceMainKey(s);
             if (main && main !== 'uncategorized' && !isCategoryKeyPurged(main) && !byValue.has(main)) {
-                byValue.set(main, categoryDisplayLabel(main, masterLabelByKey));
+                byValue.set(main, categoryDisplayLabel(main, categoryLabelMasters));
             }
         }
         return Array.from(byValue.entries())
             .map(([value, label]) => ({ value, label }))
             .sort((a, b) => a.label.localeCompare(b.label, 'tr'));
-    }, [backofficeCategories, services, masterLabelByKey, isCategoryKeyPurged]);
+    }, [backofficeCategories, services, isCategoryKeyPurged, categoryLabelMasters]);
 
     const formMainCategoryOptions = useMemo(() => {
         const byValue = new Map<string, string>();
@@ -318,16 +316,15 @@ export function ServiceManagement() {
         for (const cat of backofficeCategories) {
             if (!beautyCategoryIsTopLevel(cat)) continue;
             const value = beautyCategoryStoredValue(cat);
-            const name = String(cat.name ?? '').trim();
             if (!value || isCategoryKeyPurged(value)) continue;
-            byValue.set(value, name || value);
+            byValue.set(value, categoryDisplayLabel(value, categoryLabelMasters));
         }
         for (const main of beautyMainCategoryKeysFromServices(services)) {
             if (isCategoryKeyPurged(main)) continue;
             const canon = canonicalCategoryValue(main);
             if (canon && isCategoryKeyPurged(canon)) continue;
             if (!byValue.has(canon) && !byValue.has(main)) {
-                byValue.set(canon || main, categoryDisplayLabel(main, masterLabelByKey));
+                byValue.set(canon || main, categoryDisplayLabel(main, categoryLabelMasters));
             }
         }
         return Array.from(byValue.entries())
@@ -336,9 +333,9 @@ export function ServiceManagement() {
     }, [
         backofficeCategories,
         services,
-        masterLabelByKey,
         canonicalCategoryValue,
         isCategoryKeyPurged,
+        categoryLabelMasters,
     ]);
 
     const selectedFormParent = String(editing.parent_category ?? '').trim();
@@ -354,9 +351,8 @@ export function ServiceManagement() {
                 : false;
             if (!matchesParent) continue;
             const value = beautyCategoryStoredValue(cat);
-            const name = String(cat.name ?? '').trim();
             if (!value || isCategoryKeyPurged(value)) continue;
-            byValue.set(value, name || value);
+            byValue.set(value, categoryDisplayLabel(value, categoryLabelMasters));
         }
         for (const s of services) {
             const main = beautyServiceMainKey(s);
@@ -368,7 +364,7 @@ export function ServiceManagement() {
             const canon = canonicalCategoryValue(leaf);
             if (canon && isCategoryKeyPurged(canon)) continue;
             if (!byValue.has(canon) && !byValue.has(leaf)) {
-                byValue.set(canon || leaf, categoryDisplayLabel(leaf, masterLabelByKey));
+                byValue.set(canon || leaf, categoryDisplayLabel(leaf, categoryLabelMasters));
             }
         }
         return Array.from(byValue.entries())
@@ -381,8 +377,8 @@ export function ServiceManagement() {
         findMasterCategory,
         keysReferSameCategory,
         canonicalCategoryValue,
-        masterLabelByKey,
         isCategoryKeyPurged,
+        categoryLabelMasters,
     ]);
 
     const openCreateCategory = (target: 'parent' | 'sub' | 'filter' = 'filter') => {
@@ -407,7 +403,7 @@ export function ServiceManagement() {
         setCategoryCreateTarget('filter');
         setCategoryModalMode('edit');
         setCategoryModalKey(k);
-        setCategoryModalName(categoryDisplayLabel(k, masterLabelByKey));
+        setCategoryModalName(categoryDisplayLabel(k, categoryLabelMasters));
         setCategoryModalColor(master?.color || '#9333ea');
         setCategoryModalOpen(true);
     };
@@ -507,7 +503,7 @@ export function ServiceManagement() {
                         throw new Error('validation');
                     }
                     if (!parentMaster) {
-                        const parentName = categoryDisplayLabel(parentKey, masterLabelByKey) || parentKey;
+                        const parentName = categoryDisplayLabel(parentKey, categoryLabelMasters) || parentKey;
                         const parentRecord = createBeautyCategoryRecord(parentName);
                         const parentCode = /^[a-z0-9_]+$/.test(parentKey)
                             ? parentKey
@@ -685,14 +681,14 @@ export function ServiceManagement() {
             if (value && !isCategoryKeyPurged(value)) set.add(value);
         }
         return Array.from(set).sort((a, b) =>
-            categoryDisplayLabel(a, masterLabelByKey).localeCompare(categoryDisplayLabel(b, masterLabelByKey), 'tr'),
+            categoryDisplayLabel(a, categoryLabelMasters).localeCompare(categoryDisplayLabel(b, categoryLabelMasters), 'tr'),
         );
     }, [
         services,
         backofficeCategories,
-        masterLabelByKey,
         canonicalCategoryValue,
         isCategoryKeyPurged,
+        categoryLabelMasters,
     ]);
 
     const serviceSubKeysForMain = useMemo(() => {
@@ -718,7 +714,7 @@ export function ServiceManagement() {
             }
         }
         return Array.from(set).sort((a, b) =>
-            categoryDisplayLabel(a, masterLabelByKey).localeCompare(categoryDisplayLabel(b, masterLabelByKey), 'tr'),
+            categoryDisplayLabel(a, categoryLabelMasters).localeCompare(categoryDisplayLabel(b, categoryLabelMasters), 'tr'),
         );
     }, [
         services,
@@ -727,8 +723,8 @@ export function ServiceManagement() {
         findMasterCategory,
         keysReferSameCategory,
         canonicalCategoryValue,
-        masterLabelByKey,
         isCategoryKeyPurged,
+        categoryLabelMasters,
     ]);
 
     const filteredServices = useMemo(
@@ -948,13 +944,13 @@ export function ServiceManagement() {
                 header: tm('bServiceMainCategoryFilter'),
                 accessorFn: s =>
                     String(s.parent_category ?? '').trim()
-                        ? categoryDisplayLabel(String(s.parent_category), masterLabelByKey)
+                        ? categoryDisplayLabel(String(s.parent_category), categoryLabelMasters)
                         : '',
             },
             {
                 id: 'category',
                 header: tm('bServiceSubCategoryFilter'),
-                accessorFn: s => categoryDisplayLabel(s.category, masterLabelByKey),
+                accessorFn: s => categoryDisplayLabel(s.category, categoryLabelMasters),
             },
             { id: 'duration_min', header: tm('bDurationHeader'), accessorFn: s => s.duration_min },
             {
@@ -983,7 +979,7 @@ export function ServiceManagement() {
                 accessorFn: s => (s.is_active ? tm('bStatusActive') : tm('inactive')),
             },
         ],
-        [tm, masterLabelByKey],
+        [tm, categoryLabelMasters],
     );
 
     const handleExportExcel = () => {
@@ -1060,8 +1056,8 @@ export function ServiceManagement() {
                         ? (findMasterCategory(parentKey)?.color || '#9333ea')
                         : (findMasterCategory(catKey)?.color || '#9333ea');
                     const catPath = parentKey
-                        ? `${categoryDisplayLabel(parentKey, masterLabelByKey)} › ${categoryDisplayLabel(catKey, masterLabelByKey)}`
-                        : categoryDisplayLabel(catKey, masterLabelByKey);
+                        ? `${categoryDisplayLabel(parentKey, categoryLabelMasters)} › ${categoryDisplayLabel(catKey, categoryLabelMasters)}`
+                        : categoryDisplayLabel(catKey, categoryLabelMasters);
                     return (
                     <Space direction="vertical" size={0}>
                         <Typography.Text strong className={!s.is_active ? 'text-[#bfbfbf]' : 'text-[#262626]'}>
@@ -1186,7 +1182,7 @@ export function ServiceManagement() {
                 ),
             },
         ],
-        [tm, masterLabelByKey, canUpdateService, canDeleteService],
+        [tm, categoryLabelMasters, canUpdateService, canDeleteService],
     );
 
     const definedSubtitle = tm('bServicesPageSubtitle').replace(
@@ -1337,7 +1333,7 @@ export function ServiceManagement() {
                                                     borderColor: 'transparent'
                                                 }}
                                             >
-                                                {categoryDisplayLabel(mk, masterLabelByKey)}
+                                                {categoryDisplayLabel(mk, categoryLabelMasters)}
                                             </Button>
                                         );
                                     })}
@@ -1369,7 +1365,7 @@ export function ServiceManagement() {
                                                             borderColor: 'transparent'
                                                         }}
                                                     >
-                                                        {categoryDisplayLabel(sk, masterLabelByKey)}
+                                                        {categoryDisplayLabel(sk, categoryLabelMasters)}
                                                     </Button>
                                                 );
                                             })}
@@ -1530,7 +1526,7 @@ export function ServiceManagement() {
                     title={tm('bDeleteCategory')}
                     subtitle={tm('bCategoryDeleteConfirm').replace(
                         '{name}',
-                        categoryDisplayLabel(categoryDeletePendingKey, masterLabelByKey),
+                        categoryDisplayLabel(categoryDeletePendingKey, categoryLabelMasters),
                     )}
                     headerIcon={<DeleteOutlined className="text-xl" aria-hidden />}
                     maxWidthClass="max-w-md"
@@ -1554,7 +1550,7 @@ export function ServiceManagement() {
                     <p className="text-sm text-slate-600 dark:text-slate-300">
                         {tm('bCategoryDeleteConfirm').replace(
                             '{name}',
-                            categoryDisplayLabel(categoryDeletePendingKey, masterLabelByKey),
+                            categoryDisplayLabel(categoryDeletePendingKey, categoryLabelMasters),
                         )}
                     </p>
                 </RetailExFlatModal>
@@ -1802,7 +1798,7 @@ export function ServiceManagement() {
                                                             keysReferSameCategory(o.value, selectedFormParent),
                                                     ) && (
                                                         <option value={selectedFormParent}>
-                                                            {categoryDisplayLabel(selectedFormParent, masterLabelByKey)}
+                                                            {categoryDisplayLabel(selectedFormParent, categoryLabelMasters)}
                                                         </option>
                                                     )}
                                             </select>
@@ -1886,7 +1882,7 @@ export function ServiceManagement() {
                                                         <option value={String(editing.category ?? '')}>
                                                             {categoryDisplayLabel(
                                                                 String(editing.category ?? ''),
-                                                                masterLabelByKey,
+                                                                categoryLabelMasters,
                                                             )}
                                                         </option>
                                                     )}

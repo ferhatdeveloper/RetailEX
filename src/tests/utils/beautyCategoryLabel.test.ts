@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  beautyCategoryChipLabel,
   beautyCategoryRowLabel,
   beautyMainCategoryKeysFromServices,
   beautyReportCategoryLabel,
   beautyServiceCategoryPathLabel,
+  buildBeautyCategoryLabelMap,
   createBeautyCategoryRecord,
   resolveBeautyCategoryLabel,
 } from '../../components/beauty/beautyServiceCategoryUtils';
@@ -78,6 +80,35 @@ describe('beauty category label', () => {
     expect(beautyReportCategoryLabel('cat_mxu2o8vr', masters)).not.toMatch(/^cat_/i);
     expect(beautyReportCategoryLabel('uncategorized', masters)).toBe('—');
     expect(beautyReportCategoryLabel('', masters)).toBe('—');
+  });
+
+  it('resolves rania slug cat_my8ept49 to the stored Arabic name, never CAT_*', () => {
+    const arabic = 'ريتاج';
+    const catalog = [{ code: 'cat_my8ept49', name: arabic, id: 'cat-row-1' }];
+    const keys = ['cat_my8ept49', 'CAT_MY8EPT49', 'Cat_My8ept49'];
+    for (const key of keys) {
+      const chip = beautyCategoryChipLabel(key, catalog);
+      const resolved = resolveBeautyCategoryLabel(key, catalog);
+      expect(chip).toBe(arabic);
+      expect(resolved).toBe(arabic);
+      expect(chip).not.toMatch(/^CAT_/i);
+      expect(resolved).not.toMatch(/^cat_/i);
+    }
+    expect(beautyServiceCategoryPathLabel(
+      { category: 'cat_my8ept49', parent_category: 'cat_my8ept49' },
+      catalog,
+    )).toBe(`${arabic} › ${arabic}`);
+    const map = buildBeautyCategoryLabelMap(catalog);
+    expect(map.cat_my8ept49).toBe(arabic);
+    expect(beautyCategoryChipLabel('CAT_MY8EPT49', catalog)).toBe(arabic);
+  });
+
+  it('reads uppercase catalog columns and does not return the code while a name exists', () => {
+    const arabic = 'قسم الاظافر';
+    const row = { CODE: 'cat_mxu2o8vr', NAME: arabic, ID: 'uuid-nails' } as unknown as { code: string; name: string };
+    expect(beautyCategoryChipLabel('CAT_MXU2O8VR', [row])).toBe(arabic);
+    expect(resolveBeautyCategoryLabel('cat_mxu2o8vr', [row])).toBe(arabic);
+    expect(beautyCategoryChipLabel('CAT_MXU2O8VR', [row])).not.toMatch(/^CAT_/i);
   });
 
   it('lists a child master key as main when the service has no parent_category', () => {

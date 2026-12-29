@@ -7,6 +7,8 @@ import {
     Wallet, CircleDollarSign
 } from 'lucide-react';
 import { useBeautyStore } from '../store/useBeautyStore';
+import { beautyCategoryChipLabel } from '../beautyServiceCategoryUtils';
+import { useBeautyCategoryCatalog } from '../useBeautyCategoryCatalog';
 import { beautyService } from '../../../services/beautyService';
 import { useLanguage } from '../../../contexts/LanguageContext';
 import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
@@ -27,6 +29,7 @@ type ReportStats = Awaited<ReturnType<typeof beautyService.getReportStats>>;
 
 export function ReportDashboard() {
     const { specialists } = useBeautyStore();
+    const beautyCategoryCatalog = useBeautyCategoryCatalog();
     const { tm } = useLanguage();
     const { selectedFirm } = useFirmaDonem();
     const [stats, setStats]     = useState<ReportStats | null>(null);
@@ -320,7 +323,7 @@ export function ReportDashboard() {
                                 return (
                                     <div key={i}>
                                         <div className="flex justify-between text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">
-                                            <span>{CATEGORY_LABEL[cat.category] ?? cat.category}</span>
+                                            <span>{beautyCategoryChipLabel(cat.category, beautyCategoryCatalog, CATEGORY_LABEL)}</span>
                                             <span>%{pct}</span>
                                         </div>
                                         <div className="h-3 w-full bg-gray-100 rounded-full overflow-hidden">

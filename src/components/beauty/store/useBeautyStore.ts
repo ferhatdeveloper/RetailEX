@@ -6,6 +6,7 @@ import type {
     BeautyCustomer, BeautyPackagePurchase,
 } from '../../../types/beauty';
 import { beautyService } from '../../../services/beautyService';
+import { categoryAPI } from '../../../services/api/masterData';
 import { logger } from '../../../services/loggingService';
 import { formatLocalYmd } from '../../../utils/dateLocal';
 import { ERP_SETTINGS } from '../../../services/postgres';
@@ -15,6 +16,10 @@ import {
     type BeautyCustomersLoadOpts,
 } from '../../../utils/beautyCustomersLoadSkip';
 import { stampClinicAppointmentDisplayNames } from '../../../utils/clinicAppointmentDisplayNames';
+import {
+    normalizeBeautyCategoryCatalog,
+    type BeautyCategoryNameSource,
+} from '../beautyServiceCategoryUtils';
 
 /** Stale loadServices yanıtlarının boş listeyle üzerine yazmasını önler. */
 let servicesLoadSeq = 0;
@@ -140,6 +145,8 @@ interface BeautyState {
     leads:              BeautyLead[];
     bodyRegions:        BeautyBodyRegion[];
     customers:          BeautyCustomer[];
+    /** Kategori kodu → kayıtlı ad. Randevu/POS çipleri bu katalogdan okur. */
+    serviceCategoryCatalog: BeautyCategoryNameSource[];
     isLoading:          boolean;
     error:              string | null;
     /** Boş başarılı katalog da yüklendi sayılır; klinik her seferinde yeniden çekmesin. */
@@ -183,6 +190,7 @@ interface BeautyState {
 
     // Service actions
     loadServices:       (opts?: BeautyCatalogLoadOpts | boolean) => Promise<void>;
+    loadServiceCategoryCatalog: () => Promise<void>;
     createService:      (data: Partial<BeautyService>) => Promise<void>;
     updateService:      (id: string, data: Partial<BeautyService>) => Promise<void>;
     deleteService:      (id: string) => Promise<void>;
@@ -248,6 +256,7 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
     leads:          [],
     bodyRegions:    [],
     customers:      [],
+    serviceCategoryCatalog: [],
     isLoading:      false,
     error:          null,
     specialistsLoaded: false,
@@ -436,9 +445,19 @@ export const useBeautyStore = create<BeautyState>()((set, get) => ({
             const services = await beautyService.getServices();
             if (seq !== servicesLoadSeq) return;
             set({ services, servicesLoaded: true, error: null });
+            await get().loadServiceCategoryCatalog();
         } catch (e: any) {
             if (seq !== servicesLoadSeq) return;
             set({ error: e?.message || String(e) });
+        }
+    },
+
+    loadServiceCategoryCatalog: async () => {
+        try {
+            const rows = await categoryAPI.getCatalogForLabels();
+            set({ serviceCategoryCatalog: normalizeBeautyCategoryCatalog(rows) });
+        } catch (e: any) {
+            logger.warn('BeautyStore', 'loadServiceCategoryCatalog failed', e);
         }
     },
 

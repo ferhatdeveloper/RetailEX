@@ -1,5 +1,6 @@
 import type { Product } from '../core/types/models';
 import { isInvoiceServiceLineType } from './invoiceLineType';
+import { resolveBeautyCategoryLabel } from '../components/beauty/beautyServiceCategoryUtils';
 
 function beautyServiceMainKey(s: { parent_category?: string; category?: string }): string {
   const p = String(s.parent_category ?? '').trim();
@@ -154,18 +155,17 @@ export function resolveAnalysisSaleCategory(
     if (nameKey && String(s.name ?? '').trim().toLowerCase() === nameKey) return true;
     return false;
   });
-  if (svc) {
+    if (svc) {
     const key = beautyServiceMainKey(svc);
     if (key && key !== 'uncategorized' && key !== 'other') {
-      const i18nKey = BEAUTY_CAT_I18N[key];
-      if (i18nKey) {
+      const fallbacks: Record<string, string> = {};
+      for (const [catKey, i18nKey] of Object.entries(BEAUTY_CAT_I18N)) {
         const lab = labels.tm(i18nKey);
-        if (lab && lab !== i18nKey) return lab;
+        if (lab && lab !== i18nKey) fallbacks[catKey] = lab;
       }
-      // slug/kod ise kategori kartından ad çözümle
-      const fromLookup = resolveCategoryLabel(key, categoryLookup);
-      if (fromLookup) return fromLookup;
-      return key;
+      const resolved = resolveBeautyCategoryLabel(key, categoryLookup, fallbacks);
+      if (resolved) return resolved;
+      return labels.service;
     }
     return labels.service;
   }
