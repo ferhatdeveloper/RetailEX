@@ -1,6 +1,7 @@
 /** Cari hesap ekstresi — ortak yardımcılar */
 
 import { paymentMethodForCollectedSplit, splitPaymentRows } from './saleCollectedAmounts';
+import { paymentMethodImpliesSupplierDebt } from './paymentMethodUtils';
 import { receiptNotesForDisplay } from './receiptNotes';
 import { ekstreReservationDescription } from './reservationSaleFiche';
 
@@ -553,6 +554,17 @@ export function buildEkstreRows(
           if (isReturn) alacakAmount = effective;
           else borcAmount = effective;
         }
+      } else if (
+        isSupplierAccount &&
+        ftLower === 'purchase_invoice' &&
+        absAmt > 0 &&
+        !paymentMethodImpliesSupplierDebt(String(row.payment_method ?? ''))
+      ) {
+        // Peşin alış: kasa kapanmıştır, cari bakiyeyi oynatmaz.
+        // Kullanıcı faturayı ekstrede görsün diye borç=alacak=tutar, delta=0.
+        delta = 0;
+        borcAmount = absAmt;
+        alacakAmount = absAmt;
       } else if (isSupplierAccount) {
         // Tedarikçi alışı alacak artırır (A, bizim borcumuz), iade alacak azaltır.
         // Müşterinin TERS yönü — cari simetrisi gereği.

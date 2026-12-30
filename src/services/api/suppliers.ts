@@ -22,10 +22,6 @@ import {
 } from './accountBalance';
 import { buildCariDbPayload } from './cariAccountFields';
 import { filterSupplierRowsHiddenByCustomerCode, resolveCanonicalCariAccountId } from './cariAccountResolve';
-import {
-  paymentMethodImpliesCustomerDebt,
-  paymentMethodImpliesSupplierDebt,
-} from '../../utils/paymentMethodUtils';
 import { sumCashPaymentBalanceOffsets } from '../../utils/cashPaymentListBalance';
 import { sumReservationDepositsByAccount } from '../../utils/reservationDepositByAccount';
 import { stampStatementReservationFiches } from '../reservationSaleFicheStore';
@@ -97,7 +93,16 @@ function mapCashRowToEkstre(r: any) {
   };
 }
 
-/** Tedarikçi ekstresi: alış + alış iade; müşteri ekstresi: veresiye satış + iade (peşin hariç) */
+/**
+ * Cari ekstre satış seçimi.
+ * Eski kiracılarda `sales.paid_amount` kolonu olmayabilir; ekstre sorgusu
+ * bu kolonu istemez (`credit_amount` + `payment_method` yeterli).
+ * Peşin alış da ekstrede görünsün — bakiye `buildEkstreRows` içinde nötrlenir.
+ */
+export const CARI_EKSTRE_SALES_SELECT =
+  'id,fiche_no,date,trcode,fiche_type,net_amount,currency,currency_rate,notes,is_cancelled,customer_id,customer_name,payment_method,status,credit_amount';
+
+/** Tedarikçi ekstresi: alış + alış iade; müşteri ekstresi: peşin satış + iade */
 function isCariEkstreSaleRow(
   row: { fiche_type?: string | null; payment_method?: string | null },
   cardType?: 'customer' | 'supplier',
@@ -105,8 +110,8 @@ function isCariEkstreSaleRow(
   const ft = String(row.fiche_type || '').toLowerCase();
   if (cardType === 'supplier') {
     if (ft === 'return_invoice' || ft === 'opening_balance') return true;
-    if (ft !== 'purchase_invoice') return false;
-    return paymentMethodImpliesSupplierDebt(row.payment_method);
+    // Peşin alış da ekstrede görünsün; bakiye etkisi buildEkstreRows'ta netlenir.
+    return ft === 'purchase_invoice';
   }
   if (cardType === 'customer') {
     if (ft === 'return_invoice' || ft === 'opening_balance') return true;
@@ -808,7 +813,7 @@ export const supplierAPI = {
         const salesByIdQuery: Record<string, string> = {
           // id alanı Cari Ekstresi panelindeki "Sil" butonu için zorunlu
           // (opening_balance satırları hard-delete edilebilmesi için DB PK gerekli).
-          select: 'id,fiche_no,date,trcode,fiche_type,net_amount,currency,currency_rate,notes,is_cancelled,customer_id,customer_name,payment_method,status,paid_amount,credit_amount',
+          select: CARI_EKSTRE_SALES_SELECT,
           customer_id: `eq.${accountId}`,
           is_cancelled: 'eq.false',
           order: 'date.asc',
@@ -840,7 +845,7 @@ export const supplierAPI = {
         const nameSalesQuery: Record<string, string> | null = nameTrim
           ? {
               // id alanı: opening_balance hard-delete için gerekli
-              select: 'id,fiche_no,date,trcode,fiche_type,net_amount,currency,currency_rate,notes,customer_id,customer_name,is_cancelled,payment_method,paid_amount,credit_amount',
+              select: CARI_EKSTRE_SALES_SELECT,
               customer_name: `not.is.null`,
               order: 'date.asc',
               limit: '5000',
@@ -918,14 +923,7 @@ export const supplierAPI = {
 
       const ledgerFicheFilter =
         cardType === 'supplier'
-          ? ` AND t.fiche_type IN ('purchase_invoice', 'return_invoice', 'opening_balance')
-              AND (
-                t.fiche_type IN ('return_invoice', 'opening_balance')
-                OR NOT (
-                  LOWER(TRIM(COALESCE(t.payment_method, ''))) IN ('cash', 'nakit', 'card', 'kart', 'gateway', 'havale', 'eft', 'haval', 'kredikarti', 'transfer')
-                  OR LOWER(TRIM(COALESCE(t.payment_method, ''))) LIKE '%kredi%kart%'
-                )
-              )`
+          ? ` AND t.fiche_type IN ('purchase_invoice', 'return_invoice', 'opening_balance')`
           : cardType === 'customer'
             ? ` AND t.fiche_type IN ('sales_invoice', 'return_invoice', 'service', 'hizmet', 'opening_balance')`
             : '';
@@ -934,7 +932,7 @@ export const supplierAPI = {
         SELECT id, fiche_no, date, trcode, fiche_type, net_amount AS total_amount, currency,
                COALESCE(currency_rate, 1) AS currency_rate, notes,
                COALESCE(is_cancelled, false) AS is_cancelled, payment_method,
-               paid_amount, credit_amount,
+               NULL::numeric AS paid_amount, credit_amount,
                NULL::text AS special_code,
                NULL::numeric AS cash_original_amount
         FROM sales t

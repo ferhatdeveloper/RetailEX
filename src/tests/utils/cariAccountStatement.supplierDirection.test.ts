@@ -112,4 +112,34 @@ describe('buildEkstreRows — supplier yön simetrisi', () => {
     expect(totalBorc).toBe(263_138_030);
     expect(totalAlacak).toBe(300_000_000);
   });
+
+  it('peşin alış ekstrede görünür, bakiyeyi değiştirmez', () => {
+    const rows = buildEkstreRows(
+      [
+        {
+          fiche_type: 'purchase_invoice',
+          payment_method: 'Nakit',
+          net_amount: 270_000,
+          total_amount: 270_000,
+          is_cancelled: false,
+          trcode: 1,
+          fiche_no: 'PIN-CASH',
+        },
+        {
+          fiche_type: 'CH_ODEME',
+          net_amount: 270_000,
+          total_amount: 270_000,
+          is_cancelled: false,
+          trcode: 0,
+          fiche_no: 'PAY-1',
+        },
+      ],
+      'supplier',
+    );
+    expect(rows[0].borcAmount).toBe(270_000);
+    expect(rows[0].alacakAmount).toBe(270_000);
+    expect(rows[0].balance).toBe(0);
+    expect(rows[1].borcAmount).toBe(270_000);
+    expect(rows[1].balance).toBe(-270_000);
+  });
 });
