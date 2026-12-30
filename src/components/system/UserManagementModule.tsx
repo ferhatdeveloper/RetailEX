@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Users, Plus, Edit, Trash2, Search, UserCheck, UserX, Shield, X, ChevronDown, Building2, Calendar, Store, Package, ChevronRight } from 'lucide-react';
 import { DevExDataGrid } from '../shared/DevExDataGrid';
+import { PercentBodyModal, PercentBodyModalScrollBody } from '../shared/PercentBodyModal';
 import { PinNumpadInput } from '../shared/PinNumpadInput';
 import { createColumnHelper, ColumnDef } from '@tanstack/react-table';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -396,10 +397,13 @@ export function UserManagementModule() {
         )}
       </div>
 
-      {/* User Modal — flat style (garson seçim / ödeme modalı gibi) */}
+      {/* User Modal — PercentBodyModal: document.body portal + MODAL_OVERLAY_Z */}
       {showUserModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center z-[9999] p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-[2rem] w-full max-w-2xl max-h-[90vh] overflow-hidden shadow-xl border border-slate-200/80 flex flex-col animate-in zoom-in-95 duration-200">
+        <PercentBodyModal
+          onClose={() => setShowUserModal(false)}
+          size="form"
+          ariaLabel={editingUser ? tm('editUser') : tm('createUser')}
+        >
             {/* Header */}
             <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-6 text-white shrink-0">
               <div className="flex items-center justify-between">
@@ -423,7 +427,7 @@ export function UserManagementModule() {
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto p-8">
+            <PercentBodyModalScrollBody className="p-8">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div className="space-y-4">
                 <div>
@@ -633,7 +637,7 @@ export function UserManagementModule() {
                 </div>
 
               </div>
-            </div>
+            </PercentBodyModalScrollBody>
 
             {/* Footer */}
             <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex gap-4 shrink-0">
@@ -653,8 +657,7 @@ export function UserManagementModule() {
                 {editingUser ? tm('update') : tm('saveUser')}
               </button>
             </div>
-          </div>
-        </div>
+        </PercentBodyModal>
       )}
     </div>
   );
