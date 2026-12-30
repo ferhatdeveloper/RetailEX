@@ -349,6 +349,14 @@
         }
     }
 
+    handle_path /finpos_crm/* {
+        header Access-Control-Allow-Origin "https://retailex.app"
+        reverse_proxy postgrest_finpos_crm:3000 {
+            header_down -Access-Control-Allow-Origin
+            header_down Access-Control-Allow-Origin "https://retailex.app"
+        }
+    }
+
     handle {
         header Content-Type "application/json; charset=utf-8"
         header Access-Control-Allow-Origin "https://retailex.app"
