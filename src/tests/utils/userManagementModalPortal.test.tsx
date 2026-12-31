@@ -74,6 +74,9 @@ describe('kullanıcı yönetimi modal portalı', () => {
     const src = readFileSync('src/components/system/UserManagementModule.tsx', 'utf8');
     expect(src).toContain('PercentBodyModal');
     expect(src).toContain('PercentBodyModalScrollBody');
+    expect(src).toContain('can_login_web');
+    expect(src).toContain('can_login_desktop');
+    expect(src).toContain('can_login_mobile');
     expect(src).not.toContain('fixed inset-0');
     expect(src).not.toContain('z-[9999]');
   });

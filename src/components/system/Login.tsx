@@ -1096,6 +1096,11 @@ export function Login({ onLogin }: LoginProps) {
       }
       return true;
     } catch (e) {
+      const { isLoginChannelDenied } = await import('../../utils/userLoginChannels');
+      if (isLoginChannelDenied(e)) {
+        setError((e as Error).message);
+        return false;
+      }
       console.error('Verify error:', e);
       return false;
     }
@@ -1184,7 +1189,7 @@ export function Login({ onLogin }: LoginProps) {
       if (isValid) {
         setLoginStep('organization');
       } else {
-        setError(t.invalidCredentials);
+        setError((prev) => prev || t.invalidCredentials);
       }
     } else {
       setIsLoading(true);

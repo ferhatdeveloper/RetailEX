@@ -158,6 +158,7 @@
   "moduleUnderDev": "Bu ekran native iskelette yer tutucu. Sonraki sürümde web ile aynı iş akışı eklenecek.",
   "backToDashboard": "Dashboard'a dön",
   "loginFailed": "Kullanıcı adı veya şifre hatalı",
+  "loginChannelDenied": "Bu kullanıcı mobil uygulamadan giriş yapamaz.",
   "loginError": "Giriş sırasında hata oluştu",
   "demoHint": "Demo: admin / admin (PG + bridge gerekir)",
   "androidEmulatorHint": "Android emülatörde bridge host genelde 10.0.2.2 (PC localhost).",

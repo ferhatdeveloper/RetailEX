@@ -15,6 +15,10 @@ import {
   type PgEndpoint,
 } from '../store/configStore';
 import { postgrestGet, postgrestPost } from './postgrestClient';
+import {
+  assertUserMayLoginOnMobile,
+  type UserLoginChannelFlags,
+} from './userLoginChannels';
 
 export type PgQueryResult<T = Record<string, unknown>> = {
   rows: T[];
@@ -160,7 +164,39 @@ export type LoginRow = {
   role_name?: string | null;
   allowed_firm_nrs?: unknown;
   allowed_periods?: unknown;
+  can_login_web?: unknown;
+  can_login_desktop?: unknown;
+  can_login_mobile?: unknown;
 };
+
+function mobileFlagsMissing(row: UserLoginChannelFlags): boolean {
+  return row.can_login_web === undefined
+    && row.can_login_desktop === undefined
+    && row.can_login_mobile === undefined;
+}
+
+async function loadMobileChannelFlags(userId: string): Promise<UserLoginChannelFlags | null> {
+  try {
+    const result = await pgQuery<UserLoginChannelFlags>(
+      `SELECT can_login_web, can_login_desktop, can_login_mobile
+       FROM public.users WHERE id = $1 LIMIT 1`,
+      [userId],
+    );
+    return result.rows[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureMobileChannelAllowed(row: LoginRow): Promise<void> {
+  let flags: UserLoginChannelFlags = row;
+  if (mobileFlagsMissing(row)) {
+    const loaded = await loadMobileChannelFlags(row.id);
+    if (!loaded) return;
+    flags = loaded;
+  }
+  assertUserMayLoginOnMobile(flags);
+}
 
 function parseLoginRpcRow(rpcRes: unknown): LoginRow | null {
   const row = Array.isArray(rpcRes)
@@ -236,9 +272,10 @@ async function verifyViaPublicUsers(
         )
       )`
     : '';
-  const sql = `
-    SELECT u.id, u.email, u.username, u.full_name, u.firm_nr, u.store_id,
-           r.name AS role_name, u.allowed_firm_nrs, u.allowed_periods
+  const selectCols = `
+           u.id, u.email, u.username, u.full_name, u.firm_nr, u.store_id,
+           r.name AS role_name, u.allowed_firm_nrs, u.allowed_periods`;
+  const fromWhere = `
     FROM public.users u
     LEFT JOIN public.roles r ON r.id = u.role_id
     WHERE LOWER(u.username) = LOWER($1) AND u.is_active = true
@@ -249,14 +286,28 @@ async function verifyViaPublicUsers(
   `;
   const params = normalizedFirm ? [username, password, normalizedFirm] : [username, password];
   try {
-    const result = await pgQuery<LoginRow>(sql, params);
+    const result = await pgQuery<LoginRow>(
+      `SELECT ${selectCols}, u.can_login_web, u.can_login_desktop, u.can_login_mobile ${fromWhere}`,
+      params,
+    );
     if (result.rowCount > 0) return result.rows[0];
   } catch (err) {
     if (__DEV__) {
       console.warn(
-        '[verifyLogin] public.users fallback başarısız',
+        '[verifyLogin] public.users fallback (kanal kolonları) başarısız, eski sorgu',
         err instanceof Error ? err.message : err,
       );
+    }
+    try {
+      const result = await pgQuery<LoginRow>(`SELECT ${selectCols} ${fromWhere}`, params);
+      if (result.rowCount > 0) return result.rows[0];
+    } catch (fallbackErr) {
+      if (__DEV__) {
+        console.warn(
+          '[verifyLogin] public.users fallback başarısız',
+          fallbackErr instanceof Error ? fallbackErr.message : fallbackErr,
+        );
+      }
     }
   }
   return null;
@@ -282,13 +333,22 @@ export async function verifyLogin(
 
   for (const fn of candidates) {
     const viaRest = await verifyViaPostgrest(trimmedUsername, trimmedPassword, fn);
-    if (viaRest) return viaRest;
+    if (viaRest) {
+      await ensureMobileChannelAllowed(viaRest);
+      return viaRest;
+    }
 
     const viaSql = await verifyViaSqlRpc(trimmedUsername, trimmedPassword, fn);
-    if (viaSql) return viaSql;
+    if (viaSql) {
+      await ensureMobileChannelAllowed(viaSql);
+      return viaSql;
+    }
 
     const viaPublic = await verifyViaPublicUsers(trimmedUsername, trimmedPassword, fn);
-    if (viaPublic) return viaPublic;
+    if (viaPublic) {
+      await ensureMobileChannelAllowed(viaPublic);
+      return viaPublic;
+    }
   }
 
   return null;

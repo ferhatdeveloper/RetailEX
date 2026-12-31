@@ -30,6 +30,7 @@ import { useThemeStore } from '../store/themeStore';
 import { useLanguageStore } from '../store/languageStore';
 import { isConfigReady, useConfigStore } from '../store/configStore';
 import { verifyLogin, normalizeFirmNr } from '../api/pgClient';
+import { isLoginChannelDenied } from '../api/userLoginChannels';
 import { loadLastOrg } from '../api/lastOrgPrefs';
 import { reloadAppForRtl } from '../i18n/languages';
 import { palette } from '../theme/colors';
@@ -116,6 +117,10 @@ export function LoginScreen({ navigation }: Props) {
         rememberMe,
       });
     } catch (e) {
+      if (isLoginChannelDenied(e)) {
+        setError(t('loginChannelDenied'));
+        return;
+      }
       setError(e instanceof Error ? e.message : t('loginError'));
     } finally {
       setLoading(false);

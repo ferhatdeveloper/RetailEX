@@ -3,6 +3,7 @@
  */
 
 import { postgres, ERP_SETTINGS } from '../postgres';
+import { normalizeLoginChannelFlag } from '../../utils/userLoginChannels';
 
 /** Kullanıcının görebileceği (firma, dönem) çifti */
 export interface UserAllowedPeriod {
@@ -31,6 +32,12 @@ export interface User {
     allowed_periods?: UserAllowedPeriod[];
     /** Görebileceği mağaza/depo (stores) id listesi. Boş = tümü */
     allowed_store_ids?: string[];
+    /** Tarayıcıdan giriş. Boş = izinli */
+    can_login_web?: boolean;
+    /** Masaüstü (Tauri) giriş. Boş = izinli */
+    can_login_desktop?: boolean;
+    /** Mobil uygulama giriş. Boş = izinli */
+    can_login_mobile?: boolean;
 }
 
 /** PG / bridge boolean (true|false|'t'|'f'|0|1) → net boolean */
@@ -102,26 +109,57 @@ export const userAPI = {
             const allowedFirmNrs = Array.isArray(user.allowed_firm_nrs) ? JSON.stringify(user.allowed_firm_nrs) : '[]';
             const allowedPeriods = Array.isArray(user.allowed_periods) ? JSON.stringify(user.allowed_periods) : '[]';
             const allowedStoreIds = Array.isArray(user.allowed_store_ids) ? JSON.stringify(user.allowed_store_ids) : '[]';
-            const { rows } = await postgres.query(
-                `INSERT INTO users (username, password_hash, full_name, role, role_id, store_id, phone, email, is_active, firm_nr, allowed_firm_nrs, allowed_periods, allowed_store_ids) 
+            const canLoginWeb = normalizeLoginChannelFlag(user.can_login_web);
+            const canLoginDesktop = normalizeLoginChannelFlag(user.can_login_desktop);
+            const canLoginMobile = normalizeLoginChannelFlag(user.can_login_mobile);
+            try {
+                const { rows } = await postgres.query(
+                    `INSERT INTO users (username, password_hash, full_name, role, role_id, store_id, phone, email, is_active, firm_nr, allowed_firm_nrs, allowed_periods, allowed_store_ids, can_login_web, can_login_desktop, can_login_mobile) 
+         VALUES ($1, crypt($2, gen_salt('bf')), $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13::jsonb, $14, $15, $16) RETURNING *`,
+                    [
+                        user.username,
+                        user.password,
+                        user.full_name,
+                        user.role || 'cashier',
+                        user.role_id || null,
+                        user.store_id || null,
+                        user.phone || '',
+                        user.email || '',
+                        true,
+                        firmNr,
+                        allowedFirmNrs,
+                        allowedPeriods,
+                        allowedStoreIds,
+                        canLoginWeb,
+                        canLoginDesktop,
+                        canLoginMobile
+                    ]
+                );
+                return this.mapRow(rows[0]);
+            } catch (insertErr: unknown) {
+                const msg = String((insertErr as { message?: string })?.message || insertErr || '');
+                if (!/can_login_(web|desktop|mobile)/i.test(msg)) throw insertErr;
+                const { rows } = await postgres.query(
+                    `INSERT INTO users (username, password_hash, full_name, role, role_id, store_id, phone, email, is_active, firm_nr, allowed_firm_nrs, allowed_periods, allowed_store_ids) 
          VALUES ($1, crypt($2, gen_salt('bf')), $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13::jsonb) RETURNING *`,
-                [
-                    user.username,
-                    user.password,
-                    user.full_name,
-                    user.role || 'cashier',
-                    user.role_id || null,
-                    user.store_id || null,
-                    user.phone || '',
-                    user.email || '',
-                    true,
-                    firmNr,
-                    allowedFirmNrs,
-                    allowedPeriods,
-                    allowedStoreIds
-                ]
-            );
-            return this.mapRow(rows[0]);
+                    [
+                        user.username,
+                        user.password,
+                        user.full_name,
+                        user.role || 'cashier',
+                        user.role_id || null,
+                        user.store_id || null,
+                        user.phone || '',
+                        user.email || '',
+                        true,
+                        firmNr,
+                        allowedFirmNrs,
+                        allowedPeriods,
+                        allowedStoreIds
+                    ]
+                );
+                return this.mapRow(rows[0]);
+            }
         } catch (error) {
             console.error('[UserAPI] create failed:', error);
             throw error;
@@ -139,6 +177,9 @@ export const userAPI = {
             allowed_firm_nrs: allowedFirmNrs,
             allowed_periods: allowedPeriods,
             allowed_store_ids: allowedStoreIds,
+            can_login_web: normalizeLoginChannelFlag(r.can_login_web),
+            can_login_desktop: normalizeLoginChannelFlag(r.can_login_desktop),
+            can_login_mobile: normalizeLoginChannelFlag(r.can_login_mobile),
         };
     },
 
@@ -211,6 +252,9 @@ export const userAPI = {
                     } else if (key === 'is_active') {
                         fields.push(`${key} = $${i++}`);
                         values.push(normalizeIsActive(value));
+                    } else if (key === 'can_login_web' || key === 'can_login_desktop' || key === 'can_login_mobile') {
+                        fields.push(`${key} = $${i++}`);
+                        values.push(normalizeLoginChannelFlag(value));
                     } else {
                         const normalized = (uuidKeys.includes(key) && (value === '' || value == null)) ? null : value;
                         fields.push(`${key} = $${i++}`);
@@ -229,12 +273,21 @@ export const userAPI = {
 
             values.push(id);
             values.push(ERP_SETTINGS.firmNr);
-            const { rows } = await postgres.query(
-                `UPDATE users SET ${fields.join(', ')}, updated_at = NOW() WHERE id = $${i} AND firm_nr = $${i + 1} RETURNING *`,
-                values
-            );
-
-            return rows[0] ? this.mapRow(rows[0]) : null;
+            try {
+                const { rows } = await postgres.query(
+                    `UPDATE users SET ${fields.join(', ')}, updated_at = NOW() WHERE id = $${i} AND firm_nr = $${i + 1} RETURNING *`,
+                    values
+                );
+                return rows[0] ? this.mapRow(rows[0]) : null;
+            } catch (updateErr: unknown) {
+                const msg = String((updateErr as { message?: string })?.message || updateErr || '');
+                if (!/can_login_(web|desktop|mobile)/i.test(msg)) throw updateErr;
+                const retryUpdates = { ...updates };
+                delete retryUpdates.can_login_web;
+                delete retryUpdates.can_login_desktop;
+                delete retryUpdates.can_login_mobile;
+                return this.update(id, retryUpdates);
+            }
         } catch (error) {
             console.error('[UserAPI] update failed:', error);
             throw error;

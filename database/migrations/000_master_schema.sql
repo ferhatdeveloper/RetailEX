@@ -312,9 +312,15 @@ CREATE TABLE IF NOT EXISTS public.users (
   allowed_firm_nrs   JSONB DEFAULT '[]',
   allowed_periods    JSONB DEFAULT '[]',
   allowed_store_ids  JSONB DEFAULT '[]',
+  can_login_web      BOOLEAN NOT NULL DEFAULT true,
+  can_login_desktop  BOOLEAN NOT NULL DEFAULT true,
+  can_login_mobile   BOOLEAN NOT NULL DEFAULT true,
   created_at   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   updated_at   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS can_login_web BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS can_login_desktop BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS can_login_mobile BOOLEAN NOT NULL DEFAULT true;
 
 -- ============================================================================
 -- 3. GLOBAL INFRASTRUCTURE
@@ -4880,7 +4886,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA pos    GRANT USAGE, SELECT ON SEQUENCES TO an
 -- ============================================================================
 -- POSTGREST RPC: verify_login (logic şeması)
 -- ============================================================================
-CREATE OR REPLACE FUNCTION logic.verify_login(
+DROP FUNCTION IF EXISTS logic.verify_login(text, text, text);
+CREATE FUNCTION logic.verify_login(
   username text,
   password text,
   firm_nr text
@@ -4889,12 +4896,14 @@ RETURNS TABLE (
   id uuid, username text, email text, full_name text, firm_nr text,
   store_id uuid, role_id uuid, role_name text, role_permissions jsonb,
   role_color text, role_landing_route text, allowed_firm_nrs jsonb,
-  allowed_periods jsonb, created_at timestamptz
+  allowed_periods jsonb, created_at timestamptz,
+  can_login_web boolean, can_login_desktop boolean, can_login_mobile boolean
 )
 AS $$
   SELECT u.id, u.username, u.email, u.full_name, u.firm_nr, u.store_id,
          r.id, r.name, r.permissions, r.color, r.landing_route,
-         u.allowed_firm_nrs, u.allowed_periods, u.created_at
+         u.allowed_firm_nrs, u.allowed_periods, u.created_at,
+         COALESCE(u.can_login_web, true), COALESCE(u.can_login_desktop, true), COALESCE(u.can_login_mobile, true)
   FROM public.users u
   LEFT JOIN public.roles r ON r.id = u.role_id
   WHERE u.is_active = true

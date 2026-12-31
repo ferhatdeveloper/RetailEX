@@ -158,6 +158,7 @@
   "moduleUnderDev": "شاشة مؤقتة. سيتم إضافة سير العمل الكامل لاحقاً.",
   "backToDashboard": "العودة إلى لوحة التحكم",
   "loginFailed": "اسم المستخدم أو كلمة المرور غير صحيحة",
+  "loginChannelDenied": "لا يمكن لهذا المستخدم الدخول من تطبيق الجوال.",
   "loginError": "حدث خطأ أثناء تسجيل الدخول",
   "demoHint": "تجريبي: admin / admin (يتطلب PG + الجسر)",
   "androidEmulatorHint": "على محاكي Android مضيف الجسر عادة 10.0.2.2.",

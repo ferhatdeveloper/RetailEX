@@ -30,7 +30,10 @@ export function UserManagementModule() {
     password: '',
     allowed_firm_nrs: [] as string[],
     allowed_periods: [] as UserAllowedPeriod[],
-    allowed_store_ids: [] as string[]
+    allowed_store_ids: [] as string[],
+    can_login_web: true,
+    can_login_desktop: true,
+    can_login_mobile: true
   });
   const [firmsWithPeriods, setFirmsWithPeriods] = useState<{
     firms: any[];
@@ -71,7 +74,10 @@ export function UserManagementModule() {
         password: '',
         allowed_firm_nrs: editingUser.allowed_firm_nrs ?? [],
         allowed_periods: editingUser.allowed_periods ?? [],
-        allowed_store_ids: editingUser.allowed_store_ids ?? []
+        allowed_store_ids: editingUser.allowed_store_ids ?? [],
+        can_login_web: editingUser.can_login_web !== false,
+        can_login_desktop: editingUser.can_login_desktop !== false,
+        can_login_mobile: editingUser.can_login_mobile !== false
       });
     } else {
       setFormData({
@@ -84,7 +90,10 @@ export function UserManagementModule() {
         password: '',
         allowed_firm_nrs: [],
         allowed_periods: [],
-        allowed_store_ids: []
+        allowed_store_ids: [],
+        can_login_web: true,
+        can_login_desktop: true,
+        can_login_mobile: true
       });
     }
   }, [editingUser, showUserModal, roles]);
@@ -113,8 +122,16 @@ export function UserManagementModule() {
         role: selectedRole?.name || 'cashier',
         allowed_firm_nrs: formData.allowed_firm_nrs ?? [],
         allowed_periods: formData.allowed_periods ?? [],
-        allowed_store_ids: formData.allowed_store_ids ?? []
+        allowed_store_ids: formData.allowed_store_ids ?? [],
+        can_login_web: formData.can_login_web !== false,
+        can_login_desktop: formData.can_login_desktop !== false,
+        can_login_mobile: formData.can_login_mobile !== false
       };
+
+      if (!dataToSave.can_login_web && !dataToSave.can_login_desktop && !dataToSave.can_login_mobile) {
+        alert(tm('loginChannelRequired'));
+        return;
+      }
 
       if (editingUser) {
         // Only send password if it's not empty
@@ -218,6 +235,23 @@ export function UserManagementModule() {
       header: tm('colPhone'),
       cell: (info: any) => info.getValue() || '-',
       size: 150
+    }),
+    columnHelper.display({
+      id: 'login_channels',
+      header: tm('colLoginChannels'),
+      cell: ({ row }: { row: { original: User } }) => {
+        const u = row.original;
+        const chips: string[] = [];
+        if (u.can_login_web !== false) chips.push(tm('canLoginWebShort'));
+        if (u.can_login_desktop !== false) chips.push(tm('canLoginDesktopShort'));
+        if (u.can_login_mobile !== false) chips.push(tm('canLoginMobileShort'));
+        return (
+          <span className="text-xs font-medium text-slate-600">
+            {chips.length ? chips.join(' · ') : tm('loginChannelNone')}
+          </span>
+        );
+      },
+      size: 160
     }),
     columnHelper.accessor('is_active', {
       header: tm('colStatus'),
@@ -512,6 +546,28 @@ export function UserManagementModule() {
                   compact={false}
                 />
               </div>
+                <div className="col-span-2 w-full min-w-0 space-y-2 p-4 rounded-2xl border border-slate-200 bg-slate-50/50">
+                  <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                    {tm('loginChannelTitle')}
+                  </span>
+                  <div className="flex flex-col gap-2 pt-1">
+                    {([
+                      ['can_login_web', 'canLoginWeb'],
+                      ['can_login_desktop', 'canLoginDesktop'],
+                      ['can_login_mobile', 'canLoginMobile'],
+                    ] as const).map(([field, labelKey]) => (
+                      <label key={field} className="flex items-center gap-3 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={formData[field]}
+                          onChange={(e) => setFormData({ ...formData, [field]: e.target.checked })}
+                          className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        />
+                        <span className="text-sm font-medium text-slate-700">{tm(labelKey)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
             </div>
 
                 {/* Tree: Firma → Dönemler, Mağazalar/Depolar — tam genişlik */}

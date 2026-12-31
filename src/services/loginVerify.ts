@@ -6,6 +6,12 @@
 import { DB_SETTINGS, ERP_SETTINGS, postgres, alignRemoteConfigWithRestUrl } from './postgres';
 import { postgrest } from './api/postgrestClient';
 import { logger } from './loggingService';
+import { isTauriApp } from '../utils/env';
+import {
+  assertUserMayLoginOnChannel,
+  type UserLoginChannel,
+  type UserLoginChannelFlags,
+} from '../utils/userLoginChannels';
 
 export interface LoginVerifyRow {
   id: string;
@@ -22,6 +28,42 @@ export interface LoginVerifyRow {
   allowed_firm_nrs?: unknown;
   allowed_periods?: unknown;
   created_at?: string | null;
+  can_login_web?: unknown;
+  can_login_desktop?: unknown;
+  can_login_mobile?: unknown;
+}
+
+export function detectWebOrDesktopLoginChannel(): UserLoginChannel {
+  return isTauriApp() ? 'desktop' : 'web';
+}
+
+function flagsMissing(row: UserLoginChannelFlags): boolean {
+  return row.can_login_web === undefined
+    && row.can_login_desktop === undefined
+    && row.can_login_mobile === undefined;
+}
+
+async function loadChannelFlags(userId: string): Promise<UserLoginChannelFlags | null> {
+  try {
+    const result = await postgres.query<UserLoginChannelFlags>(
+      `SELECT can_login_web, can_login_desktop, can_login_mobile
+       FROM public.users WHERE id = $1 LIMIT 1`,
+      [userId],
+    );
+    return result.rows[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureChannelAllowed(row: LoginVerifyRow): Promise<void> {
+  let flags: UserLoginChannelFlags = row;
+  if (flagsMissing(row)) {
+    const loaded = await loadChannelFlags(row.id);
+    if (!loaded) return;
+    flags = loaded;
+  }
+  assertUserMayLoginOnChannel(flags, detectWebOrDesktopLoginChannel());
 }
 
 /** firms.firm_nr ile aynı biçim (2 → 002) */
@@ -93,11 +135,12 @@ async function verifyViaPublicUsers(
         )
       )`
     : '';
-  const sql = `
-    SELECT u.id, u.email, u.username, u.full_name, u.firm_nr, u.store_id, u.created_at,
+  const selectCols = `
+           u.id, u.email, u.username, u.full_name, u.firm_nr, u.store_id, u.created_at,
            r.id AS role_id, r.name AS role_name, r.permissions AS role_permissions,
            r.color AS role_color, r.landing_route AS role_landing_route,
-           u.allowed_firm_nrs, u.allowed_periods
+           u.allowed_firm_nrs, u.allowed_periods`;
+  const fromWhere = `
     FROM public.users u
     LEFT JOIN public.roles r ON r.id = u.role_id
     WHERE LOWER(u.username) = LOWER($1) AND u.is_active = true
@@ -108,12 +151,23 @@ async function verifyViaPublicUsers(
   `;
   const params = normalizedFirm ? [username, password, normalizedFirm] : [username, password];
   try {
-    const result = await postgres.query<LoginVerifyRow>(sql, params);
+    const result = await postgres.query<LoginVerifyRow>(
+      `SELECT ${selectCols}, u.can_login_web, u.can_login_desktop, u.can_login_mobile ${fromWhere}`,
+      params,
+    );
     if (result.rowCount > 0) return result.rows[0];
   } catch (err: unknown) {
-    logger.warn('LoginVerify', 'public.users fallback başarısız', {
+    logger.warn('LoginVerify', 'public.users fallback (kanal kolonları) başarısız, eski sorgu', {
       error: (err as Error)?.message || String(err),
     });
+    try {
+      const result = await postgres.query<LoginVerifyRow>(`SELECT ${selectCols} ${fromWhere}`, params);
+      if (result.rowCount > 0) return result.rows[0];
+    } catch (fallbackErr: unknown) {
+      logger.warn('LoginVerify', 'public.users fallback başarısız', {
+        error: (fallbackErr as Error)?.message || String(fallbackErr),
+      });
+    }
   }
   return null;
 }
@@ -147,13 +201,22 @@ export async function verifyLoginUser(
 
   for (const fn of candidates) {
     const viaRest = await verifyViaPostgrest(trimmedUsername, trimmedPassword, fn);
-    if (viaRest) return viaRest;
+    if (viaRest) {
+      await ensureChannelAllowed(viaRest);
+      return viaRest;
+    }
 
     const viaSql = await verifyViaSqlRpc(trimmedUsername, trimmedPassword, fn);
-    if (viaSql) return viaSql;
+    if (viaSql) {
+      await ensureChannelAllowed(viaSql);
+      return viaSql;
+    }
 
     const viaPublic = await verifyViaPublicUsers(trimmedUsername, trimmedPassword, fn);
-    if (viaPublic) return viaPublic;
+    if (viaPublic) {
+      await ensureChannelAllowed(viaPublic);
+      return viaPublic;
+    }
   }
 
   return null;

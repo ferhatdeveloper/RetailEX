@@ -11,6 +11,7 @@ import {
   resolveAccessibleFirmNrs,
   type LoginVerifyRow,
 } from '../services/loginVerify';
+import { isLoginChannelDenied } from '../utils/userLoginChannels';
 import { isTauriApp, safeInvoke } from '../utils/env';
 import { peekForceSetupWizard } from '../utils/setupWizardGate';
 import { cashierPostLoginModule } from '../services/rbacRolePresets';
@@ -329,6 +330,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await finalizeLoginSession(setUser, userWithRoles);
       return true;
     } catch (error: any) {
+      if (isLoginChannelDenied(error)) {
+        logger.warn('Auth', `Login channel denied for user: ${username}`, { error: error.message });
+        toast.error(error.message);
+        return false;
+      }
       logger.error('Auth', `Authentication system error during login for ${username}`, { error: error.message });
       toast.error('Giriş sistemi şu an kullanılamıyor (DB Bağlantı Hatası)');
       return false;
