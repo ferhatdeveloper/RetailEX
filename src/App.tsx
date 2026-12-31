@@ -153,7 +153,10 @@ function App() {
 
           const config = results[0].status === 'fulfilled' ? results[0].value : null;
           const ver = results[1].status === 'fulfilled' ? results[1].value : null;
-          if (ver) setVersion(String(ver));
+          if (ver) {
+            const reported = String(ver).replace(/-web$/i, '').replace(/^v/i, '').trim();
+            setVersion(reported === APP_VERSION.full ? reported : APP_VERSION.full);
+          }
 
           // DeskApp: yalnızca config.db is_configured — legacy localStorage tek başına wizard atlamasın
           const forceWizard = consumeForceSetupWizard();

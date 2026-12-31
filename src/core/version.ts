@@ -1,6 +1,7 @@
 /**
  * Sürüm: kök package.json "version" alanından gelir (tek kaynak).
  * DeskApp (Tauri/Cargo) sürümü npm run build öncesi scripts/sync-app-version.mjs ile eşitlenir.
+ * Yayınlanan semver çalışma anında artmaz; localStorage veya işlem sayacı bunu ezmez.
  */
 import pkg from '../../package.json';
 
@@ -16,27 +17,28 @@ function parseSemver(s: string): { major: number; minor: number; patch: number }
 
 const semver = parseSemver(pkg.version);
 
-/** npm semver string (örn. "0.1.62") */
-export const APP_SEMVER = pkg.version;
+/** npm semver string (örn. "0.1.316") — UI ve güncelleme karşılaştırması bunu kullanır. */
+export const APP_SEMVER = String(pkg.version || '').trim();
 
 export const APP_VERSION = {
   major: semver.major,
   minor: semver.minor,
-  /** Üçüncü semver segmenti; geçmişte "build" adı kullanılıyor */
-  build: semver.patch,
+  /** Üçüncü semver segmenti; package.json dışından değiştirilmez. */
+  get build(): number {
+    return semver.patch;
+  },
 
   get display(): string {
-    return `Version ${this.build}`;
+    return `v${APP_SEMVER}`;
   },
 
   get full(): string {
-    return `${this.major}.${this.minor}.${this.build}`;
+    return APP_SEMVER;
   },
 
   increment(): void {
-    this.build++;
-    console.log(`🔄 Version updated to ${this.display}`);
+    // Yayınlanan sürüm package.json’dadır; satış/sipariş işlemi semver’i değiştirmez.
   },
 };
 
-console.log(`🚀 ExRetailOS ${APP_VERSION.display} (${APP_SEMVER})`);
+console.log(`🚀 RetailEX ${APP_VERSION.display} (${APP_SEMVER})`);

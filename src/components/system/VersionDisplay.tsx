@@ -83,9 +83,9 @@ export function VersionDisplay() {
                   Aktif
                 </Badge>
               </div>
-              <div className="text-2xl font-bold">{version}</div>
+              <div className="text-2xl font-bold">{fullVersion}</div>
               <div className={`text-sm mt-1 ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>
-                {fullVersion}
+                {version}
               </div>
             </div>
 
@@ -182,8 +182,7 @@ export function VersionDisplay() {
             <div className={`text-xs p-3 rounded-lg ${
               darkMode ? 'bg-blue-900/20 text-blue-300' : 'bg-blue-50 text-blue-700'
             }`}>
-              <strong>Not:</strong> Versiyon numarası önemli işlemlerde (satış, ürün ekleme, ayar değişikliği vb.) 
-              otomatik olarak artırılır.
+              <strong>Not:</strong> Uygulama sürümü package.json içindeki yayınlanan sürümdür.
             </div>
           </div>
         </DialogContent>

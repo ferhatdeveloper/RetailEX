@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { APP_VERSION } from '../core/version';
+import { APP_SEMVER, APP_VERSION } from '../core/version';
 
 interface VersionContextType {
   version: string;
@@ -25,26 +25,16 @@ export function VersionProvider({ children }: { children: React.ReactNode }) {
     return saved ? JSON.parse(saved) : [];
   });
 
-  // Load version from localStorage on mount
+  // Eski işlem sayacı yayınlanan sürümü ezmesin.
   useEffect(() => {
-    const savedBuild = localStorage.getItem('retailos_build_number');
-    if (savedBuild) {
-      const build = parseInt(savedBuild, 10);
-      if (!isNaN(build)) {
-        setBuildNumber(build);
-        APP_VERSION.build = build;
-      }
-    }
+    localStorage.removeItem('retailos_build_number');
+    setBuildNumber(APP_VERSION.build);
   }, []);
 
   // Auto-increment version on specific actions
   const incrementVersion = useCallback((reason?: string) => {
     const newBuild = buildNumber + 1;
     setBuildNumber(newBuild);
-    APP_VERSION.build = newBuild;
-    
-    // Save to localStorage
-    localStorage.setItem('retailos_build_number', newBuild.toString());
     
     // Add to history
     const historyEntry: VersionHistoryEntry = {
@@ -78,8 +68,8 @@ export function VersionProvider({ children }: { children: React.ReactNode }) {
   }, [incrementVersion]);
 
   const value: VersionContextType = {
-    version: `Version ${buildNumber}`,
-    fullVersion: `${APP_VERSION.major}.${APP_VERSION.minor}.${buildNumber}`,
+    version: `v${APP_SEMVER}`,
+    fullVersion: APP_SEMVER,
     buildNumber,
     incrementVersion,
     versionHistory
