@@ -17,6 +17,7 @@ export function UserManagementModule() {
   const [users, setUsers] = useState<User[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showUserModal, setShowUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -48,6 +49,7 @@ export function UserManagementModule() {
 
   const loadData = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [userData, roleData] = await Promise.all([
         userAPI.getAll(),
@@ -55,8 +57,13 @@ export function UserManagementModule() {
       ]);
       setUsers(userData);
       setRoles(roleData);
+      if (userData.length === 0) {
+        setLoadError(tm('usersLoadEmptyHint'));
+      }
     } catch (error) {
       console.error('Error loading management data:', error);
+      setUsers([]);
+      setLoadError(tm('usersLoadFailed'));
     } finally {
       setLoading(false);
     }
@@ -410,6 +417,18 @@ export function UserManagementModule() {
 
       {/* Data Grid */}
       <div className="flex-1 overflow-hidden p-6">
+        {loadError ? (
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <span>{loadError}</span>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
+            >
+              {tm('refresh')}
+            </button>
+          </div>
+        ) : null}
         {loading ? (
           <div className="flex items-center justify-center h-full">
             <div className="text-center">

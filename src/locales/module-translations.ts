@@ -9793,6 +9793,8 @@ export const moduleTranslations: Record<string, Record<Language, string>> = {
   makePassive: { tr: 'Pasif Yap', en: 'Deactivate', ar: 'تعطيل', ku: 'ناچالاک بکە' },
   makeActive: { tr: 'Aktif Yap', en: 'Activate', ar: 'تفعيل', ku: 'چالاک بکە' },
   usersLoading: { tr: 'Kullanıcılar yükleniyor...', en: 'Loading users...', ar: 'جار تحميل المستخدمين...', ku: 'بەکارهێنەران باردەکرێن...' },
+  usersLoadFailed: { tr: 'Kullanıcı listesi alınamadı. Yenile ile tekrar deneyin.', en: 'User list could not be loaded. Try refresh.', ar: 'تعذر تحميل قائمة المستخدمين. أعد المحاولة.', ku: 'لیستی بەکارهێنەران نەهات. نوێکردنەوە تاقی بکەرەوە.' },
+  usersLoadEmptyHint: { tr: 'Bu firmada kullanıcı görünmüyor. Bağlantıyı kontrol edip yenileyin.', en: 'No users are listed for this firm. Check the connection and refresh.', ar: 'لا يظهر مستخدمون لهذه الشركة. تحقق من الاتصال ثم حدّث.', ku: 'بۆ ئەم کۆمپانیایە بەکارهێنەر دیار نییە. پەیوەندی بپشکنە و نوێ بکەرەوە.' },
   editUser: { tr: 'Kullanıcı Düzenle', en: 'Edit User', ar: 'تعديل المستخدم', ku: 'بەکارهێنەر دەستکاری بکە' },
   createUser: { tr: 'Yeni Kullanıcı Oluştur', en: 'Create New User', ar: 'إنشاء مستخدم جديد', ku: 'بەکارهێنەری نوێ دروست بکە' },
   usernameLabel: { tr: 'Kullanıcı Adı', en: 'Username', ar: 'اسم المستخدم', ku: 'ناوی بەکارهێنەر' },

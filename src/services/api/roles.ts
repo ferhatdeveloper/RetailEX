@@ -2,7 +2,8 @@
  * Roles API - PostgreSQL Implementation
  */
 
-import { postgres, ERP_SETTINGS } from '../postgres';
+import { postgres, DB_SETTINGS } from '../postgres';
+import { shouldUseTenantPostgrestApi } from '../../config/postgrest.config';
 
 export interface Permission {
     id: string;
@@ -27,7 +28,53 @@ export const roleAPI = {
     /**
      * Get all roles
      */
+    mapRoleRow(r: any): Role {
+        let perms = r.permissions;
+        if (typeof perms === 'string') {
+            try { perms = JSON.parse(perms); } catch { perms = []; }
+        }
+        if (!Array.isArray(perms)) perms = [];
+        return {
+            id: r.id,
+            name: r.name,
+            description: r.description,
+            permissions: perms,
+            userCount: parseInt(r.user_count) || 0,
+            color: r.color || '#3B82F6',
+            is_system_role: r.is_system_role,
+            landing_route: r.landing_route ?? null
+        };
+    },
+
     async getAll(): Promise<Role[]> {
+        if (shouldUseTenantPostgrestApi() || DB_SETTINGS.connectionProvider === 'rest_api') {
+            try {
+                const { postgrest } = await import('./postgrestClient');
+                const [rows, userRows] = await Promise.all([
+                    postgrest.get<any[]>(
+                        '/roles',
+                        { select: '*', order: 'name.asc' },
+                        { schema: 'public' }
+                    ),
+                    postgrest.get<any[]>(
+                        '/users',
+                        { select: 'id,role_id' },
+                        { schema: 'public' }
+                    ).catch(() => []),
+                ]);
+                if (Array.isArray(rows) && rows.length > 0) {
+                    const counts = new Map<string, number>();
+                    for (const u of Array.isArray(userRows) ? userRows : []) {
+                        const rid = String(u?.role_id || '').trim();
+                        if (!rid) continue;
+                        counts.set(rid, (counts.get(rid) || 0) + 1);
+                    }
+                    return rows.map((r) => this.mapRoleRow({ ...r, user_count: counts.get(String(r.id)) || 0 }));
+                }
+            } catch (error) {
+                console.warn('[RoleAPI] getAll PostgREST failed, SQL deneniyor:', error);
+            }
+        }
         try {
             const { rows } = await postgres.query(`
         SELECT r.*, 
@@ -36,24 +83,7 @@ export const roleAPI = {
         ORDER BY r.name ASC
       `);
 
-            return rows.map(r => {
-                let perms = r.permissions;
-                if (typeof perms === 'string') {
-                    try { perms = JSON.parse(perms); } catch (e) { perms = []; }
-                }
-                if (!Array.isArray(perms)) perms = [];
-
-                return {
-                    id: r.id,
-                    name: r.name,
-                    description: r.description,
-                    permissions: perms,
-                    userCount: parseInt(r.user_count) || 0,
-                    color: r.color || '#3B82F6',
-                    is_system_role: r.is_system_role,
-                    landing_route: r.landing_route ?? null
-                };
-            });
+            return rows.map(r => this.mapRoleRow(r));
         } catch (error) {
             console.error('[RoleAPI] getAll failed:', error);
             return [];

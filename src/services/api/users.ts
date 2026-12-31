@@ -2,7 +2,8 @@
  * User API - Direct PostgreSQL Implementation
  */
 
-import { postgres, ERP_SETTINGS } from '../postgres';
+import { postgres, ERP_SETTINGS, DB_SETTINGS } from '../postgres';
+import { shouldUseTenantPostgrestApi } from '../../config/postgrest.config';
 import { normalizeLoginChannelFlag } from '../../utils/userLoginChannels';
 
 /** Kullanıcının görebileceği (firma, dönem) çifti */
@@ -54,20 +55,64 @@ function isAdminUser(u: Pick<User, 'role' | 'role_name'> | null | undefined): bo
     return (u?.role_name || u?.role || '').toLowerCase() === 'admin';
 }
 
+function padFirmNr(value: unknown): string {
+    const digits = String(value ?? '').replace(/\D/g, '');
+    if (!digits) return String(ERP_SETTINGS.firmNr || '001').trim().padStart(3, '0');
+    return digits.length <= 3 ? digits.padStart(3, '0') : digits;
+}
+
+function sameFirmNr(rowFirm: unknown, expected: unknown): boolean {
+    return padFirmNr(rowFirm) === padFirmNr(expected);
+}
+
+function parseJsonArray(value: unknown): any[] {
+    if (value == null) return [];
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string') {
+        try {
+            const parsed = JSON.parse(value || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    }
+    return [];
+}
+
+function flattenRestUserRow(row: any): any {
+    if (!row || typeof row !== 'object') return row;
+    const roleName = row.role_name || row.roles?.name || row.role;
+    const storeName = row.store_name || row.stores?.name;
+    const { roles: _roles, stores: _stores, ...rest } = row;
+    return { ...rest, role_name: roleName, store_name: storeName };
+}
+
+const USER_LIST_SELECT =
+    'id,firm_nr,username,full_name,email,phone,role,role_id,store_id,is_active,last_login_at,allowed_firm_nrs,allowed_periods,allowed_store_ids,created_at,updated_at,roles(name),stores(name)';
+
 export const userAPI = {
     /**
      * Get all users
      */
     async getAll(): Promise<User[]> {
+        const firmNr = padFirmNr(ERP_SETTINGS.firmNr);
+        if (shouldUseTenantPostgrestApi() || DB_SETTINGS.connectionProvider === 'rest_api') {
+            try {
+                const restRows = await this.getAllFromPostgrest(firmNr);
+                if (restRows.length > 0) return restRows;
+            } catch (error) {
+                console.warn('[UserAPI] getAll PostgREST failed, SQL deneniyor:', error);
+            }
+        }
         try {
             const { rows } = await postgres.query(
                 `SELECT u.*, s.name as store_name, r.name as role_name
          FROM users u 
          LEFT JOIN stores s ON u.store_id = s.id 
          LEFT JOIN roles r ON u.role_id = r.id
-         WHERE u.firm_nr = $1
+         WHERE LPAD(REGEXP_REPLACE(COALESCE(u.firm_nr, ''), '[^0-9]', '', 'g'), 3, '0') = $1
          ORDER BY u.username ASC`,
-                [ERP_SETTINGS.firmNr]
+                [firmNr]
             );
             return (rows || [])
                 .map((r: any) => this.mapRow(r))
@@ -78,18 +123,57 @@ export const userAPI = {
         }
     },
 
+    async getAllFromPostgrest(firmNr: string): Promise<User[]> {
+        const { postgrest } = await import('./postgrestClient');
+        let rows: any[] = [];
+        try {
+            const embedded = await postgrest.get<any[]>(
+                '/users',
+                { select: USER_LIST_SELECT, order: 'username.asc' },
+                { schema: 'public' }
+            );
+            rows = Array.isArray(embedded) ? embedded : [];
+        } catch {
+            const plain = await postgrest.get<any[]>(
+                '/users',
+                {
+                    select:
+                        'id,firm_nr,username,full_name,email,phone,role,role_id,store_id,is_active,last_login_at,allowed_firm_nrs,allowed_periods,allowed_store_ids,created_at,updated_at',
+                    order: 'username.asc',
+                },
+                { schema: 'public' }
+            );
+            rows = Array.isArray(plain) ? plain : [];
+        }
+        return rows
+            .map((r) => this.mapRow(flattenRestUserRow(r)))
+            .filter((u): u is User => u != null)
+            .filter((u) => sameFirmNr((u as any).firm_nr, firmNr));
+    },
+
     /**
      * Get user by ID
      */
     async getById(id: string): Promise<User | null> {
+        const firmNr = padFirmNr(ERP_SETTINGS.firmNr);
+        if (shouldUseTenantPostgrestApi() || DB_SETTINGS.connectionProvider === 'rest_api') {
+            try {
+                const all = await this.getAllFromPostgrest(firmNr);
+                const found = all.find((u) => u.id === id);
+                if (found) return found;
+            } catch (error) {
+                console.warn('[UserAPI] getById PostgREST failed, SQL deneniyor:', error);
+            }
+        }
         try {
             const { rows } = await postgres.query(
                 `SELECT u.*, s.name as store_name, r.name as role_name
          FROM users u 
          LEFT JOIN stores s ON u.store_id = s.id 
          LEFT JOIN roles r ON u.role_id = r.id
-         WHERE u.id = $1 AND u.firm_nr = $2`,
-                [id, ERP_SETTINGS.firmNr]
+         WHERE u.id = $1
+           AND LPAD(REGEXP_REPLACE(COALESCE(u.firm_nr, ''), '[^0-9]', '', 'g'), 3, '0') = $2`,
+                [id, firmNr]
             );
             return rows[0] ? this.mapRow(rows[0]) : null;
         } catch (error) {
@@ -168,9 +252,9 @@ export const userAPI = {
 
     mapRow(r: any): User | null {
         if (!r) return null;
-        const allowedFirmNrs = r.allowed_firm_nrs != null ? (typeof r.allowed_firm_nrs === 'string' ? JSON.parse(r.allowed_firm_nrs || '[]') : r.allowed_firm_nrs) : [];
-        const allowedPeriods = r.allowed_periods != null ? (typeof r.allowed_periods === 'string' ? JSON.parse(r.allowed_periods || '[]') : r.allowed_periods) : [];
-        const allowedStoreIds = r.allowed_store_ids != null ? (typeof r.allowed_store_ids === 'string' ? JSON.parse(r.allowed_store_ids || '[]') : r.allowed_store_ids) : [];
+        const allowedFirmNrs = parseJsonArray(r.allowed_firm_nrs);
+        const allowedPeriods = parseJsonArray(r.allowed_periods);
+        const allowedStoreIds = parseJsonArray(r.allowed_store_ids);
         return {
             ...r,
             is_active: normalizeIsActive(r.is_active),
