@@ -74,7 +74,8 @@ describe('POS ödemesi randevuyu kapatır', () => {
     expect(src).toContain('appointmentStatusAfterPosPayment');
     expect(src).toContain('appointmentIdsWithPostedServiceSale');
     expect(src).toContain('beautyVisitAppointmentIdsForStatus');
-    expect(src).toContain('serviceSaleAlreadyPosted && existingAppointment?.id');
+    expect(src).toContain('serviceSaleAlreadyPosted && checkoutLinkedAppointmentId');
+    expect(src).toContain('closePaidBeautyVisit');
     // Yerel Tamamlandı seçimi Ödeme/Güncelle kilidi tetiklemez — yalnızca DB status.
     expect(src).toMatch(
       /isExistingPaidComplete[\s\S]*?appointmentStatusMatches\(existingAppointment\.status,\s*AppointmentStatus\.COMPLETED\)/,

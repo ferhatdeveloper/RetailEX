@@ -23,6 +23,12 @@ describe('formatPrintDate — 80mm fiş ve Z', () => {
     expect(formatPrintDateTime('2026-11-01T12:11:03')).toBe('01.11.2026 12:11:03');
   });
 
+  it('Zaman damgası gece yarısına düşmez', () => {
+    const printed = formatPrintDateTime('2026-12-29T15:55:41.365Z');
+    expect(printed.endsWith('00:00:00')).toBe(false);
+    expect(printed).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$/);
+  });
+
   it('Z raporu HTML ay adı taşımaz', () => {
     const html = buildDayEndZReportPrintHtml({
       docTitle: 'Z REPORT',

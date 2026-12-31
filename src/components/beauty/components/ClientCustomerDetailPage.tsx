@@ -182,7 +182,11 @@ function isActiveBeautySale(s: BeautySale): boolean {
  * yazılan `deposit:1` ve `parent_sale:<uuid>` tag'leri yedek tanımlayıcıdır;
  * sütun değerleriyle birlikte değerlendirilir (Bug ARAM-collected-2x).
  */
-export function isMainBeautySale(s: BeautySale, completedAptIds: Set<string>): boolean {
+export function isMainBeautySale(
+    s: BeautySale,
+    completedAptIds: Set<string>,
+    knownAppointmentIds?: Set<string>,
+): boolean {
     if (!isActiveBeautySale(s)) return false;
     const sale = s as BeautySale & {
         is_deposit?: boolean | null;
@@ -211,7 +215,11 @@ export function isMainBeautySale(s: BeautySale, completedAptIds: Set<string>): b
     }
     if (sale.linked_appointment_id) {
         const aptId = String(sale.linked_appointment_id).trim().toLowerCase();
-        if (aptId && !completedAptIds.has(aptId)) return false;
+        if (aptId && !completedAptIds.has(aptId)) {
+            // Bağlı randevu hâlâ duruyorsa ve tamamlanmamışsa fiş bekler.
+            // Kimlik kayıpsa ödenmiş hizmet fişi harcamaya girer.
+            if (!knownAppointmentIds || knownAppointmentIds.has(aptId)) return false;
+        }
     }
     return true;
 }
@@ -293,6 +301,29 @@ function collectAppointmentIdsLinkedToSales(
             } else if (itemNames.size <= 1 && aptTotal === saleTotal) {
                 linked.add(aptId);
             }
+        }
+
+        // Çok satırlı ziyaret: aynı gün randevu tutarları toplamı fiş tutarına eşitse grubu bağla.
+        const sameDay = appointments.filter((a) => {
+            const aptId = String(a.id ?? '').trim().toLowerCase();
+            if (!aptId || linked.has(aptId)) return false;
+            return beautyToYmd(a.appointment_date ?? a.date) === saleYmd;
+        });
+        const groups = new Map<string, BeautyAppointment[]>();
+        for (const a of sameDay) {
+            const key = String(a.sale_group_id ?? a.id ?? '').trim().toLowerCase() || String(a.id);
+            const list = groups.get(key) ?? [];
+            list.push(a);
+            groups.set(key, list);
+        }
+        for (const rows of groups.values()) {
+            if (rows.length < 2) continue;
+            const sum = rows.reduce((acc, a) => acc + Math.round(Number(a.total_price) || 0), 0);
+            if (sum !== saleTotal) continue;
+            const names = rows.map((a) => beautyNormName(a.service_name)).filter(Boolean);
+            const nameHit = itemNames.size === 0 || names.some((name) => itemNames.has(name));
+            if (!nameHit) continue;
+            for (const a of rows) linked.add(String(a.id ?? '').trim().toLowerCase());
         }
     }
     return linked;
@@ -844,6 +875,15 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
         return set;
     }, [visibleAppointments]);
 
+    const knownAppointmentIds = useMemo(() => {
+        const set = new Set<string>();
+        for (const a of visibleAppointments) {
+            const id = String(a.id ?? '').trim().toLowerCase();
+            if (id) set.add(id);
+        }
+        return set;
+    }, [visibleAppointments]);
+
     const unifiedCustomerHistory = useMemo((): UnifiedHistoryRow[] => {
         const appointmentWhenStr = (a: BeautyAppointment) => {
             const d = a.appointment_date ?? a.date;
@@ -888,7 +928,7 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
             // zaten aynı tutarı içeriyor. KPI'ya katkı `isMainBeautySale`
             // tarafından zaten sağlanıyor.
             if (isReservationDepositSale(s)) continue;
-            if (!isMainBeautySale(s, completedAppointmentIds)) continue;
+            if (!isMainBeautySale(s, completedAppointmentIds, knownAppointmentIds)) continue;
             primaries.push({ key: `sale-${s.id}`, kind: 'sale', sortMs: saleSortMs(s), sale: s });
         }
         for (const p of customerPackages) {
@@ -1003,6 +1043,7 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
         salesHistory,
         customerPackages,
         completedAppointmentIds,
+        knownAppointmentIds,
         tm,
         dateLocale,
         beautyTimeFormat,
@@ -1038,8 +1079,8 @@ export function ClientCustomerDetailPage({ customerId, onBack }: ClientCustomerD
      * yazılmamalı; Bug 3/4/6 kök nedeni).
      */
     const mainSalesHistory = useMemo(
-        () => activeSalesHistory.filter((s) => isMainBeautySale(s, completedAppointmentIds)),
-        [activeSalesHistory, completedAppointmentIds],
+        () => activeSalesHistory.filter((s) => isMainBeautySale(s, completedAppointmentIds, knownAppointmentIds)),
+        [activeSalesHistory, completedAppointmentIds, knownAppointmentIds],
     );
 
     /**

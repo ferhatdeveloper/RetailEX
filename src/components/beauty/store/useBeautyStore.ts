@@ -73,7 +73,14 @@ async function closeAppointmentsWithPostedServiceSale(
     const healed = new Set<string>();
     await Promise.all(closedIds.map(async (id) => {
         try {
-            await beautyService.updateAppointment(id, { status: AppointmentStatus.COMPLETED });
+            const row = appointments.find((item) => String(item.id ?? '').trim() === id);
+            const total = Math.max(0, Number(row?.total_price) || 0);
+            const deposit = Math.max(0, Number(row?.deposit_amount) || 0);
+            const already = Math.max(0, Number(row?.remainder_paid_amount) || 0);
+            await beautyService.updateAppointment(id, {
+                status: AppointmentStatus.COMPLETED,
+                remainder_paid_amount: Math.max(already, Math.max(0, total - deposit)),
+            });
             healed.add(id);
         } catch (error) {
             logger.warn('BeautyStore', 'hizmet fişi kapanışı yazılamadı', error);

@@ -111,6 +111,27 @@ describe('isMainBeautySale — Geçmiş sekmesi / KPI ana hizmet satışı filtr
         expect(isMainBeautySale(sale, new Set())).toBe(false);
     });
 
+    it('kayıp randevu kimliğine bağlı ödenmiş fiş → true (harcamaya girer)', () => {
+        const sale = makeSale({
+            id: 'sale-ghost-link',
+            linked_appointment_id: 'apt-missing',
+            total: 105000,
+            payment_method: 'cash',
+            payment_status: 'paid',
+        });
+        expect(isMainBeautySale(sale, new Set(), new Set(['apt-real']))).toBe(true);
+    });
+
+    it('bilinen ama tamamlanmamış randevuya bağlı fiş → false', () => {
+        const sale = makeSale({
+            id: 'sale-open-known',
+            linked_appointment_id: 'apt-real',
+            total: 105000,
+            payment_status: 'paid',
+        });
+        expect(isMainBeautySale(sale, new Set(), new Set(['apt-real']))).toBe(false);
+    });
+
     it('case-insensitive: linked_appointment_id büyük harfle yazılmış → false (eşleşme)', () => {
         const sale = makeSale({
             id: 'sale-case',

@@ -18,6 +18,7 @@ import {
     resolveBeautyAppointmentId,
 } from '../utils/appointmentInsertConflict';
 import { appointmentIdsClosedByServiceSale } from '../utils/beautyPosCheckoutStatus';
+import { appointmentIdsClosedByOrphanPaidVisit } from '../utils/beautyPaidVisitClose';
 import {
     appointmentPaymentCollected,
     saleLinkedAppointmentIds,
@@ -1803,6 +1804,182 @@ async function markBeautyAppointmentsCancelledByIdentity(appointmentId: string):
     return [...ids];
 }
 
+const BEAUTY_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Bağlı randevu kimliği kayıp ödenmiş fiş, aynı ziyaretin açık randevularını kapatır.
+ * Kasa satırı yazılmaz.
+ */
+async function orphanPaidVisitCloseIds(openIds: string[]): Promise<string[]> {
+    if (openIds.length === 0) return [];
+    try {
+        const fn = erpFirmNrForRow();
+        const pn = erpPeriodNrForRow();
+        let appointments: Array<Record<string, unknown>> = [];
+        let sales: Array<Record<string, unknown>> = [];
+        let items: Array<Record<string, unknown>> = [];
+        let known = new Set(openIds.map((id) => id.toLowerCase()));
+
+        if (shouldUseTenantPostgrestApi()) {
+            const { postgrest } = await import('./api/postgrestClient');
+            const aptPath = `/rex_${fn}_${pn}_beauty_appointments`;
+            const salesPath = `/rex_${fn}_${pn}_beauty_sales`;
+            const itemsPath = `/rex_${fn}_${pn}_beauty_sale_items`;
+            for (let i = 0; i < openIds.length; i += BEAUTY_PGREST_CHUNK) {
+                const chunk = openIds.slice(i, i + BEAUTY_PGREST_CHUNK);
+                const part = await postgrest.get<Array<Record<string, unknown>>>(
+                    aptPath,
+                    {
+                        select: 'id,client_id,service_id,sale_group_id,status,total_price,created_at',
+                        id: `in.(${chunk.join(',')})`,
+                    },
+                    { schema: 'beauty' },
+                );
+                appointments.push(...(Array.isArray(part) ? part : []));
+            }
+            const customers = [...new Set(
+                appointments
+                    .map((row) => String(row.client_id ?? '').trim())
+                    .filter((id) => BEAUTY_UUID_RE.test(id)),
+            )];
+            if (customers.length === 0) return [];
+            for (let i = 0; i < customers.length; i += BEAUTY_PGREST_CHUNK) {
+                const chunk = customers.slice(i, i + BEAUTY_PGREST_CHUNK);
+                const part = await postgrest.get<Array<Record<string, unknown>>>(
+                    salesPath,
+                    {
+                        select: 'id,customer_id,linked_appointment_id,is_deposit,paid_amount,total,payment_status,notes,created_at',
+                        customer_id: `in.(${chunk.join(',')})`,
+                        limit: 500,
+                    },
+                    { schema: 'beauty' },
+                );
+                sales.push(...(Array.isArray(part) ? part : []));
+            }
+            const saleIds = [...new Set(sales.map((row) => String(row.id ?? '').trim()).filter((id) => BEAUTY_UUID_RE.test(id)))];
+            for (let i = 0; i < saleIds.length; i += BEAUTY_PGREST_CHUNK) {
+                const chunk = saleIds.slice(i, i + BEAUTY_PGREST_CHUNK);
+                const part = await postgrest.get<Array<Record<string, unknown>>>(
+                    itemsPath,
+                    {
+                        select: 'sale_id,item_id,item_type',
+                        sale_id: `in.(${chunk.join(',')})`,
+                        limit: 1000,
+                    },
+                    { schema: 'beauty' },
+                );
+                items.push(...(Array.isArray(part) ? part : []));
+            }
+            const linkedIds = [...new Set(
+                sales
+                    .map((row) => String(row.linked_appointment_id ?? '').trim())
+                    .filter((id) => BEAUTY_UUID_RE.test(id)),
+            )];
+            for (let i = 0; i < linkedIds.length; i += BEAUTY_PGREST_CHUNK) {
+                const chunk = linkedIds.slice(i, i + BEAUTY_PGREST_CHUNK);
+                const part = await postgrest.get<Array<Record<string, unknown>>>(
+                    aptPath,
+                    { select: 'id', id: `in.(${chunk.join(',')})` },
+                    { schema: 'beauty' },
+                );
+                for (const row of Array.isArray(part) ? part : []) {
+                    const id = String(row.id ?? '').trim().toLowerCase();
+                    if (id) known.add(id);
+                }
+            }
+        } else {
+            const aptT = postgres.getMovementTableName('beauty_appointments', 'beauty');
+            const salesT = postgres.getMovementTableName('beauty_sales', 'beauty');
+            const itemsT = postgres.getMovementTableName('beauty_sale_items', 'beauty');
+            const aptRes = await postgres.query(
+                `SELECT id::text AS id, client_id::text AS client_id, service_id::text AS service_id,
+                        sale_group_id::text AS sale_group_id, status, total_price, created_at
+                   FROM ${aptT}
+                  WHERE id = ANY($1::uuid[])`,
+                [openIds],
+            );
+            appointments = Array.isArray(aptRes.rows) ? aptRes.rows : [];
+            const customers = [...new Set(
+                appointments.map((row) => String(row.client_id ?? '').trim()).filter((id) => BEAUTY_UUID_RE.test(id)),
+            )];
+            if (customers.length === 0) return [];
+            const saleRes = await postgres.query(
+                `SELECT id::text AS id, customer_id::text AS customer_id,
+                        linked_appointment_id::text AS linked_appointment_id,
+                        COALESCE(is_deposit, false) AS is_deposit,
+                        COALESCE(paid_amount, 0) AS paid_amount,
+                        COALESCE(total, 0) AS total,
+                        COALESCE(payment_status, '') AS payment_status,
+                        COALESCE(notes, '') AS notes,
+                        created_at
+                   FROM ${salesT}
+                  WHERE customer_id = ANY($1::uuid[])`,
+                [customers],
+            );
+            sales = Array.isArray(saleRes.rows) ? saleRes.rows : [];
+            const saleIds = sales.map((row) => String(row.id ?? '').trim()).filter((id) => BEAUTY_UUID_RE.test(id));
+            if (saleIds.length > 0) {
+                const itemRes = await postgres.query(
+                    `SELECT sale_id::text AS sale_id, item_id::text AS item_id, COALESCE(item_type, '') AS item_type
+                       FROM ${itemsT}
+                      WHERE sale_id = ANY($1::uuid[])`,
+                    [saleIds],
+                );
+                items = Array.isArray(itemRes.rows) ? itemRes.rows : [];
+            }
+            const linkedIds = [...new Set(
+                sales.map((row) => String(row.linked_appointment_id ?? '').trim()).filter((id) => BEAUTY_UUID_RE.test(id)),
+            )];
+            if (linkedIds.length > 0) {
+                const knownRes = await postgres.query(
+                    `SELECT id::text AS id FROM ${aptT} WHERE id = ANY($1::uuid[])`,
+                    [linkedIds],
+                );
+                for (const row of Array.isArray(knownRes.rows) ? knownRes.rows : []) {
+                    const id = String(row.id ?? '').trim().toLowerCase();
+                    if (id) known.add(id);
+                }
+            }
+        }
+
+        return appointmentIdsClosedByOrphanPaidVisit({
+            appointments: appointments.map((row) => ({
+                id: String(row.id ?? ''),
+                client_id: String(row.client_id ?? ''),
+                service_id: String(row.service_id ?? ''),
+                sale_group_id: row.sale_group_id == null ? '' : String(row.sale_group_id),
+                status: String(row.status ?? ''),
+                total_price: Number(row.total_price) || 0,
+                created_at: row.created_at == null ? '' : String(row.created_at),
+            })),
+            sales: sales.map((row) => ({
+                id: String(row.id ?? ''),
+                customerId: String(row.customer_id ?? ''),
+                appointmentId: String(row.linked_appointment_id ?? ''),
+                linkedAppointmentId: String(row.linked_appointment_id ?? ''),
+                isDeposit: row.is_deposit === true,
+                paidAmount: Number(row.paid_amount) || 0,
+                total: Number(row.total) || 0,
+                paymentStatus: String(row.payment_status ?? ''),
+                notes: String(row.notes ?? ''),
+                createdAt: row.created_at == null ? '' : String(row.created_at),
+            })),
+            items: items.map((row) => ({
+                saleId: String(row.sale_id ?? ''),
+                itemId: String(row.item_id ?? ''),
+                itemType: String(row.item_type ?? ''),
+            })),
+            knownAppointmentIds: known,
+        });
+    } catch (error) {
+        console.warn(
+            '[beautyService] kayıp bağlantılı hizmet fişi eşleşmedi:',
+            error instanceof Error ? error.message : error,
+        );
+        return [];
+    }
+}
+
 export const beautyService = {
 
     /**
@@ -3513,7 +3690,7 @@ export const beautyService = {
                         /* notes süzgeci bazı tenantlarda yoksa bağlı kolon yeter */
                     }
                 }
-                return appointmentIdsClosedByServiceSale(
+                const direct = appointmentIdsClosedByServiceSale(
                     open,
                     [...saleById.values()].map((row) => ({
                         appointmentId: canonicalAptId(
@@ -3527,6 +3704,8 @@ export const beautyService = {
                         notes: row.notes == null ? '' : String(row.notes),
                     })),
                 );
+                const orphan = await orphanPaidVisitCloseIds(ids.filter((id) => !direct.includes(id)));
+                return [...new Set([...direct, ...orphan])];
             }
             const salesT = postgres.getMovementTableName('beauty_sales', 'beauty');
             const { rows } = await postgres.query(
@@ -3545,7 +3724,7 @@ export const beautyService = {
                      )`,
                 [ids],
             );
-            return appointmentIdsClosedByServiceSale(
+            const direct = appointmentIdsClosedByServiceSale(
                 open,
                 (Array.isArray(rows) ? rows : []).map((row: Record<string, unknown>) => {
                     const notes = String(row.notes ?? '');
@@ -3560,6 +3739,8 @@ export const beautyService = {
                     };
                 }),
             );
+            const orphan = await orphanPaidVisitCloseIds(ids.filter((id) => !direct.includes(id)));
+            return [...new Set([...direct, ...orphan])];
         } catch (error) {
             console.warn(
                 '[beautyService] hizmet fişi okunamadı:',
@@ -3575,6 +3756,107 @@ export const beautyService = {
      */
     async completeLinkedReservationsForGreen(anchorId: string): Promise<string[]> {
         return syncLinkedReservationGreenStatus(anchorId);
+    },
+
+    /**
+     * Ödenmiş hizmet fişinin gerçek randevularını tamamlar ve fişi o randevuya bağlar.
+     * Yeni kasa veya ikinci satış fişi yazılmaz.
+     */
+    async closePaidBeautyVisit(input: {
+        appointmentIds: string[];
+        saleId?: string | null;
+        ficheNo?: string | null;
+        paidAt?: string | null;
+    }): Promise<string[]> {
+        const ids = [...new Set(
+            (input.appointmentIds ?? [])
+                .map((id) => String(id || '').trim())
+                .filter((id) => BEAUTY_UUID_RE.test(id)),
+        )];
+        if (ids.length === 0) return [];
+        const saleId = String(input.saleId ?? '').trim();
+        const ficheNo = String(input.ficheNo ?? '').trim();
+        const paidAt = String(input.paidAt ?? '').trim() || new Date().toISOString();
+        const closed: string[] = [];
+        for (const id of ids) {
+            try {
+                const current = await beautyService.getAppointmentById(id);
+                if (!current) continue;
+                const status = String(current.status ?? '').trim().toLowerCase();
+                if (status === 'cancelled' || status === 'canceled' || status === 'no_show' || status === 'void') continue;
+                const total = Math.max(0, Number(current.total_price) || 0);
+                const deposit = Math.max(0, Number(current.deposit_amount) || 0);
+                const already = Math.max(0, Number(current.remainder_paid_amount) || 0);
+                const remainder = Math.max(already, Math.max(0, total - deposit));
+                await beautyService.updateAppointment(id, {
+                    status: AppointmentStatus.COMPLETED,
+                    remainder_paid_amount: remainder,
+                    remainder_payment_date: paidAt,
+                    ...(saleId ? { remainder_sale_id: saleId } : {}),
+                    ...(ficheNo ? { remainder_sale_fiche_no: ficheNo } : {}),
+                });
+                closed.push(id);
+            } catch (error) {
+                console.warn(
+                    '[beautyService] ödenmiş ziyaret kapanmadı:',
+                    error instanceof Error ? error.message : error,
+                );
+            }
+        }
+        if (saleId && closed[0]) {
+            try {
+                await beautyService.relinkBeautySaleToAppointment(saleId, closed[0]);
+            } catch (error) {
+                console.warn(
+                    '[beautyService] satış randevu bağlantısı yazılamadı:',
+                    error instanceof Error ? error.message : error,
+                );
+            }
+        }
+        return closed;
+    },
+
+    /** Satış fişini gerçek randevu kimliğine bağlar. Kasa yazılmaz. */
+    async relinkBeautySaleToAppointment(saleId: string, appointmentId: string): Promise<void> {
+        const sid = String(saleId || '').trim();
+        const aid = String(appointmentId || '').trim();
+        if (!BEAUTY_UUID_RE.test(sid) || !BEAUTY_UUID_RE.test(aid)) return;
+        const notesTag = `rex_appt:${aid}`;
+        if (shouldUseTenantPostgrestApi()) {
+            const { postgrest } = await import('./api/postgrestClient');
+            const fn = erpFirmNrForRow();
+            const pn = erpPeriodNrForRow();
+            const rows = await postgrest.get<Array<Record<string, unknown>>>(
+                `/rex_${fn}_${pn}_beauty_sales`,
+                { select: 'id,notes,linked_appointment_id', id: `eq.${sid}`, limit: 1 },
+                { schema: 'beauty' },
+            );
+            const row = Array.isArray(rows) ? rows[0] : null;
+            if (!row) return;
+            const notes = String(row.notes ?? '');
+            const nextNotes = /rex_appt:[0-9a-f-]{36}/i.test(notes)
+                ? notes.replace(/rex_appt:[0-9a-f-]{36}/i, notesTag)
+                : (notes ? `${notes}|${notesTag}` : notesTag);
+            await postgrest.patch(
+                `/rex_${fn}_${pn}_beauty_sales?id=eq.${encodeURIComponent(sid)}`,
+                { linked_appointment_id: aid, notes: nextNotes },
+                { schema: 'beauty', prefer: 'return=minimal' },
+            );
+            return;
+        }
+        const salesT = postgres.getMovementTableName('beauty_sales', 'beauty');
+        await postgres.query(
+            `UPDATE ${salesT}
+                SET linked_appointment_id = $2::uuid,
+                    notes = CASE
+                      WHEN COALESCE(notes, '') ~* 'rex_appt:[0-9a-f-]{36}'
+                        THEN regexp_replace(notes, 'rex_appt:[0-9a-f-]{36}', $3, 'i')
+                      WHEN COALESCE(notes, '') = '' THEN $3
+                      ELSE notes || '|' || $3
+                    END
+              WHERE id = $1::uuid`,
+            [sid, aid, notesTag],
+        );
     },
 
     async listFollowUpReminderActionsInRange(
@@ -4083,6 +4365,9 @@ export const beautyService = {
                     ? (data.sale_group_id ? String(data.sale_group_id).trim() || null : null)
                     : undefined,
                 remainder_paid_amount: data.remainder_paid_amount !== undefined ? Number(data.remainder_paid_amount ?? 0) : undefined,
+                remainder_sale_id: data.remainder_sale_id !== undefined ? pgUuidOrNull(data.remainder_sale_id) : undefined,
+                remainder_sale_fiche_no: data.remainder_sale_fiche_no !== undefined ? data.remainder_sale_fiche_no ?? null : undefined,
+                remainder_payment_date: data.remainder_payment_date !== undefined ? data.remainder_payment_date ?? null : undefined,
                 updated_at: new Date().toISOString(),
             });
             await postgrest.patch(

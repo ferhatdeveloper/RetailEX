@@ -49,6 +49,11 @@ function calendarDate(input: DateInput): Date | null {
             if (time && !trimmed.endsWith('Z') && !/[+-]\d{2}:\d{2}$/.test(trimmed)) {
                 return new Date(y, m - 1, d, Number(time[1]), Number(time[2]), Number(time[3] || 0));
             }
+            // `...Z` / ofsetli an yerel saate çevrilir; yalnız tarih gece yarısı kalır.
+            if (time) {
+                const instant = new Date(trimmed);
+                if (Number.isFinite(instant.getTime())) return instant;
+            }
             return new Date(y, m - 1, d);
         }
         const dmy = trimmed.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
