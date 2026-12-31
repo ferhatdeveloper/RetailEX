@@ -283,6 +283,9 @@ const mods: Record<string, { n: Entry }> = {
   'locale-files': {
     n: M('Dil dosyaları', 'Language files', 'ملفات اللغة', 'فایلەکانی زمان'),
   },
+  'beauty-paid-visit-repair': {
+    n: M('Ödenmiş fiş onarımı', 'Paid receipt repair', 'إصلاح الإيصال المدفوع', 'پارەدراو پسوڵە چاککردنەوە'),
+  },
   crm: { n: M('Müşteri İlişkileri (CRM)', 'CRM', 'إدارة علاقات العملاء') },
   'mesaj-bildirim': { n: M('Mesaj Bildirim', 'Message Notification', 'إشعار الرسائل') },
   beauty: { n: M('Klinik ERP (Güzellik)', 'Clinic ERP (beauty)', 'نظام العيادة (الجمال)') },
@@ -427,6 +430,12 @@ const descs: Record<string, Entry> = {
     'Edit JSON language files. Only the language folder is written.',
     'تحرير ملفات اللغة JSON. يُكتب مجلد اللغة فقط.',
     'دەستکاریی فایلەکانی زمانی JSON. تەنها بوخچەی زمان دەنووسرێت.',
+  ),
+  'beauty-paid-visit-repair': M(
+    'Ödemesi alınmış güzellik fişinin açık kalan randevusunu kapatır. Kasa yazılmaz.',
+    'Closes open beauty visits whose receipt is already paid. No cash is posted.',
+    'يغلق مواعيد التجميل المفتوحة التي دُفع إيصالها. لا تُكتب حركة صندوق.',
+    'ئەو چاوپێکەوتنە کراوانە دادەخات کە پسوڵەکەیان دراوە. هیچ پارەیەک نانوسرێت.',
   ),
   crm: M('Aday müşteri ve satış fırsatı takibi', 'Leads & opportunities', 'العملاء المحتملون'),
   'mesaj-bildirim': M(

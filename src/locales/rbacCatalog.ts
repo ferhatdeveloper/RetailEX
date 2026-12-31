@@ -195,6 +195,7 @@ export function buildRbacModuleGroups(tm: (k: string) => string): RbacModuleGrou
         m('settings.update', ['EXECUTE']),
         m('audit.read', ['EXECUTE']),
         m('locale-files', ['READ', 'UPDATE']),
+        m('beauty-paid-visit-repair', ['READ', 'UPDATE']),
         m('crm', ['READ', 'CREATE', 'UPDATE', 'DELETE']),
         m('mesaj-bildirim', ['READ', 'CREATE', 'EXECUTE']),
       ],

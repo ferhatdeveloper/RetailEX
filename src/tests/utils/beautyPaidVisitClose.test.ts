@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   appointmentIdsClosedByOrphanPaidVisit,
+  listPaidVisitRepairCandidates,
   resolveBeautyCheckoutLinkedAppointmentId,
 } from '../../utils/beautyPaidVisitClose';
 
@@ -105,6 +106,73 @@ describe('appointmentIdsClosedByOrphanPaidVisit', () => {
     });
     expect(closed).not.toContain('apt-other');
     expect(closed.sort()).toEqual([A1, A2, A3].sort());
+  });
+});
+
+describe('listPaidVisitRepairCandidates', () => {
+  it('kayıp bağlantılı ödenmiş fişi açık ziyaretle listeler', () => {
+    const rows = listPaidVisitRepairCandidates({
+      appointments: visit,
+      sales: [{ ...sale, invoice_number: 'BEA-2026-00382' }],
+      items,
+      knownAppointmentIds: new Set(visit.map((row) => row.id)),
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.reason).toBe('missing_link');
+    expect(rows[0]?.appointmentIds.sort()).toEqual([A1, A2, A3].sort());
+    expect(rows[0]?.invoiceNumber).toBe('BEA-2026-00382');
+  });
+
+  it('bağlı randevu açık kaldıysa aynı grubu kapatılacak diye listeler', () => {
+    const rows = listPaidVisitRepairCandidates({
+      appointments: visit,
+      sales: [{ ...sale, appointmentId: A1, linkedAppointmentId: A1, invoiceNumber: 'BEA-1' }],
+      items,
+      knownAppointmentIds: new Set([A1, A2, A3]),
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.reason).toBe('open_linked');
+    expect(rows[0]?.appointmentIds.sort()).toEqual([A1, A2, A3].sort());
+  });
+
+  it('tamamlanmış randevuyu ve peşinat fişini listelemez', () => {
+    const completed = visit.map((row) => ({ ...row, status: 'completed' }));
+    expect(listPaidVisitRepairCandidates({
+      appointments: completed,
+      sales: [{ ...sale, appointmentId: A1, linkedAppointmentId: A1 }],
+      items,
+      knownAppointmentIds: new Set(completed.map((row) => row.id)),
+    })).toEqual([]);
+    expect(listPaidVisitRepairCandidates({
+      appointments: visit,
+      sales: [{ ...sale, isDeposit: true }],
+      items,
+      knownAppointmentIds: new Set(visit.map((row) => row.id)),
+    })).toEqual([]);
+  });
+
+  it('bağlı randevu kapalıyken aynı gruptaki ödenmiş açık kalemi listeler', () => {
+    const mixed = visit.map((row, index) => (
+      index === 0 ? { ...row, status: 'completed' } : row
+    ));
+    const rows = listPaidVisitRepairCandidates({
+      appointments: mixed,
+      sales: [{ ...sale, appointmentId: A1, linkedAppointmentId: A1, invoiceNumber: 'BEA-MIX' }],
+      items,
+      knownAppointmentIds: new Set(mixed.map((row) => row.id)),
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.appointmentIds.sort()).toEqual([A2, A3].sort());
+  });
+
+  it('iptal randevuyu kapatılacak satıra almaz', () => {
+    const cancelled = visit.map((row) => ({ ...row, status: 'cancelled' }));
+    expect(listPaidVisitRepairCandidates({
+      appointments: cancelled,
+      sales: [{ ...sale, appointmentId: A1, linkedAppointmentId: A1 }],
+      items,
+      knownAppointmentIds: new Set(cancelled.map((row) => row.id)),
+    })).toEqual([]);
   });
 });
 

@@ -346,6 +346,7 @@ export const getStaticMenuSections = (t: Translations) => [
             { label: t.menu.pendingPosDevices, screen: 'pendingposdevices', icon: Monitor },
             { label: t.menu.supabaseDataTransfer, screen: 'supabase-migration', icon: Database },
             { label: t.menu.postgresBackup, screen: 'backuprestore', icon: HardDrive },
+            { label: t.menu.beautyPaidVisitRepair, screen: 'beauty-paid-visit-repair', icon: Wrench },
             { label: t.menu.logAudit, screen: 'logaudit', icon: Clock }
         ]
     }
@@ -493,6 +494,7 @@ export const staticMenuSections = getStaticMenuSections({
         definitionsParameters: 'Parametre',
         backupRestore: 'Yedekleme/Geri Yükleme',
         postgresBackup: 'Yedekleme',
+        beautyPaidVisitRepair: 'Ödenmiş fiş onarımı',
         logAudit: 'Log/Denetim',
         virtualPbxCallerId: 'Sanal santral (Caller ID)',
         printOptions: 'Yazdırma Seçenekleri',

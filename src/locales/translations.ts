@@ -78,6 +78,7 @@ export interface MenuTranslations {
   labelDesigner: string;
   invoiceLabelDesigner: string;
   logAudit: string;
+  beautyPaidVisitRepair: string;
   mainMenu: string;
   masterRecords: string;
   materialClasses: string;
@@ -2011,6 +2012,7 @@ export const translations: any = {
     labelDesigner: 'Etiket Tasarımcı',
     invoiceLabelDesigner: 'Fatura & Etiket Tasarımcısı',
     logAudit: 'Log/Denetim',
+      beautyPaidVisitRepair: 'Ödenmiş fiş onarımı',
       mainMenu: 'Ana Menü',
       masterRecords: 'Ana Kayıtlar',
       materialClasses: 'Malzeme Sınıfları',
@@ -3876,6 +3878,7 @@ export const translations: any = {
     labelDesigner: 'Label Designer',
     invoiceLabelDesigner: 'Invoice & Label Designer',
     logAudit: 'Log/Audit',
+      beautyPaidVisitRepair: 'Paid receipt repair',
       mainMenu: 'Main Menu',
       masterRecords: 'Master Records',
       materialClasses: 'Material Classes',
@@ -5612,6 +5615,7 @@ export const translations: any = {
       labelDesigner: 'مصمم الملصقات',
       invoiceLabelDesigner: 'مصمم الفواتير والملصقات',
       logAudit: 'السجلات والتدقيق',
+      beautyPaidVisitRepair: 'إصلاح الإيصال المدفوع',
       mainMenu: 'القائمة الرئيسية',
       masterRecords: 'السجلات الرئيسية',
       materialClasses: 'فئات المواد',
@@ -7337,6 +7341,7 @@ export const translations: any = {
       labelDesigner: 'مصمم الملصقات',
       invoiceLabelDesigner: 'دیزاینەری پسوولە و لێبڵ',
       logAudit: 'تۆمار/پشکنین',
+      beautyPaidVisitRepair: 'پارەدراو پسوڵە چاککردنەوە',
       mainMenu: 'القائمة الرئيسية',
       masterRecords: 'السجلات الرئيسية',
       materialClasses: 'پۆلەکانی ماددە',

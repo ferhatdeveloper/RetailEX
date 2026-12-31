@@ -167,6 +167,129 @@ export function appointmentIdsClosedByOrphanPaidVisit(input: {
   return [...closed];
 }
 
+export type PaidVisitRepairReason = 'open_linked' | 'missing_link';
+
+export type PaidVisitRepairCandidate = {
+  saleId: string;
+  invoiceNumber: string;
+  customerId: string;
+  createdAt: string;
+  total: number;
+  paidAmount: number;
+  remainingAmount: number;
+  linkedAppointmentId: string;
+  appointmentIds: string[];
+  reason: PaidVisitRepairReason;
+};
+
+function appointmentById(
+  appointments: readonly PaidVisitAppointment[],
+): Map<string, PaidVisitAppointment> {
+  const map = new Map<string, PaidVisitAppointment>();
+  for (const row of appointments) {
+    const id = text(row.id).toLowerCase();
+    if (id) map.set(id, row);
+  }
+  return map;
+}
+
+function openGroupAppointmentIds(
+  linked: PaidVisitAppointment,
+  appointments: readonly PaidVisitAppointment[],
+): string[] {
+  const linkedId = text(linked.id);
+  const group = text(linked.sale_group_id);
+  const customer = customerOf(linked);
+  if (!group || !customer) return linkedId ? [linkedId] : [];
+  const ids: string[] = [];
+  for (const row of appointments) {
+    if (!isOpen(row)) continue;
+    if (customerOf(row) !== customer) continue;
+    if (text(row.sale_group_id) !== group) continue;
+    const id = text(row.id);
+    if (id) ids.push(id);
+  }
+  return ids.length > 0 ? ids : (linkedId ? [linkedId] : []);
+}
+
+/**
+ * Ödemesi alınmış hizmet fişi ile hâlâ açık duran randevuyu eşler.
+ * Peşinat, iptal fişi ve tamamlanmış / iptal randevu listelenmez.
+ * Aynı randevu ikinci fişe yazılmaz.
+ */
+export function listPaidVisitRepairCandidates(input: {
+  appointments: readonly PaidVisitAppointment[];
+  sales: ReadonlyArray<PaidVisitSale & {
+    invoiceNumber?: string | null;
+    invoice_number?: string | null;
+    remainingAmount?: number | string | null;
+    remaining_amount?: number | string | null;
+    paidAmount?: number | string | null;
+    paid_amount?: number | string | null;
+  }>;
+  items: readonly PaidVisitSaleItem[];
+  knownAppointmentIds: ReadonlySet<string>;
+}): PaidVisitRepairCandidate[] {
+  const byId = appointmentById(input.appointments);
+  const known = new Set(
+    [...input.knownAppointmentIds, ...byId.keys()].map((id) => id.toLowerCase()),
+  );
+  const used = new Set<string>();
+  const out: PaidVisitRepairCandidate[] = [];
+  const sales = [...input.sales].sort((a, b) => saleCreatedMs(a) - saleCreatedMs(b));
+
+  for (const sale of sales) {
+    if (!postedServiceSaleClosesAppointment(sale)) continue;
+    const saleId = text(sale.id);
+    const customer = saleCustomer(sale);
+    if (!saleId || !customer) continue;
+    const linked = text(sale.linkedAppointmentId || sale.appointmentId);
+    const linkedRow = linked ? byId.get(linked.toLowerCase()) : undefined;
+    let appointmentIds: string[] = [];
+    let reason: PaidVisitRepairReason | null = null;
+
+    if (linkedRow && isOpen(linkedRow)) {
+      appointmentIds = openGroupAppointmentIds(linkedRow, input.appointments);
+      reason = 'open_linked';
+    } else if (linkedRow && (text(linkedRow.status).toLowerCase() === 'completed' || text(linkedRow.status).toLowerCase() === 'closed')) {
+      const saleServices = serviceIdsForSale(saleId, input.items);
+      appointmentIds = openGroupAppointmentIds(linkedRow, input.appointments).filter((id) => {
+        const row = byId.get(id.toLowerCase());
+        if (!row || !isOpen(row)) return false;
+        const service = text(row.service_id).toLowerCase();
+        return Boolean(service) && saleServices.has(service);
+      });
+      reason = appointmentIds.length > 0 ? 'open_linked' : null;
+    } else if (!linkedRow || text(linkedRow.status).toLowerCase() === 'cancelled' || text(linkedRow.status).toLowerCase() === 'canceled') {
+      appointmentIds = appointmentIdsClosedByOrphanPaidVisit({
+        appointments: input.appointments,
+        sales: [sale],
+        items: input.items,
+        knownAppointmentIds: known,
+      });
+      reason = appointmentIds.length > 0 ? 'missing_link' : null;
+    }
+
+    const free = appointmentIds.filter((id) => !used.has(id.toLowerCase()));
+    if (!reason || free.length === 0) continue;
+    for (const id of free) used.add(id.toLowerCase());
+    out.push({
+      saleId,
+      invoiceNumber: text(sale.invoiceNumber || sale.invoice_number),
+      customerId: customer,
+      createdAt: text(sale.createdAt || sale.created_at),
+      total: Math.abs(money(sale.total)),
+      paidAmount: Math.abs(money(sale.paidAmount ?? sale.paid_amount)),
+      remainingAmount: Math.abs(money(sale.remainingAmount ?? sale.remaining_amount)),
+      linkedAppointmentId: linked,
+      appointmentIds: free,
+      reason,
+    });
+  }
+
+  return out;
+}
+
 /** POS tahsilatında fişe yazılacak gerçek randevu kimliği. Kayıp kimlik kullanılmaz. */
 export function resolveBeautyCheckoutLinkedAppointmentId(input: {
   existingAppointmentId?: string | null;
