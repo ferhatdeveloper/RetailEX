@@ -596,7 +596,7 @@ export function CompanySetup() {
                 setFormData({
                   donem_adi: '2026',
                   baslangic_tarihi: '2026-01-01',
-                  bitis_tarihi: '2026-12-31',
+                  bitis_tarihi: '2029-12-31',
                   durum: 'acik'
                 });
               }

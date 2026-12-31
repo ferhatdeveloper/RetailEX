@@ -170,7 +170,7 @@ const SetupWizard: React.FC = () => {
     const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
     // Standalone mode: editable period dates
     const [standalonePeriodStart, setStandalonePeriodStart] = useState('2026-01-01');
-    const [standalonePeriodEnd, setStandalonePeriodEnd] = useState('2026-12-31');
+    const [standalonePeriodEnd, setStandalonePeriodEnd] = useState('2029-12-31');
     const [supabaseProjects, setSupabaseProjects] = useState<any[]>([]);
     const [supabaseToken, setSupabaseToken] = useState('');
     const [isFetchingSupabase, setIsFetchingSupabase] = useState(false);
@@ -1027,7 +1027,7 @@ const SetupWizard: React.FC = () => {
                 
                 fetchedPeriods = await safeInvoke<Period[]>('get_logo_periods', { config: targetConfig, firmNr });
             } else {
-                fetchedPeriods = [{ nr: 1, start_date: '2026-01-01', end_date: '2026-12-31' }];
+                fetchedPeriods = [{ nr: 1, start_date: '2026-01-01', end_date: '2029-12-31' }];
             }
 
             console.log('Periods fetched:', fetchedPeriods);

@@ -254,6 +254,15 @@ export async function restUpsertLine(
     }
 ): Promise<any> {
     const firm = wmsFirmNrPadded();
+    try {
+        const { ensureCountingLinesSchema } = await import('./ensureCountingLinesSchema');
+        await ensureCountingLinesSchema();
+    } catch (ensureErr) {
+        console.warn(
+            '[wmsStockCount] sayım kolonları:',
+            ensureErr instanceof Error ? ensureErr.message : String(ensureErr),
+        );
+    }
     const unitMultiplier = data.unit_multiplier || 1;
     const baseCounted = data.base_counted_qty ?? data.counted_qty * unitMultiplier;
 

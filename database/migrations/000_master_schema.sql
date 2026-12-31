@@ -1134,6 +1134,9 @@ CREATE TABLE IF NOT EXISTS wms.counting_lines (
   expected_qty  DECIMAL(15,2),
   counted_qty   DECIMAL(15,2),
   variance      DECIMAL(15,2),
+  unit          VARCHAR(50) DEFAULT 'Adet',
+  unit_multiplier DECIMAL(15,4) DEFAULT 1,
+  base_counted_qty DECIMAL(15,2),
   lot_no        VARCHAR(120),
   expiry_date   DATE,
   counted_by    VARCHAR(255),
@@ -2386,7 +2389,7 @@ BEGIN
   SELECT id INTO v_firm_id FROM public.firms WHERE firm_nr = v_firm LIMIT 1;
   IF v_firm_id IS NOT NULL THEN
     INSERT INTO public.periods (firm_id, nr, beg_date, end_date, is_active, "default")
-    VALUES (v_firm_id, v_period_int, DATE '2026-01-01', DATE '2026-12-31', true, true)
+    VALUES (v_firm_id, v_period_int, DATE '2026-01-01', DATE '2029-12-31', true, true)
     ON CONFLICT (firm_id, nr) DO UPDATE SET is_active = true;
   END IF;
 
@@ -5010,7 +5013,7 @@ VALUES ('00000000-0000-4000-a000-000000000001', '001', 'RetailEx OS', true, 'IQD
 ON CONFLICT DO NOTHING;
 
 INSERT INTO periods (firm_id, nr, beg_date, end_date, "default")
-VALUES ('00000000-0000-4000-a000-000000000001', 1, '2026-01-01', '2026-12-31', true)
+VALUES ('00000000-0000-4000-a000-000000000001', 1, '2026-01-01', '2029-12-31', true)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO stores (code, name, firm_nr, is_main, "default")
@@ -5922,6 +5925,9 @@ BEGIN
   IF to_regclass('wms.counting_lines') IS NOT NULL THEN
     ALTER TABLE wms.counting_lines ADD COLUMN IF NOT EXISTS lot_no VARCHAR(120);
     ALTER TABLE wms.counting_lines ADD COLUMN IF NOT EXISTS expiry_date DATE;
+    ALTER TABLE wms.counting_lines ADD COLUMN IF NOT EXISTS unit VARCHAR(50) DEFAULT 'Adet';
+    ALTER TABLE wms.counting_lines ADD COLUMN IF NOT EXISTS unit_multiplier DECIMAL(15,4) DEFAULT 1;
+    ALTER TABLE wms.counting_lines ADD COLUMN IF NOT EXISTS base_counted_qty DECIMAL(15,2);
   END IF;
 END $$;
 

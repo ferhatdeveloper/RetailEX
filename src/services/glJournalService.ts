@@ -188,10 +188,13 @@ async function findPostedBySourceRef(
          AND (
            description = $1
            OR description LIKE '% — ' || $1
+           OR description = $2
+           OR description LIKE '% — ' || $2
+           OR description LIKE '% — Ref: %:' || $3
          )
        LIMIT 1
       `,
-      [`Ref: ${ref}`]
+      [`Ref: ${ref}`, `Ref: CL:${ref}`, ref]
     );
     return rows?.[0] ?? null;
   } catch {

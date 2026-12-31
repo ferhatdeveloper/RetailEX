@@ -205,7 +205,7 @@ export function FirmaDonemYonetimiModule() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1.5">Bitiş Tarihi</label>
-                <input type="date" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" defaultValue="2026-12-31" />
+                <input type="date" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" defaultValue="2029-12-31" />
               </div>
             </div>
             <div className="flex items-center gap-2 mt-6">

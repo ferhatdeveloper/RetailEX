@@ -12,6 +12,7 @@
 import { PostgresConnection, ERP_SETTINGS } from './postgres';
 import { ensureGlPeriodTables } from './glJournalService';
 import { syncOperationalGlToJournals } from './glOperationalPost';
+import { reconcileOperationalControlAccounts } from './glControlReconcile';
 import { ensureGlSchema } from './ensureGlSchema';
 import { translateGlAccountName } from './glAccountI18n';
 
@@ -109,6 +110,13 @@ export async function getTrialBalance(
   await ensureGlChartSeeded();
   await ensureGlPeriodTables();
   await syncOperationalGlToJournals();
+  if (!params.baslangic_tarihi && !params.bitis_tarihi) {
+    try {
+      await reconcileOperationalControlAccounts();
+    } catch (err: any) {
+      console.warn('[glMizan] kontrol bakiye bağ:', err?.message || String(err));
+    }
+  }
 
   const includeZero = params.include_zero === true;
   const codeFilter = params.hesap_kodu_filtre?.trim() || null;

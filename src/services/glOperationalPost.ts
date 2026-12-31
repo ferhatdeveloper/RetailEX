@@ -13,7 +13,8 @@ import {
   paymentMethodImpliesCustomerDebt,
   paymentMethodImpliesSupplierDebt,
 } from '../utils/paymentMethodUtils';
-import { cashAmountToFirmCurrency, moneyAccountForRegister, roundMoney } from './glFirmAmount';
+import { cashAmountToFirmCurrency, moneyAccountForRegister, normalizeCurrency, roundMoney } from './glFirmAmount';
+import { cashLineCariLedgerAmount, isCashLineCrossCurrency } from '../utils/cashLineFx';
 
 const conn = () => PostgresConnection.getInstance();
 
@@ -352,7 +353,16 @@ export interface CashLineGlInput {
 }
 
 async function firmCashAmount(input: CashLineGlInput): Promise<number> {
+  const tip = String(input.transaction_type || '').toUpperCase();
+  const cariMove = tip === 'CH_TAHSILAT' || tip === 'CH_ODEME' || tip.includes('TAHSILAT');
   const fx = await loadFirmFx();
+  if (cariMove) {
+    const cashCur = normalizeCurrency(input.currency_code, fx.firmCurrency);
+    const ledger = cashLineCariLedgerAmount(input.amount, input.f_amount, input.exchange_rate);
+    if (ledger > 0 && (cashCur === fx.firmCurrency || isCashLineCrossCurrency(input.exchange_rate, input.f_amount))) {
+      return roundMoney(ledger);
+    }
+  }
   return cashAmountToFirmCurrency({
     amount: input.amount,
     cashCurrency: input.currency_code,

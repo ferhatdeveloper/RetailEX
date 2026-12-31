@@ -1751,6 +1751,19 @@ export class PostgresConnection {
           );
         }
       }
+      const { sqlNeedsCountingLinesSchema, ensureCountingLinesSchema } = await import(
+        './ensureCountingLinesSchema'
+      );
+      if (sqlNeedsCountingLinesSchema(sql) || sqlNeedsCountingLinesSchema(resolvedSql)) {
+        try {
+          await ensureCountingLinesSchema();
+        } catch (ensureErr) {
+          console.warn(
+            '[Postgres] sayım satır kolonları eklenemedi:',
+            ensureErr instanceof Error ? ensureErr.message : String(ensureErr),
+          );
+        }
+      }
       const { sqlNeedsGlSchema, ensureGlSchema } = await import('./ensureGlSchema');
       if (sqlNeedsGlSchema(sql) || sqlNeedsGlSchema(resolvedSql)) {
         try {

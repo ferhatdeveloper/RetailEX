@@ -1,6 +1,6 @@
 [package]
 name = "retailex"
-version = "0.1.314"
+version = "0.1.315"
 description = "A Tauri App"
 authors = ["you"]
 license = ""
