@@ -20,9 +20,9 @@ export const supabaseConfig = {
   anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpka3VkYmh6eGJoamdza2N6aHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE4ODcxNzksImV4cCI6MjA4NzQ2MzE3OX0.FPIIlU63MCbMoH7Yyv6QaaF6v_cS-plnV04x3Gyunds',
 };
 
-// Helper to check if configured
+// RetailEX verisi PostgreSQL / PostgREST üzerindedir. Supabase kullanılmaz.
 export const isSupabaseConfigured = () => {
-  return true;
+  return false;
 };
 
 // Export for easy access

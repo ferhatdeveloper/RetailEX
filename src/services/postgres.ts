@@ -1982,6 +1982,15 @@ export class PostgresConnection {
    */
   async getFirmDetails(firmNr: string): Promise<any> {
     try {
+      if (DB_SETTINGS.connectionProvider === 'rest_api') {
+        const { postgrest } = await import('./api/postgrestClient');
+        const rows = await postgrest.get<any[]>(
+          '/firms',
+          { select: '*', firm_nr: `eq.${firmNr}`, is_active: 'eq.true', limit: 1 },
+          { schema: 'public' },
+        );
+        return Array.isArray(rows) && rows[0] ? rows[0] : null;
+      }
       const result = await this.query(
         'SELECT * FROM firms WHERE firm_nr = $1 AND is_active = true',
         [firmNr]

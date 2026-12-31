@@ -24,6 +24,27 @@ function periodNrOf(periodNr?: string): string {
 
 export async function getInvoiceCodeFormats(firmNr?: string): Promise<InvoiceCodeFormatsSettings> {
   const fn = firmNrOf(firmNr);
+  if (DB_SETTINGS.connectionProvider === 'rest_api') {
+    try {
+      const { postgrest } = await import('./api/postgrestClient');
+      const rows = await postgrest.get<Array<{ value?: InvoiceCodeFormatsSettings }>>(
+        '/app_settings',
+        {
+          select: 'value',
+          key: `eq.${INVOICE_CODE_FORMAT_SETTINGS_KEY}`,
+          firm_nr: `eq.${fn}`,
+          limit: 1,
+        },
+        { schema: 'public' },
+      );
+      const value = Array.isArray(rows) ? rows[0]?.value : null;
+      if (value && typeof value === 'object') return value;
+      return {};
+    } catch (e) {
+      console.warn('[invoiceCodeFormat] getInvoiceCodeFormats PostgREST failed', e);
+      return {};
+    }
+  }
   try {
     const { rows } = await postgres.query<{ value: InvoiceCodeFormatsSettings }>(
       `SELECT value FROM app_settings WHERE key = $1 AND firm_nr = $2`,

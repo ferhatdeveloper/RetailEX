@@ -4,6 +4,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CostAccountingService } from '../../services/costAccountingService';
+import { isSupabaseConfigured } from '../../config/supabase.config';
 
 describe('CostAccountingService', () => {
   beforeEach(() => {
@@ -26,5 +27,26 @@ describe('CostAccountingService', () => {
       document_type: 'STOCK_ADJUSTMENT',
     });
     expect(result).toHaveProperty('success');
+    expect(result.success).toBe(true);
+  });
+
+  it('uzak maliyet servisi kapalıdır', () => {
+    expect(isSupabaseConfigured()).toBe(false);
+  });
+
+  it('alış FIFO katmanı uzak servise istek atmadan döner', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const result = await CostAccountingService.addFIFOLayer({
+      product_id: 'p1',
+      quantity: 1,
+      unit_cost: 9,
+      purchase_date: '2026-12-31',
+      document_no: 'GUF11909',
+      firma_id: '1',
+      donem_id: '1',
+    });
+    expect(result.success).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 });

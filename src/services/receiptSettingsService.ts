@@ -1,7 +1,7 @@
 /**
  * Fiş / Firma bilgisi ve logo ayarları — app_settings tablosu üzerinden firma bazlı.
  */
-import { postgres, ERP_SETTINGS } from './postgres';
+import { postgres, ERP_SETTINGS, DB_SETTINGS } from './postgres';
 
 /** Fiş / önizleme dilleri — POS fişi ve çeviri anahtarları ile uyumlu */
 export type ReceiptLangCode = 'tr' | 'en' | 'ar' | 'ku' | 'uz';
@@ -103,6 +103,18 @@ export async function getReceiptSettings(firmNr?: string): Promise<ReceiptSettin
   }
   let result: ReceiptSettings = {};
   try {
+    if (DB_SETTINGS.connectionProvider === 'rest_api') {
+      const { postgrest } = await import('./api/postgrestClient');
+      const rows = await postgrest.get<Array<{ value?: ReceiptSettings }>>(
+        '/app_settings',
+        { select: 'value', key: `eq.${KEY_RECEIPT_SETTINGS}`, firm_nr: `eq.${fn}`, limit: 1 },
+        { schema: 'public' },
+      );
+      const value = Array.isArray(rows) ? rows[0]?.value : null;
+      if (value && typeof value === 'object') result = value;
+      receiptSettingsMemoryCache = { firmKey: fn, value: result, at: now };
+      return result;
+    }
     const { rows } = await postgres.query<{ value: ReceiptSettings }>(
       `SELECT value FROM app_settings WHERE key = $1 AND firm_nr = $2`,
       [KEY_RECEIPT_SETTINGS, fn]

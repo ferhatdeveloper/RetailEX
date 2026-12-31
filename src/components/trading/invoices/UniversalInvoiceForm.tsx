@@ -42,7 +42,6 @@ import { ProductHistoryModal } from '../purchase/PurchaseInvoiceLineEnhanced';
 import { SupplierHistoryModal } from '../contacts/SupplierHistoryModal';
 import { CustomerHistoryModal } from '../contacts/CustomerHistoryModal';
 import { batchCalculateFIFOCost } from '../../../hooks/useFIFOCost';
-import { CostAccountingService } from '../../../services/costAccountingService';
 import { POSProductCatalogModal } from '../../pos/POSProductCatalogModal';
 import { ServiceCatalogModal } from './ServiceCatalogModal';
 import { useProductStore } from '../../../store/useProductStore';
@@ -4486,63 +4485,17 @@ export function UniversalInvoiceForm({
       // Stok DB'de güncellendi; ürün store'unu tazele (liste / katalog / POS stok etiketi)
       void useProductStore.getState().loadProducts(true);
 
-      // Stok ve FIFO Hareketleri (baseQuantity kullan) — yerel PG modunda Supabase'e N× istek atılmaz (stok zaten invoicesAPI ile güncellendi)
-      const skipCloudFifoAfterSave = preferLocalCatalogFifoOverCloud();
+      // Stok ve cari invoicesAPI ile PostgreSQL'e yazılır. Kayıt düğmesi bu yazımı bekler.
       const skipStockSideEffects = Boolean(createSaveOptions?.skipProductStockUpdate);
-      if (!editData?.id) {
-        if (!skipStockSideEffects) {
-          if (!skipCloudFifoAfterSave) {
-            if (invoiceType.category === 'Alis') {
-              await Promise.all(
-                itemsWithCost.map((item) => {
-                  const baseQty = item.baseQuantity ?? item.quantity;
-                  return CostAccountingService.addFIFOLayer({
-                    product_id: item.code,
-                    quantity: baseQty,
-                    unit_cost: item.unitCost || item.unitPrice,
-                    purchase_date: invoiceDate.toISOString(),
-                    document_no: resolvedInvoiceNo,
-                    firma_id: selectedFirm.id || '',
-                    donem_id: selectedPeriod.id || ''
-                  });
-                })
-              );
-            } else if (invoiceType.category === 'Satis') {
-              await Promise.all(
-                itemsWithCost.map((item) => {
-                  const baseQty = item.baseQuantity ?? item.quantity;
-                  return CostAccountingService.recordStockMovement({
-                    product_id: item.code,
-                    product_code: item.code,
-                    product_name: item.description,
-                    movement_type: 'OUT',
-                    quantity: baseQty,
-                    unit_cost: item.unitCost || 0,
-                    unit_price: item.unitPrice,
-                    total_cost: item.totalCost || 0,
-                    total_price: item.netAmount * rateToIQD,
-                    movement_date: invoiceDate.toISOString(),
-                    document_no: resolvedInvoiceNo,
-                    document_type: 'SALES_INVOICE',
-                    firma_id: selectedFirm.id || '',
-                    donem_id: selectedPeriod.id || '',
-                  });
-                })
-              );
-            }
-          }
-
-          if (priceChangeItems.length > 0) {
-            await priceChangeVouchersAPI.create({
-              voucher_no: `FD-${resolvedInvoiceNo}`,
-              invoice_no: resolvedInvoiceNo,
-              date: invoiceDate.toISOString(),
-              items: priceChangeItems,
-              firma_id: selectedFirm.id || '',
-              donem_id: selectedPeriod.id || ''
-            });
-          }
-        }
+      if (!editData?.id && !skipStockSideEffects && priceChangeItems.length > 0) {
+        void priceChangeVouchersAPI.create({
+          voucher_no: `FD-${resolvedInvoiceNo}`,
+          invoice_no: resolvedInvoiceNo,
+          date: invoiceDate.toISOString(),
+          items: priceChangeItems,
+          firma_id: selectedFirm.id || '',
+          donem_id: selectedPeriod.id || ''
+        }).catch((e) => console.warn('[UniversalInvoice] Fiyat değişim fişi:', e));
       }
 
       const runJournalIfNeeded = async () => {
@@ -4612,17 +4565,8 @@ export function UniversalInvoiceForm({
         }
       };
 
-      if (skipCloudFifoAfterSave) {
-        void runJournalIfNeeded().catch((e) => console.warn('[UniversalInvoice] Arka plan muhasebe fişi:', e));
-        void runPrintIfNeeded().catch((e) => console.warn('[UniversalInvoice] Arka plan yazdırma:', e));
-      } else {
-        await runJournalIfNeeded();
-        try {
-          await runPrintIfNeeded();
-        } catch (printError) {
-          console.error('[UniversalInvoice] Print error:', printError);
-        }
-      }
+      void runJournalIfNeeded().catch((e) => console.warn('[UniversalInvoice] Arka plan muhasebe fişi:', e));
+      void runPrintIfNeeded().catch((e) => console.warn('[UniversalInvoice] Arka plan yazdırma:', e));
 
       setTimeout(() => onClose(), 1000);
     } catch (error: any) {

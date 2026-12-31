@@ -2605,32 +2605,71 @@ async function hydrateInvoiceItemDisplayCodes(items: Invoice['items'] | undefine
     return;
   }
   const found = new Map<string, string>();
-  try {
-    const { rows } = await postgres.query<{ id: string; code: string; barcode: string }>(
-      `SELECT id::text AS id, code, barcode FROM products WHERE id = ANY($1::uuid[])`,
-      [ids]
-    );
-    for (const r of rows || []) {
-      const c = String(r.code || '').trim();
-      const b = String(r.barcode || '').trim();
-      if (c && !isValidUuid(c)) found.set(r.id, c);
-      else if (b && !isValidUuid(b)) found.set(r.id, b);
+  const firm = String(ERP_SETTINGS.firmNr || '001').padStart(3, '0');
+  const inFilter = `in.(${ids.join(',')})`;
+  if (DB_SETTINGS.connectionProvider === 'rest_api') {
+    try {
+      const { postgrest } = await import('./postgrestClient');
+      const rows = await postgrest.get<Array<{ id?: string; code?: string; barcode?: string }>>(
+        `/rex_${firm}_products`,
+        { select: 'id,code,barcode', id: inFilter, limit: ids.length },
+        { schema: 'public' },
+      );
+      for (const r of Array.isArray(rows) ? rows : []) {
+        const id = String(r.id || '').trim();
+        if (!id) continue;
+        const c = String(r.code || '').trim();
+        const b = String(r.barcode || '').trim();
+        if (c && !isValidUuid(c)) found.set(id, c);
+        else if (b && !isValidUuid(b)) found.set(id, b);
+      }
+    } catch (e) {
+      console.warn('[InvoicesAPI] hydrate product codes PostgREST failed', e);
     }
-  } catch (e) {
-    console.warn('[InvoicesAPI] hydrate product codes failed', e);
-  }
-  try {
-    const { rows } = await postgres.query<{ id: string; code: string }>(
-      `SELECT id::text AS id, code FROM services WHERE id = ANY($1::uuid[])`,
-      [ids]
-    );
-    for (const r of rows || []) {
-      if (found.has(r.id)) continue;
-      const c = String(r.code || '').trim();
-      if (c && !isValidUuid(c)) found.set(r.id, c);
+    try {
+      const { postgrest } = await import('./postgrestClient');
+      const rows = await postgrest.get<Array<{ id?: string; code?: string }>>(
+        `/rex_${firm}_services`,
+        { select: 'id,code', id: inFilter, limit: ids.length },
+        { schema: 'public' },
+      );
+      for (const r of Array.isArray(rows) ? rows : []) {
+        const id = String(r.id || '').trim();
+        if (!id || found.has(id)) continue;
+        const c = String(r.code || '').trim();
+        if (c && !isValidUuid(c)) found.set(id, c);
+      }
+    } catch (e) {
+      console.warn('[InvoicesAPI] hydrate service codes PostgREST failed', e);
     }
-  } catch (e) {
-    console.warn('[InvoicesAPI] hydrate service codes failed', e);
+  } else {
+    try {
+      const { rows } = await postgres.query<{ id: string; code: string; barcode: string }>(
+        `SELECT id::text AS id, code, barcode FROM products WHERE id = ANY($1::uuid[])`,
+        [ids]
+      );
+      for (const r of rows || []) {
+        const c = String(r.code || '').trim();
+        const b = String(r.barcode || '').trim();
+        if (c && !isValidUuid(c)) found.set(r.id, c);
+        else if (b && !isValidUuid(b)) found.set(r.id, b);
+      }
+    } catch (e) {
+      console.warn('[InvoicesAPI] hydrate product codes failed', e);
+    }
+    try {
+      const { rows } = await postgres.query<{ id: string; code: string }>(
+        `SELECT id::text AS id, code FROM services WHERE id = ANY($1::uuid[])`,
+        [ids]
+      );
+      for (const r of rows || []) {
+        if (found.has(r.id)) continue;
+        const c = String(r.code || '').trim();
+        if (c && !isValidUuid(c)) found.set(r.id, c);
+      }
+    } catch (e) {
+      console.warn('[InvoicesAPI] hydrate service codes failed', e);
+    }
   }
   for (const it of items) {
     const cur = String((it as { code?: string }).code || '').trim();
