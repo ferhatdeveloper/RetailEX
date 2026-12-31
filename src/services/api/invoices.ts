@@ -23,7 +23,7 @@ import {
 import { sanitizeInvoiceHeaderFields } from '../../utils/invoiceHeaderFields';
 import { invoiceLineMixFromItemTypes, isServiceInvoiceLineType, type InvoiceLineMix } from '../../utils/invoiceLineMix';
 import { serviceCardUnitCost } from '../../utils/invoiceListEconomics';
-import { allocateNextInvoiceCode } from '../invoiceCodeFormatService';
+import { allocateNextInvoiceCode, lookupSalesFicheNo } from '../invoiceCodeFormatService';
 import { generateDefaultInvoiceStamp } from '../../utils/invoiceCodeFormat';
 import { saleItemVisibleCode, splitInvoiceLineIdentity } from '../../utils/invoiceLineDisplayCode';
 import type { PurchasePromotionReportLine } from '../../utils/purchasePromotionReport';
@@ -2884,6 +2884,27 @@ export const invoicesAPI = {
           invoice.invoice_type ?? (invoice as Invoice & { trcode?: number }).trcode
         );
         invoice.invoice_no = allocated || generateDefaultInvoiceStamp();
+      } else {
+        // Silinen fiş UNIQUE(fiche_no) üzerinde kalır. Aynı numara yeniden
+        // kaydedilirse PostgREST 409 döner; sıradaki boş numaraya geç.
+        const taken = await lookupSalesFicheNo(
+          String(invoice.invoice_no),
+          normalizeFirmNrForRow((invoice as any).firma_id ?? ERP_SETTINGS.firmNr),
+          normalizePeriodNrForRow((invoice as any).donem_id ?? ERP_SETTINGS.periodNr),
+        );
+        if (taken) {
+          const previousNo = String(invoice.invoice_no);
+          const allocated = await allocateNextInvoiceCode(
+            invoice.invoice_type ?? (invoice as Invoice & { trcode?: number }).trcode
+          );
+          if (!allocated || allocated === previousNo) {
+            throw new Error(`Fatura numarası kullanımda: ${previousNo}`);
+          }
+          invoice.invoice_no = allocated;
+          if (!(invoice as any).document_no || String((invoice as any).document_no) === previousNo) {
+            (invoice as any).document_no = allocated;
+          }
+        }
       }
 
       if (import.meta.env.DEV) {

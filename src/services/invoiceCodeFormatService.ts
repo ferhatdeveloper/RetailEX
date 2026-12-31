@@ -2,7 +2,7 @@
  * Fatura kod formatı — app_settings (key=invoice_code_formats, firma bazlı).
  * Format yoksa 5 haneli sıra (00001). Kayıtlı fiş numaraları güncellenmez.
  */
-import { postgres, ERP_SETTINGS } from './postgres';
+import { postgres, ERP_SETTINGS, DB_SETTINGS } from './postgres';
 import {
   INVOICE_CODE_FORMAT_SETTINGS_KEY,
   DEFAULT_INVOICE_CODE_PATTERN,
@@ -60,14 +60,58 @@ export async function saveInvoiceCodeFormats(
   );
 }
 
+/** Eski YYYYMMDDHHmmss damgası sayısal sırayı 14 haneye sıçratmasın. */
+function isLegacyTimestampFicheNo(code: string): boolean {
+  return /^20\d{12}$/.test(String(code || '').trim());
+}
+
+function salesTablePath(firmNr: string, periodNr: string): string {
+  return `/rex_${firmNr.padStart(3, '0')}_${periodNr.padStart(2, '0')}_sales`;
+}
+
+function restApiOnly(): boolean {
+  return DB_SETTINGS.connectionProvider === 'rest_api';
+}
+
 async function listMatchingFicheNos(
   likePrefix: string,
   firmNr: string,
   periodNr: string
 ): Promise<string[]> {
+  const numericOnly = likePrefix === '%';
+  const keep = (code: string) => {
+    if (!code) return false;
+    if (numericOnly && isLegacyTimestampFicheNo(code)) return false;
+    return true;
+  };
+
+  if (restApiOnly()) {
+    try {
+      const { postgrest } = await import('./api/postgrestClient');
+      const query: Record<string, string | number> = {
+        select: 'fiche_no',
+        limit: 8000,
+      };
+      if (!numericOnly) {
+        const prefix = likePrefix.endsWith('%') ? likePrefix.slice(0, -1) : likePrefix;
+        query.fiche_no = `like.${prefix}*`;
+      }
+      const rows = await postgrest.get<Array<{ fiche_no?: string }>>(
+        salesTablePath(firmNr, periodNr),
+        query,
+        { schema: 'public' },
+      );
+      return (Array.isArray(rows) ? rows : [])
+        .map((r) => String(r.fiche_no || '').trim())
+        .filter((code) => (numericOnly ? /^[0-9]+$/.test(code) : true) && keep(code));
+    } catch (e) {
+      console.warn('[invoiceCodeFormat] listMatchingFicheNos PostgREST failed', e);
+      return [];
+    }
+  }
+
   try {
     // Saf sayısal şablon ({SEQ:7}) → LIKE '%' yerine yalnızca rakam kodlar (eski damgaları sıraya karıştırma)
-    const numericOnly = likePrefix === '%';
     const { rows } = await postgres.query<{ fiche_no: string }>(
       numericOnly
         ? `SELECT fiche_no FROM sales
@@ -79,27 +123,71 @@ async function listMatchingFicheNos(
       numericOnly ? [] : [likePrefix],
       { firmNr, periodNr }
     );
-    return (rows || []).map((r) => String(r.fiche_no || '')).filter(Boolean);
+    return (rows || []).map((r) => String(r.fiche_no || '')).filter(keep);
   } catch (e) {
     console.warn('[invoiceCodeFormat] listMatchingFicheNos failed', e);
     return [];
   }
 }
 
-async function ficheNoExists(ficheNo: string, firmNr: string, periodNr: string): Promise<boolean> {
+export async function lookupSalesFicheNo(
+  ficheNo: string,
+  firmNr?: string,
+  periodNr?: string,
+): Promise<{ id: string; is_cancelled: boolean; status: string } | null> {
   const code = String(ficheNo || '').trim();
-  if (!code) return false;
-  try {
-    const { rows } = await postgres.query<{ id: string }>(
-      `SELECT id FROM sales WHERE fiche_no::text = $1::text LIMIT 1`,
-      [code],
-      { firmNr, periodNr }
-    );
-    return (rows || []).length > 0;
-  } catch (e) {
-    console.warn('[invoiceCodeFormat] ficheNoExists failed', e);
-    return false;
+  if (!code) return null;
+  const fn = firmNrOf(firmNr);
+  const pn = periodNrOf(periodNr);
+
+  if (restApiOnly()) {
+    try {
+      const { postgrest } = await import('./api/postgrestClient');
+      const rows = await postgrest.get<Array<{ id?: string; is_cancelled?: boolean; status?: string }>>(
+        salesTablePath(fn, pn),
+        {
+          select: 'id,is_cancelled,status',
+          fiche_no: `eq.${code}`,
+          limit: 1,
+        },
+        { schema: 'public' },
+      );
+      const row = Array.isArray(rows) ? rows[0] : null;
+      if (!row?.id) return null;
+      return {
+        id: String(row.id),
+        is_cancelled: row.is_cancelled === true,
+        status: String(row.status || ''),
+      };
+    } catch (e) {
+      console.warn('[invoiceCodeFormat] lookupSalesFicheNo PostgREST failed', e);
+      return null;
+    }
   }
+
+  try {
+    const { rows } = await postgres.query<{ id: string; is_cancelled: boolean; status: string }>(
+      `SELECT id, COALESCE(is_cancelled, false) AS is_cancelled, COALESCE(status, '') AS status
+         FROM sales WHERE fiche_no::text = $1::text LIMIT 1`,
+      [code],
+      { firmNr: fn, periodNr: pn }
+    );
+    const row = rows?.[0];
+    if (!row?.id) return null;
+    return {
+      id: String(row.id),
+      is_cancelled: row.is_cancelled === true,
+      status: String(row.status || ''),
+    };
+  } catch (e) {
+    console.warn('[invoiceCodeFormat] lookupSalesFicheNo failed', e);
+    return null;
+  }
+}
+
+async function ficheNoExists(ficheNo: string, firmNr: string, periodNr: string): Promise<boolean> {
+  const found = await lookupSalesFicheNo(ficheNo, firmNr, periodNr);
+  return Boolean(found);
 }
 
 /**

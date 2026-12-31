@@ -30,6 +30,7 @@ import { sumCashPaymentBalanceOffsets } from '../../utils/cashPaymentListBalance
 import { sumReservationDepositsByAccount } from '../../utils/reservationDepositByAccount';
 import { stampStatementReservationFiches } from '../reservationSaleFicheStore';
 import { cashLineCariLedgerAmount } from '../../utils/cashLineFx';
+import { applyPostgrestInclusiveDayRange } from '../../utils/postgrestDayRange';
 export type { Supplier };
 
 export type CariListFilter = 'all' | 'customer' | 'supplier';
@@ -834,13 +835,7 @@ export const supplierAPI = {
           is_cancelled: 'eq.false',
           order: 'date.asc',
         };
-        if (startDate && endDate) {
-          salesByIdQuery.and = `(date.gte.${startDate},date.lte.${endDate})`;
-        } else if (startDate) {
-          salesByIdQuery.date = `gte.${startDate}`;
-        } else if (endDate) {
-          salesByIdQuery.date = `lte.${endDate}`;
-        }
+        applyPostgrestInclusiveDayRange(salesByIdQuery, 'date', startDate, endDate);
 
         const cashByIdQuery: Record<string, string> = {
           select: 'fiche_no,date,transaction_type,amount,currency_code,exchange_rate,f_amount,definition,customer_id,party_id,special_code',
@@ -849,13 +844,7 @@ export const supplierAPI = {
           transaction_type: 'in.(CH_ODEME,CH_TAHSILAT)',
           order: 'date.asc',
         };
-        if (startDate && endDate) {
-          cashByIdQuery.and = `(date.gte.${startDate},date.lte.${endDate})`;
-        } else if (startDate) {
-          cashByIdQuery.date = `gte.${startDate}`;
-        } else if (endDate) {
-          cashByIdQuery.date = `lte.${endDate}`;
-        }
+        applyPostgrestInclusiveDayRange(cashByIdQuery, 'date', startDate, endDate);
 
         const nameTrim = String(accountName || '').trim();
         const nameSalesQuery: Record<string, string> | null = nameTrim
@@ -868,13 +857,7 @@ export const supplierAPI = {
             }
           : null;
         if (nameSalesQuery) {
-          if (startDate && endDate) {
-            nameSalesQuery.and = `(date.gte.${startDate},date.lte.${endDate})`;
-          } else if (startDate) {
-            nameSalesQuery.date = `gte.${startDate}`;
-          } else if (endDate) {
-            nameSalesQuery.date = `lte.${endDate}`;
-          }
+          applyPostgrestInclusiveDayRange(nameSalesQuery, 'date', startDate, endDate);
         }
 
         const safeFetch = async (path: string, q: Record<string, string>, label: string) => {
@@ -1019,13 +1002,7 @@ export const supplierAPI = {
         } else {
           salesQuery.or = `(customer_id.eq.${accountId},party_id.eq.${accountId})`;
         }
-        if (startDate && endDate) {
-          salesQuery.and = `(date.gte.${startDate},date.lte.${endDate})`;
-        } else if (startDate) {
-          salesQuery.date = `gte.${startDate}`;
-        } else if (endDate) {
-          salesQuery.date = `lte.${endDate}`;
-        }
+        applyPostgrestInclusiveDayRange(salesQuery, 'date', startDate, endDate);
 
         const safeFetch = async (path: string, q: Record<string, string>, label: string) => {
           try {
