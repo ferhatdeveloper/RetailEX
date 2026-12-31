@@ -1248,6 +1248,29 @@ REVOKE ALL ON TABLE public.tenant_logo_secrets FROM PUBLIC;
 NOTIFY pgrst, 'reload schema';
 `;
 
+async function ensureMerkezApiKeyTableOnPool(pool: {
+  query: (sql: string, params?: unknown[]) => Promise<unknown>;
+}): Promise<void> {
+  await pool.query(`
+CREATE TABLE IF NOT EXISTS public.tenant_exfin_api_secrets (
+  code TEXT PRIMARY KEY,
+  api_key TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+REVOKE ALL ON TABLE public.tenant_exfin_api_secrets FROM PUBLIC;
+`);
+  try {
+    await pool.query('REVOKE ALL ON TABLE public.tenant_exfin_api_secrets FROM anon');
+  } catch {
+    // rol yoksa
+  }
+  try {
+    await pool.query('REVOKE ALL ON TABLE public.tenant_exfin_api_secrets FROM authenticated');
+  } catch {
+    // rol yoksa
+  }
+}
+
 async function ensureMerkezExfinColumnsOnPool(pool: {
   query: (sql: string, params?: unknown[]) => Promise<unknown>;
 }): Promise<void> {
@@ -1641,6 +1664,82 @@ app.post('/api/merkez/tenant-logo-secrets', async (c) => {
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error('[PG Bridge] tenant-logo-secrets:', error instanceof Error ? error.name : 'error');
+    return c.json({ ok: false, error: msg }, 500);
+  }
+});
+
+/** Host API_KEY — kayıt anahtarı zorunlu. Değer loglanmaz. */
+app.post('/api/merkez/tenant-api-key', async (c) => {
+  try {
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const code = merkezNormCode(body.code);
+    if (code.length < 2) return c.json({ ok: false, error: 'code zorunlu' }, 400);
+
+    const { merkezPgUri } = await import('../../eticaret/core/server/tenantDbResolve');
+    const merkez = merkezPgUri();
+    if (!merkez) return c.json({ ok: false, error: 'MERKEZ_PG_URI yok' }, 503);
+
+    const pool = getEticaretPool(merkez);
+    await ensureMerkezApiKeyTableOnPool(pool);
+    const auth = await requireMerkezRegisterAuth(pool, body.register_token);
+    if (!auth.ok) return c.json({ ok: false, error: auth.error }, auth.status);
+
+    const tenant = await pool.query(
+      `SELECT code FROM public.tenant_registry WHERE lower(code) = $1 LIMIT 1`,
+      [code],
+    );
+    if (!tenant.rowCount) return c.json({ ok: false, error: 'not_found' }, 404);
+
+    const secret = await pool.query(
+      `SELECT api_key FROM public.tenant_exfin_api_secrets WHERE lower(code) = $1 LIMIT 1`,
+      [code],
+    );
+    const apiKey = String((secret.rows[0] as { api_key?: string } | undefined)?.api_key || '').trim();
+    if (apiKey.length < 16) {
+      return c.json({ ok: true, code, has_key: false });
+    }
+    return c.json({ ok: true, code, has_key: true, api_key: apiKey });
+  } catch (error: unknown) {
+    console.error('[PG Bridge] tenant-api-key:', error instanceof Error ? error.name : 'error');
+    const msg = error instanceof Error ? error.message : String(error);
+    return c.json({ ok: false, error: msg }, 500);
+  }
+});
+
+/** Host API_KEY merkeze yaz. Değer loglanmaz. */
+app.post('/api/merkez/tenant-api-key-upsert', async (c) => {
+  try {
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const code = merkezNormCode(body.code);
+    const apiKey = String(body.api_key || '').trim();
+    if (code.length < 2) return c.json({ ok: false, error: 'code zorunlu' }, 400);
+    if (apiKey.length < 16) return c.json({ ok: false, error: 'api_key_invalid' }, 400);
+
+    const { merkezPgUri } = await import('../../eticaret/core/server/tenantDbResolve');
+    const merkez = merkezPgUri();
+    if (!merkez) return c.json({ ok: false, error: 'MERKEZ_PG_URI yok' }, 503);
+
+    const pool = getEticaretPool(merkez);
+    await ensureMerkezApiKeyTableOnPool(pool);
+    const auth = await requireMerkezRegisterAuth(pool, body.register_token);
+    if (!auth.ok) return c.json({ ok: false, error: auth.error }, auth.status);
+
+    const tenant = await pool.query(
+      `SELECT code FROM public.tenant_registry WHERE lower(code) = $1 LIMIT 1`,
+      [code],
+    );
+    if (!tenant.rowCount) return c.json({ ok: false, error: 'not_found' }, 404);
+
+    await pool.query(
+      `INSERT INTO public.tenant_exfin_api_secrets (code, api_key, updated_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (code) DO UPDATE SET api_key = EXCLUDED.api_key, updated_at = now()`,
+      [code, apiKey],
+    );
+    return c.json({ ok: true, code, has_key: true });
+  } catch (error: unknown) {
+    console.error('[PG Bridge] tenant-api-key-upsert:', error instanceof Error ? error.name : 'error');
+    const msg = error instanceof Error ? error.message : String(error);
     return c.json({ ok: false, error: msg }, 500);
   }
 });
